@@ -2355,8 +2355,7 @@
       position: fixed;
       inset: 0;
       z-index: 60;
-      background: rgba(2, 6, 23, 0.58);
-      backdrop-filter: blur(5px);
+      background: rgba(15, 23, 42, 0.48);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -8794,7 +8793,7 @@
         if (swapWrapEl) {
           swapWrapEl.classList.toggle('hidden', isOpInactive(operador));
         }
-        renderSwapPanel();
+        // Renderizado diferido: #turno-swap-panel está oculto al abrir; solo se construye al desplegarlo
 
         if (presetEstado === 'vacaciones') {
           const vIniEl = document.getElementById('edit-op-vac-inicio');
@@ -8805,18 +8804,22 @@
 
         syncEstadoModalUI();
         modalEstado.classList.remove('hidden');
-        if (window.gsap) gsap.fromTo('#modal-estado-panel', { y: 24, opacity: 0, scale: 0.97 }, { y: 0, opacity: 1, scale: 1, duration: 0.22, ease: 'power3.out' });
         if (presetEstado) {
-          window.setTimeout(() => {
-            const targetBox = presetEstado === 'vacaciones'
-              ? document.getElementById('vacaciones-calendar-box')
-              : document.getElementById('ausencia-tiempo-box');
-            if (targetBox) targetBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            const focusEl = presetEstado === 'vacaciones'
-              ? document.getElementById('edit-op-vac-inicio')
-              : document.getElementById('edit-op-aus-fin');
-            if (focusEl) focusEl.focus();
-          }, 80);
+          const panelEl = document.getElementById('modal-estado-panel');
+          if (panelEl) {
+            panelEl.style.opacity = '1';
+            panelEl.style.transform = 'none';
+          }
+          const targetBox = presetEstado === 'vacaciones'
+            ? document.getElementById('vacaciones-calendar-box')
+            : document.getElementById('ausencia-tiempo-box');
+          if (targetBox) targetBox.scrollIntoView({ behavior: 'instant', block: 'center' });
+          const focusEl = presetEstado === 'vacaciones'
+            ? document.getElementById('edit-op-vac-inicio')
+            : document.getElementById('edit-op-aus-fin');
+          if (focusEl) focusEl.focus({ preventScroll: true });
+        } else if (window.gsap) {
+          gsap.fromTo('#modal-estado-panel', { y: 8, opacity: 0.7, scale: 0.99 }, { y: 0, opacity: 1, scale: 1, duration: 0.1, ease: 'power2.out', clearProps: 'transform,opacity' });
         }
       }
 
