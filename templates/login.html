@@ -65,41 +65,6 @@
       box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 12px 32px rgba(15, 23, 42, 0.06);
     }
 
-    .plant-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding-bottom: 16px;
-      margin-bottom: 20px;
-      border-bottom: 1px solid var(--border);
-      font-size: 12px;
-      color: var(--ink-muted);
-    }
-
-    .plant-code {
-      font-family: var(--mono);
-      font-variant-numeric: tabular-nums;
-      font-weight: 600;
-      color: var(--navy);
-      letter-spacing: 0.02em;
-    }
-
-    .status-live {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-weight: 500;
-      color: var(--ink-secondary);
-    }
-
-    .status-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: #16a34a;
-      display: inline-block;
-    }
-
     .header-logo {
       display: flex;
       align-items: center;
@@ -289,7 +254,6 @@
     }
 
     .legal-links {
-      margin-top: 8px;
       display: flex;
       justify-content: center;
       gap: 16px;
@@ -381,11 +345,6 @@
 
 <body>
   <main class="login-container">
-    <div class="plant-bar">
-      <span class="plant-code">RP06 · SAN PEDRO</span>
-      <span class="status-live"><span class="status-dot" aria-hidden="true"></span>Turno en línea</span>
-    </div>
-
     <div class="header-logo">
       <picture>
         <source type="image/avif" srcset="/static/img/minalba_logo.avif" />
@@ -395,7 +354,7 @@
       </picture>
       <div>
         <h1 class="logo-title">Pizarra de Envasado</h1>
-        <p class="logo-subtitle">Planta Minalba · Acceso operativo</p>
+        <p class="logo-subtitle">Planta Minalba · RP06 · SAN PEDRO</p>
       </div>
     </div>
 
@@ -472,7 +431,6 @@
     </form>
 
     <footer class="footer-copy">
-      <div>Sesión cifrada con auditoría operativa · Planta Minalba</div>
       <nav class="legal-links" aria-label="Enlaces legales">
         <a href="/terminos">Términos</a>
         <a href="/privacidad">Privacidad</a>
