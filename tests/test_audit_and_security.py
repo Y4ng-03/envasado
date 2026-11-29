@@ -454,6 +454,88 @@ class EnvasadoIntegralTestSuite(unittest.TestCase):
         self.assertEqual(aud_page["page"], 1)
         self.assertLessEqual(len(aud_page["items"]), 5)
 
+    def test_security_audit_fixes_regression(self):
+        import cuaderno_envases as ce
+
+        # 1) Open redirect con caracteres de control (\t, \n) bloqueado en next_url_seguro
+        self.assertEqual(seguridad.next_url_seguro("/\t/evil.example"), "/")
+        self.assertEqual(seguridad.next_url_seguro("/\n/evil.example"), "/")
+        self.assertEqual(seguridad.next_url_seguro("//evil.example"), "/")
+        self.assertEqual(seguridad.next_url_seguro("/cuaderno?linea=L1"), "/cuaderno?linea=L1")
+
+        # 2) POST /login sin cookie CSRF previa debe devolver 403 y nunca emitir Server-Timing
+        c_raw = app_module.app.test_client()
+        r_no_csrf = c_raw.post("/login", data={"username": "admin_test", "password": "wrong"})
+        self.assertEqual(r_no_csrf.status_code, 403)
+        self.assertNotIn("Server-Timing", r_no_csrf.headers)
+
+        # 3) GET /logout bloqueado (405) y revocación real de sesión (session_version) al desactivar o cerrar sesión
+        admin_csrf = self._login("admin_test", "AdminPass#2026")
+        self.assertEqual(self.client.get("/logout").status_code, 405)
+
+        with db_compat.get_db() as conn:
+            db_compat.upsert_user(conn, "rev_user", "RevPass#2026", "Rev User", rol="supervisor")
+            rev_id = conn.execute("SELECT id FROM usuarios WHERE username = 'rev_user'").fetchone()["id"]
+        c_rev = app_module.app.test_client()
+        rg = c_rev.get("/login")
+        m_c = re.search(r'name="csrf_token"\s+value="([^"]+)"', rg.get_data(as_text=True))
+        c_rev.post("/login", data={"username": "rev_user", "password": "RevPass#2026", "csrf_token": m_c.group(1)})
+        self.assertEqual(c_rev.get("/api/tablero").status_code, 200)
+
+        # Admin desactiva a rev_user -> la cookie existente de c_rev deja de servir al instante
+        r_deact = self.client.patch(
+            f"/api/usuarios/{rev_id}/estado",
+            json={"activo": False},
+            headers={"X-CSRF-Token": admin_csrf},
+        )
+        self.assertEqual(r_deact.status_code, 200)
+        self.assertEqual(c_rev.get("/api/tablero").status_code, 401)
+
+        # 4) Excel formula injection (CWE-1236) neutralizada en _excel_safe_text
+        self.assertTrue(ce._excel_safe_text("=CMD|' /C calc'!A0").startswith("'="))
+        self.assertTrue(ce._excel_safe_text("+SUM(1,2)").startswith("'+"))
+        self.assertTrue(ce._excel_safe_text("  @HYPERLINK()").startswith("'"))
+        self.assertEqual(ce._excel_safe_text("Paleta normal"), "Paleta normal")
+
+        # 5) Pillow decompression bomb (>4M píxeles) bloqueado en validar_imagen_data_url
+        bomb_img = Image.new("1", (5000, 5000), color=0)
+        bbuf = io.BytesIO()
+        bomb_img.save(bbuf, format="PNG")
+        bomb_url = "data:image/png;base64," + base64.b64encode(bbuf.getvalue()).decode("ascii")
+        ok_b, err_b = seguridad.validar_imagen_data_url(bomb_url)
+        self.assertFalse(ok_b)
+        self.assertTrue(err_b)
+
+        # 6) Rol escaner no puede ver Pizarra por /api/stream ni editar turnos cerrados / analista_calidad
+        with db_compat.get_db() as conn:
+            db_compat.upsert_user(conn, "esc_sec", "EscPass#2026", "Escaner Sec", rol="escaner")
+        c_esc = app_module.app.test_client()
+        rg_e = c_esc.get("/login")
+        m_e = re.search(r'name="csrf_token"\s+value="([^"]+)"', rg_e.get_data(as_text=True))
+        c_esc.post("/login", data={"username": "esc_sec", "password": "EscPass#2026", "csrf_token": m_e.group(1)})
+        esc_csrf = c_esc.get("/api/auth/me").get_json()["csrf_token"]
+        # Cerrar el stream inmediatamente tras leer el primer chunk para verificar que no envía tablero_actualizado
+        r_sse = c_esc.get("/api/stream", buffered=False)
+        self.assertEqual(r_sse.status_code, 200)
+        first_chunk = next(r_sse.response).decode("utf-8", errors="replace")
+        r_sse.close()
+        self.assertNotIn("tablero_actualizado", first_chunk)
+
+        # Escaner bloqueado en /api/cuaderno/hoja de un día pasado
+        r_closed = c_esc.patch(
+            "/api/cuaderno/hoja",
+            json={"fecha": "2025-01-10", "linea": "L1", "turno": "T1", "analista_calidad": "Falso"},
+            headers={"X-CSRF-Token": esc_csrf},
+        )
+        self.assertEqual(r_closed.status_code, 403)
+
+        # 7) escapeHtml en index.html y cuaderno.html escapa comillas dobles y simples
+        idx_html = (ROOT / "index.html").read_text(encoding="utf-8")
+        cuad_html = (ROOT / "templates" / "cuaderno.html").read_text(encoding="utf-8")
+        self.assertIn("&quot;", idx_html)
+        self.assertIn("&#39;", idx_html)
+        self.assertIn("&#39;", cuad_html)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

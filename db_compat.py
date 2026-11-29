@@ -437,11 +437,13 @@ def init_auth_tables(conn: CompatConnection) -> None:
                     rol TEXT NOT NULL DEFAULT 'supervisor',
                     cargo TEXT NOT NULL DEFAULT 'Supervisor de Envasado',
                     activo INTEGER NOT NULL DEFAULT 1,
+                    session_version INTEGER NOT NULL DEFAULT 1,
                     created_at TEXT NOT NULL DEFAULT '',
                     ultimo_login TEXT NOT NULL DEFAULT ''
                 )
                 """
             )
+            conn.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 1")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS auditoria_seguridad (
@@ -468,11 +470,15 @@ def init_auth_tables(conn: CompatConnection) -> None:
                     rol TEXT NOT NULL DEFAULT 'supervisor',
                     cargo TEXT NOT NULL DEFAULT 'Supervisor de Envasado',
                     activo INTEGER NOT NULL DEFAULT 1,
+                    session_version INTEGER NOT NULL DEFAULT 1,
                     created_at TEXT NOT NULL DEFAULT '',
                     ultimo_login TEXT NOT NULL DEFAULT ''
                 )
                 """
             )
+            cols_u = {r["name"] for r in conn.execute("PRAGMA table_info(usuarios)").fetchall()}
+            if "session_version" not in cols_u:
+                conn.execute("ALTER TABLE usuarios ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS auditoria_seguridad (
@@ -529,19 +535,76 @@ def upsert_user(
         conn.execute(
             """
             UPDATE usuarios
-            SET nombre = ?, password_hash = ?, rol = ?, cargo = ?, activo = ?
+            SET nombre = ?, password_hash = ?, rol = ?, cargo = ?, activo = ?,
+                session_version = COALESCE(session_version, 1) + 1
             WHERE id = ?
             """,
             (nombre_clean, pw_hash, rol_clean, cargo_clean, int(bool(activo)), existing["id"]),
         )
+        invalidate_user_auth_cache(existing["id"])
     else:
         conn.execute(
             """
-            INSERT INTO usuarios (username, nombre, password_hash, rol, cargo, activo, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO usuarios (username, nombre, password_hash, rol, cargo, activo, session_version, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, 1, ?)
             """,
             (uname, nombre_clean, pw_hash, rol_clean, cargo_clean, int(bool(activo)), _now_iso()),
         )
+
+
+_DUMMY_SCRYPT_HASH = generate_password_hash("dummy-timing-guard-2026!", method=PASSWORD_HASH_METHOD)
+_user_auth_cache_lock = threading.Lock()
+_user_auth_cache: Dict[int, Tuple[float, Optional[Dict[str, Any]]]] = {}
+_USER_AUTH_CACHE_TTL_S = 5.0
+
+
+def invalidate_user_auth_cache(user_id: Optional[int] = None) -> None:
+    """Invalida caché de estado de sesión de un usuario (o todos si user_id es None)."""
+    with _user_auth_cache_lock:
+        if user_id is None:
+            _user_auth_cache.clear()
+        else:
+            try:
+                _user_auth_cache.pop(int(user_id), None)
+            except (TypeError, ValueError):
+                pass
+
+
+def bump_user_session_version(conn: CompatConnection, user_id: int) -> None:
+    """Incrementa session_version para revocar cookies activas anteriores del usuario."""
+    conn.execute(
+        "UPDATE usuarios SET session_version = COALESCE(session_version, 1) + 1 WHERE id = ?",
+        (int(user_id),),
+    )
+    invalidate_user_auth_cache(user_id)
+
+
+def get_user_auth_state(user_id: int) -> Optional[Dict[str, Any]]:
+    """Consulta estado vigente (activo, rol, nombre, session_version) con caché corta invalidable."""
+    try:
+        uid = int(user_id)
+    except (TypeError, ValueError):
+        return None
+    now = time.monotonic()
+    with _user_auth_cache_lock:
+        hit = _user_auth_cache.get(uid)
+        if hit and hit[0] > now:
+            return dict(hit[1]) if hit[1] is not None else None
+    try:
+        with get_db() as conn:
+            row = conn.execute(
+                "SELECT id, username, nombre, rol, cargo, activo, COALESCE(session_version, 1) AS session_version "
+                "FROM usuarios WHERE id = ?",
+                (uid,),
+            ).fetchone()
+        val = dict(row) if row else None
+    except Exception:
+        return None
+    with _user_auth_cache_lock:
+        if len(_user_auth_cache) > 1024:
+            _user_auth_cache.clear()
+        _user_auth_cache[uid] = (now + _USER_AUTH_CACHE_TTL_S, dict(val) if val else None)
+    return val
 
 
 def list_users_safe(conn: CompatConnection) -> List[Dict[str, Any]]:
@@ -560,17 +623,21 @@ def verificar_usuario(username: str, password: str) -> Optional[Dict[str, Any]]:
     try:
         with get_db() as conn:
             cur = conn.execute(
-                "SELECT id, username, nombre, password_hash, rol, cargo, activo FROM usuarios WHERE LOWER(username) = ? AND activo = 1",
+                "SELECT id, username, nombre, password_hash, rol, cargo, activo, COALESCE(session_version, 1) AS session_version "
+                "FROM usuarios WHERE LOWER(username) = ? AND activo = 1",
                 (uname,),
             ).fetchone()
             if not cur:
                 matches = conn.execute(
-                    "SELECT id, username, nombre, password_hash, rol, cargo, activo FROM usuarios WHERE LOWER(nombre) = ? AND activo = 1",
+                    "SELECT id, username, nombre, password_hash, rol, cargo, activo, COALESCE(session_version, 1) AS session_version "
+                    "FROM usuarios WHERE LOWER(nombre) = ? AND activo = 1",
                     (uname,),
                 ).fetchall()
                 if len(matches) == 1:
                     cur = matches[0]
             if not cur:
+                # Igualar trabajo criptográfico para evitar enumeración por tiempo
+                check_password_hash(_DUMMY_SCRYPT_HASH, password)
                 return None
             u = dict(cur)
             if check_password_hash(u["password_hash"], password):
@@ -591,6 +658,7 @@ def verificar_usuario(username: str, password: str) -> Optional[Dict[str, Any]]:
                     "nombre": u["nombre"],
                     "rol": u["rol"],
                     "cargo": u.get("cargo", ""),
+                    "session_version": int(u.get("session_version") or 1),
                 }
     except Exception as exc:
         print("[AUTH ERROR] Error verificando usuario:", exc)
@@ -708,12 +776,13 @@ class BackgroundJobQueue:
                         rec["finished_at"] = _now_iso()
                         rec["result"] = result if isinstance(result, (dict, list, str, int, float, bool)) else str(result)
             except Exception as exc:
+                print(f"[BG JOB ERROR] job_id={job_id}: {exc}")
                 with self._lock:
                     rec = self._jobs.get(job_id)
                     if rec:
                         rec["status"] = "failed"
                         rec["finished_at"] = _now_iso()
-                        rec["error"] = str(exc)[:300]
+                        rec["error"] = "Error interno procesando la tarea en segundo plano."
             finally:
                 self._queue.task_done()
 

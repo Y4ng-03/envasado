@@ -38,9 +38,12 @@ from db_compat import (
     PLANT_TZ_ISO_SUFFIX,
     ROLES_VALIDOS_USER,
     bg_jobs,
+    bump_user_session_version,
     get_db,
     get_sqlite_path,
+    get_user_auth_state,
     init_auth_tables,
+    invalidate_user_auth_cache,
     is_postgres,
     list_users_safe,
     plant_now,
@@ -55,6 +58,7 @@ from observabilidad import (
 )
 from seguridad import (
     ROLES_ADMIN,
+    ROLES_PIZARRA_LECTURA,
     SESION_MAX_S,
     allowed_tipos_for_role,
     get_csp_nonce,
@@ -144,14 +148,18 @@ init_seguridad(app)
 
 db_lock = threading.RLock()
 sse_lock = threading.Lock()
-sse_clients: List[queue.Queue] = []
-MAX_SSE_CLIENTS = 128
+sse_clients: List[Dict[str, Any]] = []
+MAX_SSE_CLIENTS = 40
+MAX_SSE_PER_USER = 4
+SSE_MAX_STREAM_TTL_S = 15 * 60
 ACTIVE_PORT = 5000
 
 _board_cache = TTLCache(default_ttl_s=15.0, max_entries=64)
 _state_build_lock = threading.Lock()
 _photo_cache_lock = threading.Lock()
 _photo_cache: Dict[str, Tuple[str, str, bytes, str]] = {}
+_PHOTO_CACHE_MAX_BYTES = 16 * 1024 * 1024
+_photo_cache_bytes = 0
 _FOTO_DATA_URL_RX = re.compile(r"^data:(image/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$")
 _INDEX_HTML_PATH = os.path.join(BASE_DIR, "index.html")
 _index_html_cache_mtime: float = -1.0
@@ -164,11 +172,14 @@ def invalidate_board_cache() -> None:
 
 
 def _cache_operator_photo(op_id: str, foto_url: str) -> str:
+    global _photo_cache_bytes
     raw = (foto_url or "").strip()
     if not raw or not raw.startswith("data:image/"):
         if op_id:
             with _photo_cache_lock:
-                _photo_cache.pop(op_id, None)
+                old = _photo_cache.pop(op_id, None)
+                if old:
+                    _photo_cache_bytes = max(0, _photo_cache_bytes - len(old[2]))
         return ""
     ver_hash = hashlib.sha1(raw.encode("utf-8")).hexdigest()[:12]
     with _photo_cache_lock:
@@ -189,9 +200,15 @@ def _cache_operator_photo(op_id: str, foto_url: str) -> str:
         return ""
     etag = f'"foto-{op_id}-{ver_hash}"'
     with _photo_cache_lock:
-        if len(_photo_cache) >= 512 and op_id not in _photo_cache:
-            _photo_cache.pop(next(iter(_photo_cache)), None)
+        prev = _photo_cache.pop(op_id, None)
+        if prev:
+            _photo_cache_bytes = max(0, _photo_cache_bytes - len(prev[2]))
+        while _photo_cache and (len(_photo_cache) >= 256 or _photo_cache_bytes + len(img_bytes) > _PHOTO_CACHE_MAX_BYTES):
+            _, ev = _photo_cache.pop(next(iter(_photo_cache))), None
+            if _:
+                _photo_cache_bytes = max(0, _photo_cache_bytes - len(_[2]))
         _photo_cache[op_id] = (ver_hash, mime, img_bytes, etag)
+        _photo_cache_bytes += len(img_bytes)
     return ver_hash
 
 
@@ -600,12 +617,29 @@ def init_db() -> None:
                     """
                 )
 
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS tablero_snapshots (
+                        fecha TEXT PRIMARY KEY,
+                        semana_iso TEXT NOT NULL DEFAULT '',
+                        tipo TEXT NOT NULL DEFAULT 'diario',
+                        nota_record TEXT NOT NULL DEFAULT '',
+                        total_asignados INTEGER NOT NULL DEFAULT 0,
+                        resumen_json TEXT NOT NULL DEFAULT '{}',
+                        snapshot_json TEXT NOT NULL DEFAULT '{}',
+                        updated_at TEXT NOT NULL DEFAULT '',
+                        updated_by TEXT NOT NULL DEFAULT 'Sistema'
+                    )
+                    """
+                )
+
                 # Índices compuestos para consultas de lectura y filtrado sin escaneo completo
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_operadores_col_pos_nombre ON operadores (columna, posicion, nombre)")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_operadores_estado_vac ON operadores (estado, vacaciones_inicio, vacaciones_fin)")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_operadores_prevenido ON operadores (prevenido_hasta)")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_operadores_grupo_col ON operadores (grupo, columna)")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_historial_tipo_id ON historial (tipo, id DESC)")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_tablero_snapshots_fecha ON tablero_snapshots (fecha DESC)")
 
             # Limpiar solo si la BD aún tenía exclusivamente los 23 registros demo heredados
             has_import = conn.execute("SELECT COUNT(*) AS c FROM ultimo_import").fetchone()["c"]
@@ -1356,8 +1390,189 @@ def next_friday_reset_cutoff(now_dt: Optional[datetime] = None) -> datetime:
     return latest_friday_reset_cutoff(now_dt) + timedelta(days=7)
 
 
+def _iso_week_label(fecha_ymd: str) -> str:
+    try:
+        d = datetime.strptime(fecha_ymd, "%Y-%m-%d").date()
+        iso = d.isocalendar()
+        return f"{iso[0]}-W{iso[1]:02d}"
+    except Exception:
+        return ""
+
+
+def capture_board_snapshot(
+    conn: Any,
+    fecha_str: Optional[str] = None,
+    tipo: str = "diario",
+    actor: str = "Sistema",
+    nota_record: Optional[str] = None,
+    force_if_empty: bool = False,
+) -> Optional[Dict[str, Any]]:
+    """Guarda una foto histórica liviana (sin fotos base64) de las asignaciones del tablero por fecha."""
+    fecha = (fecha_str or today_iso()).strip()[:10]
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", fecha):
+        fecha = today_iso()
+
+    rows = conn.execute(
+        """
+        SELECT id, nombre, columna, estado, puesto, grupo, cambio_grupo, tipo_personal,
+               lineas_cargo, posicion, vacaciones_inicio, vacaciones_fin,
+               ausencia_inicio, ausencia_fin, nota_estado
+        FROM operadores
+        ORDER BY columna ASC, posicion ASC, nombre ASC
+        """
+    ).fetchall()
+
+    lineas: Dict[str, List[Dict[str, Any]]] = {col: [] for col in COLUMNAS_TABLERO}
+    supervision: List[Dict[str, Any]] = []
+    mantenimiento: List[Dict[str, Any]] = []
+    inactivos: List[Dict[str, Any]] = []
+    unique_assigned: Set[str] = set()
+
+    for r in rows:
+        col = str(r["columna"] or "POOL").strip().upper()
+        est = str(r["estado"] or "normal").strip().lower()
+        pos = int(r["posicion"] or 0)
+        grupo_eff = effective_op_group(r)
+        if est in ESTADOS_INACTIVOS:
+            inactivos.append({
+                "nombre": r["nombre"] or "",
+                "puesto": r["puesto"] or "",
+                "grupo": normalize_group_label(r["grupo"] or ""),
+                "estado": est,
+                "vacaciones_inicio": r["vacaciones_inicio"] or "",
+                "vacaciones_fin": r["vacaciones_fin"] or "",
+                "ausencia_inicio": r["ausencia_inicio"] or "",
+                "ausencia_fin": r["ausencia_fin"] or "",
+                "nota_estado": r["nota_estado"] or "",
+            })
+            continue
+        if col == "SUPERVISION":
+            unique_assigned.add(str(r["id"]))
+            supervision.append({
+                "nombre": r["nombre"] or "",
+                "puesto": r["puesto"] or "",
+                "grupo": grupo_eff or normalize_group_label(r["grupo"] or ""),
+                "lineas_cargo": r["lineas_cargo"] or "",
+                "estado": est,
+            })
+        elif col == "MANTENIMIENTO":
+            unique_assigned.add(str(r["id"]))
+            mantenimiento.append({
+                "nombre": r["nombre"] or "",
+                "puesto": r["puesto"] or "",
+                "grupo": grupo_eff or normalize_group_label(r["grupo"] or ""),
+                "lineas_cargo": r["lineas_cargo"] or "",
+                "estado": est,
+            })
+        elif col in lineas:
+            unique_assigned.add(str(r["id"]))
+            s_defs = SLOTS_DEFINICION.get(col, [])
+            slot_puesto = s_defs[pos]["puesto"] if 0 <= pos < len(s_defs) else (r["puesto"] or f"Casilla {pos + 1}")
+            item = {
+                "posicion": pos,
+                "slot_puesto": slot_puesto,
+                "nombre": r["nombre"] or "",
+                "puesto": r["puesto"] or "",
+                "grupo": normalize_group_label(r["grupo"] or ""),
+                "grupo_efectivo": grupo_eff,
+                "estado": est,
+                "cambio_grupo": normalize_group_label(r["cambio_grupo"] or ""),
+                "compartido_l1_l2": bool(col == "L1" and pos == 0),
+            }
+            lineas[col].append(item)
+            if col == "L1" and pos == 0:
+                lineas["L2"].append(dict(item))
+
+    for col in COLUMNAS_TABLERO:
+        lineas[col].sort(key=lambda x: (int(x.get("posicion", 0)), str(x.get("grupo_efectivo", "")), str(x.get("nombre", ""))))
+
+    total_asignados = len(unique_assigned)
+    existing = conn.execute(
+        "SELECT fecha, tipo, nota_record, total_asignados FROM tablero_snapshots WHERE fecha = ?",
+        (fecha,),
+    ).fetchone()
+
+    # Nunca sobreescribir una foto poblada del día con un tablero vacío salvo forzado explícito
+    if total_asignados == 0 and not force_if_empty:
+        if existing and int(existing["total_asignados"] or 0) > 0:
+            return None
+        if not existing:
+            return None
+
+    final_nota = existing["nota_record"] if (existing and nota_record is None) else clean_cell(nota_record or "")[:240]
+    final_tipo = tipo
+    if existing and existing["tipo"] == "cierre_viernes" and tipo == "diario":
+        final_tipo = "cierre_viernes"
+
+    resumen = {
+        **{col: len(lineas[col]) for col in COLUMNAS_TABLERO},
+        "SUPERVISION": len(supervision),
+        "MANTENIMIENTO": len(mantenimiento),
+        "vacaciones": sum(1 for x in inactivos if x["estado"] == "vacaciones"),
+        "ausentes": sum(1 for x in inactivos if x["estado"] == "ausente"),
+        "licencias": sum(1 for x in inactivos if x["estado"] == "licencia"),
+        "total_asignados": total_asignados,
+    }
+    snapshot = {
+        "lineas": lineas,
+        "supervision": supervision,
+        "mantenimiento": mantenimiento,
+        "inactivos": inactivos,
+    }
+    semana_iso = _iso_week_label(fecha)
+    ts_now = now_iso()
+    conn.execute(
+        """
+        INSERT INTO tablero_snapshots (
+            fecha, semana_iso, tipo, nota_record, total_asignados,
+            resumen_json, snapshot_json, updated_at, updated_by
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (fecha) DO UPDATE SET
+            semana_iso = EXCLUDED.semana_iso,
+            tipo = EXCLUDED.tipo,
+            nota_record = EXCLUDED.nota_record,
+            total_asignados = EXCLUDED.total_asignados,
+            resumen_json = EXCLUDED.resumen_json,
+            snapshot_json = EXCLUDED.snapshot_json,
+            updated_at = EXCLUDED.updated_at,
+            updated_by = EXCLUDED.updated_by
+        """,
+        (
+            fecha,
+            semana_iso,
+            final_tipo,
+            final_nota,
+            total_asignados,
+            json.dumps(resumen, ensure_ascii=False, separators=(",", ":")),
+            json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")),
+            ts_now,
+            str(actor or "Sistema")[:80],
+        ),
+    )
+    return {
+        "fecha": fecha,
+        "semana_iso": semana_iso,
+        "tipo": final_tipo,
+        "nota_record": final_nota,
+        "total_asignados": total_asignados,
+        "resumen": resumen,
+        "snapshot": snapshot,
+        "updated_at": ts_now,
+        "updated_by": str(actor or "Sistema")[:80],
+    }
+
+
 def _perform_weekly_board_reset(conn: Any, cutoff_str: str, now_str: str) -> None:
     """Vacía todas las líneas y barras de turno dejando a activos disponibles en POOL (0) y conservando vacaciones/ausencias/licencias."""
+    # Archivar automáticamente la alineación de la semana antes de poner las líneas en 0
+    capture_board_snapshot(
+        conn,
+        fecha_str=cutoff_str[:10],
+        tipo="cierre_viernes",
+        actor="Cierre Semanal",
+        force_if_empty=False,
+    )
     board_count_row = conn.execute(
         "SELECT COUNT(*) AS c FROM operadores WHERE columna != 'POOL' AND estado NOT IN ('vacaciones', 'ausente', 'licencia')"
     ).fetchone()
@@ -1811,13 +2026,16 @@ def build_state_payload(conn: Any, sync_vacations: bool = True) -> Dict[str, Any
 def broadcast_sse(event_name: str, payload: Dict[str, Any]) -> None:
     data = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     message = f"event: {event_name}\ndata: {data}\n\n"
+    is_pizarra_event = event_name == "tablero_actualizado"
     with sse_lock:
         dead_clients = []
-        for client_queue in sse_clients:
+        for sub in sse_clients:
+            if is_pizarra_event and not sub.get("can_pizarra", False):
+                continue
             try:
-                client_queue.put_nowait(message)
+                sub["q"].put_nowait(message)
             except queue.Full:
-                dead_clients.append(client_queue)
+                dead_clients.append(sub)
         for dead in dead_clients:
             if dead in sse_clients:
                 sse_clients.remove(dead)
@@ -2532,7 +2750,8 @@ def serve_index():
         1,
     )
     resp = Response(html, mimetype="text/html; charset=utf-8")
-    resp.headers["Cache-Control"] = "private, no-cache, must-revalidate"
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    resp.headers["Pragma"] = "no-cache"
     return resp
 
 
@@ -2602,7 +2821,7 @@ def api_get_tablero():
 def api_list_operadores():
     ensure_db_ready()
     try:
-        page = max(1, int(request.args.get("page", 1)))
+        page = min(10000, max(1, int(request.args.get("page", 1))))
         per_page = max(1, min(100, int(request.args.get("per_page", 25))))
     except ValueError:
         return jsonify({"error": "Parámetros de paginación inválidos."}), 400
@@ -2715,7 +2934,7 @@ def api_get_operador_foto(operador_id: str):
 def api_list_historial():
     ensure_db_ready()
     try:
-        page = max(1, int(request.args.get("page", 1)))
+        page = min(10000, max(1, int(request.args.get("page", 1))))
         per_page = max(1, min(100, int(request.args.get("per_page", 25))))
     except ValueError:
         return jsonify({"error": "Parámetros de paginación inválidos."}), 400
@@ -2763,6 +2982,192 @@ def api_list_historial():
     resp.headers["ETag"] = etag
     resp.headers["Cache-Control"] = "private, no-cache, must-revalidate"
     return resp
+
+
+@app.route("/api/historial/calendario", methods=["GET"])
+def api_historial_calendario():
+    """Devuelve resumen diario del mes (y meses/récords disponibles) para el calendario histórico de líneas."""
+    ensure_db_ready()
+    mes = (request.args.get("mes") or today_iso()[:7]).strip()[:7]
+    if not re.match(r"^\d{4}-(0[1-9]|1[0-2])$", mes):
+        return jsonify({"error": "Formato de mes inválido. Use YYYY-MM."}), 400
+    pref_start = f"{mes}-01"
+    pref_end = f"{mes}-31"
+
+    with get_db() as conn:
+        rows = conn.execute(
+            """
+            SELECT fecha, semana_iso, tipo, nota_record, total_asignados, resumen_json, updated_at, updated_by
+            FROM tablero_snapshots
+            WHERE fecha >= ? AND fecha <= ?
+            ORDER BY fecha ASC
+            """,
+            (pref_start, pref_end),
+        ).fetchall()
+        all_dates_rows = conn.execute(
+            "SELECT DISTINCT SUBSTR(fecha, 1, 7) AS ym FROM tablero_snapshots ORDER BY ym DESC LIMIT 60"
+        ).fetchall()
+        records_rows = conn.execute(
+            """
+            SELECT fecha, semana_iso, tipo, nota_record, total_asignados
+            FROM tablero_snapshots
+            WHERE TRIM(COALESCE(nota_record, '')) != ''
+            ORDER BY fecha DESC
+            LIMIT 24
+            """
+        ).fetchall()
+
+    dias: List[Dict[str, Any]] = []
+    for r in rows:
+        try:
+            resumen = json.loads(r["resumen_json"] or "{}")
+        except Exception:
+            resumen = {}
+        dias.append({
+            "fecha": r["fecha"],
+            "semana_iso": r["semana_iso"] or "",
+            "tipo": r["tipo"] or "diario",
+            "nota_record": r["nota_record"] or "",
+            "total_asignados": int(r["total_asignados"] or 0),
+            "resumen": resumen,
+            "updated_at": r["updated_at"] or "",
+            "updated_by": r["updated_by"] or "",
+        })
+
+    meses_disponibles = [str(r["ym"]) for r in all_dates_rows if r["ym"]]
+    destacados = [
+        {
+            "fecha": r["fecha"],
+            "semana_iso": r["semana_iso"] or "",
+            "tipo": r["tipo"] or "diario",
+            "nota_record": r["nota_record"] or "",
+            "total_asignados": int(r["total_asignados"] or 0),
+        }
+        for r in records_rows
+    ]
+    return jsonify({
+        "mes": mes,
+        "today": today_iso(),
+        "dias": dias,
+        "meses_disponibles": meses_disponibles,
+        "destacados": destacados,
+    })
+
+
+@app.route("/api/historial/snapshot", methods=["GET"])
+def api_historial_snapshot_get():
+    """Devuelve la alineación histórica exacta de todas las líneas para una fecha específica (YYYY-MM-DD)."""
+    ensure_db_ready()
+    fecha = (request.args.get("fecha") or today_iso()).strip()[:10]
+    ok_f, err_f = validar_fecha_logica(fecha)
+    if not ok_f or not re.match(r"^\d{4}-\d{2}-\d{2}$", fecha):
+        return jsonify({"error": err_f or "Fecha inválida. Use YYYY-MM-DD."}), 400
+
+    with get_db() as conn:
+        row = conn.execute(
+            """
+            SELECT fecha, semana_iso, tipo, nota_record, total_asignados,
+                   resumen_json, snapshot_json, updated_at, updated_by
+            FROM tablero_snapshots
+            WHERE fecha = ?
+            """,
+            (fecha,),
+        ).fetchone()
+
+    if not row:
+        return jsonify({
+            "encontrado": False,
+            "fecha": fecha,
+            "semana_iso": _iso_week_label(fecha),
+            "slots_definicion": SLOTS_DEFINICION,
+        })
+
+    try:
+        resumen = json.loads(row["resumen_json"] or "{}")
+    except Exception:
+        resumen = {}
+    try:
+        snapshot = json.loads(row["snapshot_json"] or "{}")
+    except Exception:
+        snapshot = {}
+
+    return jsonify({
+        "encontrado": True,
+        "fecha": row["fecha"],
+        "semana_iso": row["semana_iso"] or "",
+        "tipo": row["tipo"] or "diario",
+        "nota_record": row["nota_record"] or "",
+        "total_asignados": int(row["total_asignados"] or 0),
+        "resumen": resumen,
+        "snapshot": snapshot,
+        "updated_at": row["updated_at"] or "",
+        "updated_by": row["updated_by"] or "",
+        "slots_definicion": SLOTS_DEFINICION,
+    })
+
+
+@app.route("/api/historial/snapshot", methods=["POST"])
+def api_historial_snapshot_save():
+    """Guarda snapshot manual del día actual o agrega/edita una nota de récord en una fecha histórica."""
+    ensure_db_ready()
+    data = request.get_json(silent=True) or {}
+    supervisor = get_actor_supervisor(data)
+    today_s = today_iso()
+    fecha = clean_cell(data.get("fecha", "") or today_s)[:10]
+    ok_f, err_f = validar_fecha_logica(fecha)
+    if not ok_f or not re.match(r"^\d{4}-\d{2}-\d{2}$", fecha):
+        return jsonify({"error": err_f or "Fecha inválida. Use YYYY-MM-DD."}), 400
+    nota_record = clean_cell(data.get("nota_record", ""))[:240]
+
+    with db_lock:
+        with get_db() as conn:
+            if fecha == today_s:
+                saved = capture_board_snapshot(
+                    conn,
+                    fecha_str=today_s,
+                    tipo="manual",
+                    actor=supervisor,
+                    nota_record=nota_record,
+                    force_if_empty=True,
+                )
+                log_event(
+                    conn,
+                    f"Registro histórico del calendario guardado ({today_s}){f' · {nota_record}' if nota_record else ''}.",
+                    supervisor,
+                    "sistema",
+                )
+                return jsonify({"encontrado": True, **(saved or {}), "slots_definicion": SLOTS_DEFINICION}), 200
+
+            existing = conn.execute(
+                "SELECT fecha, semana_iso, tipo, total_asignados, resumen_json, snapshot_json FROM tablero_snapshots WHERE fecha = ?",
+                (fecha,),
+            ).fetchone()
+            if not existing:
+                return jsonify({"error": f"No existe un registro guardado para {fecha}. Solo puedes anotar fechas con historial o guardar el día de hoy."}), 404
+            ts_now = now_iso()
+            conn.execute(
+                "UPDATE tablero_snapshots SET nota_record = ?, updated_at = ?, updated_by = ? WHERE fecha = ?",
+                (nota_record, ts_now, supervisor, fecha),
+            )
+            log_event(
+                conn,
+                f"Nota de historial actualizada para {fecha}: {nota_record or '(sin nota)'}.",
+                supervisor,
+                "sistema",
+            )
+            return jsonify({
+                "encontrado": True,
+                "fecha": existing["fecha"],
+                "semana_iso": existing["semana_iso"] or "",
+                "tipo": existing["tipo"] or "diario",
+                "nota_record": nota_record,
+                "total_asignados": int(existing["total_asignados"] or 0),
+                "resumen": json.loads(existing["resumen_json"] or "{}"),
+                "snapshot": json.loads(existing["snapshot_json"] or "{}"),
+                "updated_at": ts_now,
+                "updated_by": supervisor,
+                "slots_definicion": SLOTS_DEFINICION,
+            }), 200
 
 
 @app.route("/api/jobs/<job_id>", methods=["GET"])
@@ -3402,6 +3807,7 @@ def api_mover_operador():
                 else:
                     log_event(conn, f"{op['nombre']} ubicado en {destino_raw} · {slot_name}", supervisor, "mover")
 
+                capture_board_snapshot(conn, tipo="diario", actor=supervisor)
                 payload = build_state_payload(conn, sync_vacations=False)
 
     slim = publish_state_payload(payload)
@@ -3537,6 +3943,7 @@ def api_intercambiar_operadores():
                     "mover",
                 )
 
+            capture_board_snapshot(conn, tipo="diario", actor=supervisor)
             payload = build_state_payload(conn, sync_vacations=False)
 
     slim = publish_state_payload(payload)
@@ -3769,6 +4176,7 @@ def api_limpiar_lineas():
 
     with db_lock:
         with get_db() as conn:
+            capture_board_snapshot(conn, tipo="pre_vaciado", actor=supervisor)
             ts = now_iso()
             if grupo_filtro:
                 rows_lin = conn.execute(
@@ -3831,6 +4239,7 @@ def api_reset_tablero():
 
     with db_lock:
         with get_db() as conn:
+            capture_board_snapshot(conn, tipo="pre_vaciado", actor=supervisor)
             imp = conn.execute("SELECT titulo, payload_json FROM ultimo_import WHERE id = 1").fetchone()
             conn.execute("DELETE FROM operadores WHERE tipo_personal NOT IN ('supervision', 'mantenimiento')")
             if imp:
@@ -3905,6 +4314,7 @@ def api_vaciar_tablero():
 
     with db_lock:
         with get_db() as conn:
+            capture_board_snapshot(conn, tipo="pre_vaciado", actor=supervisor)
             conn.execute("DELETE FROM operadores")
             with _photo_cache_lock:
                 _photo_cache.clear()
@@ -3936,11 +4346,12 @@ def api_importar_preview():
                     matrix = [[clean_cell(c) for c in row] for row in sheet.iter_rows(max_row=2000, max_col=60, values_only=True)]
                     periodos.extend(parse_rows_smart(matrix, sheet.title))
                 wb.close()
-            except Exception as exc:
-                return jsonify({"error": f"No se pudo leer el archivo Excel: {exc}"}), 400
+            except Exception:
+                app.logger.exception("Error leyendo archivo Excel en /api/importar/preview")
+                return jsonify({"error": "No se pudo leer el archivo Excel. Verifica que sea un .xlsx válido."}), 400
         else:
             text = decode_text_bytes(raw_bytes)
-            matrix = parse_delimited_text(text)
+            matrix = parse_delimited_text(text)[:2000]
             periodos.extend(parse_rows_smart(matrix, os.path.basename(filename_orig)))
     else:
         data = request.get_json(silent=True) or {}
@@ -4291,9 +4702,15 @@ def api_guardar_usuario():
                 )
             elif existing:
                 conn.execute(
-                    "UPDATE usuarios SET nombre = ?, rol = ?, cargo = ?, activo = ? WHERE id = ?",
+                    """
+                    UPDATE usuarios
+                    SET nombre = ?, rol = ?, cargo = ?, activo = ?,
+                        session_version = COALESCE(session_version, 1) + 1
+                    WHERE id = ?
+                    """,
                     (nombre, rol, cargo or f"Rol {rol}", activo, existing["id"]),
                 )
+                invalidate_user_auth_cache(existing["id"])
             else:
                 return jsonify({"error": "Debes indicar una contraseña de al menos 8 caracteres para un usuario nuevo."}), 400
             users = list_users_safe(conn)
@@ -4313,7 +4730,11 @@ def api_estado_usuario(user_id: int):
             row = conn.execute("SELECT id FROM usuarios WHERE id = ?", (user_id,)).fetchone()
             if not row:
                 return jsonify({"error": "Usuario no encontrado."}), 404
-            conn.execute("UPDATE usuarios SET activo = ? WHERE id = ?", (activo, user_id))
+            conn.execute(
+                "UPDATE usuarios SET activo = ?, session_version = COALESCE(session_version, 1) + 1 WHERE id = ?",
+                (activo, user_id),
+            )
+            invalidate_user_auth_cache(user_id)
             users = list_users_safe(conn)
     return jsonify({"usuarios": users})
 
@@ -4330,6 +4751,7 @@ def api_eliminar_usuario(user_id: int):
             if not row:
                 return jsonify({"error": "Usuario no encontrado."}), 404
             conn.execute("DELETE FROM usuarios WHERE id = ?", (user_id,))
+            invalidate_user_auth_cache(user_id)
             users = list_users_safe(conn)
     return jsonify({"usuarios": users})
 
@@ -4370,27 +4792,51 @@ def api_plantilla_excel():
 
 @app.route("/api/stream", methods=["GET"])
 def api_stream():
-    skip_init = request.args.get("skip_init") == "1"
+    user = session.get("user") or {}
+    uid = user.get("id")
+    rol = str(user.get("rol") or "").strip().lower()
+    can_pizarra = rol in ROLES_PIZARRA_LECTURA
+    sess_sv = session.get("sv")
+    login_ts = float(session.get("login_ts") or time.time())
+    stream_deadline = min(login_ts + SESION_MAX_S, time.time() + SSE_MAX_STREAM_TTL_S)
+    skip_init = (request.args.get("skip_init") == "1") or (not can_pizarra)
+
     client_queue: queue.Queue = queue.Queue(maxsize=32)
+    sub: Dict[str, Any] = {
+        "q": client_queue,
+        "uid": uid,
+        "can_pizarra": can_pizarra,
+    }
     with sse_lock:
-        while len(sse_clients) >= MAX_SSE_CLIENTS:
-            old_q = sse_clients.pop(0)
+        # Limitar conexiones simultáneas por usuario sin desconectar a otros usuarios
+        same_user = [s for s in sse_clients if s.get("uid") == uid]
+        while len(same_user) >= MAX_SSE_PER_USER:
+            old_sub = same_user.pop(0)
+            if old_sub in sse_clients:
+                sse_clients.remove(old_sub)
             try:
-                old_q.put_nowait(None)
+                old_sub["q"].put_nowait(None)
             except queue.Full:
                 pass
-        sse_clients.append(client_queue)
+        if len(sse_clients) >= MAX_SSE_CLIENTS:
+            return jsonify({"error": "Capacidad máxima de conexiones en vivo alcanzada. Reintenta en unos segundos."}), 429
+        sse_clients.append(sub)
 
     def event_generator():
         try:
-            if not skip_init:
+            if not skip_init and can_pizarra:
                 initial, _etag = get_cached_state_payload()
                 slim_init = _slim_state_for_broadcast(initial)
                 yield f"event: tablero_actualizado\ndata: {json.dumps(slim_init, ensure_ascii=False, separators=(',', ':'))}\n\n"
             else:
                 yield ": connected\n\n"
 
-            while True:
+            while time.time() < stream_deadline:
+                # Re-verificar revocación de sesión/usuario en cada ciclo
+                if uid is not None:
+                    live = get_user_auth_state(uid)
+                    if not live or not int(live.get("activo") or 0) or (sess_sv is not None and int(live.get("session_version") or 1) != int(sess_sv)):
+                        break
                 try:
                     msg = client_queue.get(timeout=20)
                     if msg is None:
@@ -4402,11 +4848,11 @@ def api_stream():
             pass
         finally:
             with sse_lock:
-                if client_queue in sse_clients:
-                    sse_clients.remove(client_queue)
+                if sub in sse_clients:
+                    sse_clients.remove(sub)
 
     headers = {
-        "Cache-Control": "no-cache",
+        "Cache-Control": "no-store, no-cache",
         "Connection": "keep-alive",
         "X-Accel-Buffering": "no",
     }

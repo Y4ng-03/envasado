@@ -145,9 +145,26 @@ _SUPPLIER_OTRO_RE = re.compile(r"\b(VENVIDRIO|PLASTIPAK|ENVASES(?:\s+\w+)?|SMURF
 
 _tag_photo_lock = threading.Lock()
 _tag_photo_cache: Dict[str, Tuple[str, str, bytes, str]] = {}
+_TAG_PHOTO_CACHE_MAX_BYTES = 16 * 1024 * 1024
+_tag_photo_cache_bytes = 0
 _FOTO_RX = re.compile(r"^data:(image/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$")
 _TAG_PHOTO_MAX_SIDE = 720
 _TAG_PHOTO_TARGET_BYTES = 45 * 1024
+_TAG_PHOTO_MAX_PIXELS = 4_000_000
+_EXCEL_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _excel_safe_text(val: Any) -> str:
+    """Neutraliza inyección de fórmulas Excel/CSV (CWE-1236) sin alterar texto operativo normal."""
+    if val is None:
+        return ""
+    s = str(val)
+    if not s:
+        return ""
+    stripped = s.lstrip(" ")
+    if s[0] in _EXCEL_FORMULA_PREFIXES or (stripped and stripped[0] in _EXCEL_FORMULA_PREFIXES):
+        return "'" + s
+    return s
 
 
 def _compress_label_photo_data_url(raw_data_url: str) -> str:
@@ -158,11 +175,17 @@ def _compress_label_photo_data_url(raw_data_url: str) -> str:
     m = _FOTO_RX.match(s)
     if not m:
         return s
+    prev_limit = _PILImage.MAX_IMAGE_PIXELS
     try:
         raw_bytes = base64.b64decode(m.group(2), validate=True)
         if not raw_bytes:
             return s
-        # Si ya es WebP y está por debajo del tamaño objetivo, conservar tal cual
+        _PILImage.MAX_IMAGE_PIXELS = _TAG_PHOTO_MAX_PIXELS
+        with _PILImage.open(io.BytesIO(raw_bytes)) as probe_img:
+            pw, ph = probe_img.size
+            if pw <= 0 or ph <= 0 or pw > 4096 or ph > 4096 or (pw * ph) > _TAG_PHOTO_MAX_PIXELS:
+                return ""
+        # Si ya es WebP válido y está por debajo del tamaño objetivo, conservar tal cual
         if m.group(1).lower() == "image/webp" and len(raw_bytes) <= _TAG_PHOTO_TARGET_BYTES:
             return s
         with _PILImage.open(io.BytesIO(raw_bytes)) as img:
@@ -186,7 +209,9 @@ def _compress_label_photo_data_url(raw_data_url: str) -> str:
             if best_bytes and len(best_bytes) < len(raw_bytes):
                 return "data:image/webp;base64," + base64.b64encode(best_bytes).decode("ascii")
     except Exception:
-        return s
+        return ""
+    finally:
+        _PILImage.MAX_IMAGE_PIXELS = prev_limit
     return s
 
 
@@ -509,11 +534,14 @@ def _build_sap_catalogo(conn: Any) -> Dict[str, Dict[str, str]]:
 
 
 def _cache_tag_photo(reg_id: str, data_url: str) -> str:
+    global _tag_photo_cache_bytes
     raw = (data_url or "").strip()
     if not raw or not raw.startswith("data:image/"):
         if reg_id:
             with _tag_photo_lock:
-                _tag_photo_cache.pop(reg_id, None)
+                old = _tag_photo_cache.pop(reg_id, None)
+                if old:
+                    _tag_photo_cache_bytes = max(0, _tag_photo_cache_bytes - len(old[2]))
         return ""
     ver = hashlib.sha1(raw.encode("utf-8")).hexdigest()[:12]
     with _tag_photo_lock:
@@ -532,9 +560,15 @@ def _cache_tag_photo(reg_id: str, data_url: str) -> str:
         return ""
     etag = f'"bullfoto-{reg_id}-{ver}"'
     with _tag_photo_lock:
-        if len(_tag_photo_cache) >= 512 and reg_id not in _tag_photo_cache:
-            _tag_photo_cache.pop(next(iter(_tag_photo_cache)), None)
+        prev = _tag_photo_cache.pop(reg_id, None)
+        if prev:
+            _tag_photo_cache_bytes = max(0, _tag_photo_cache_bytes - len(prev[2]))
+        while _tag_photo_cache and (len(_tag_photo_cache) >= 256 or _tag_photo_cache_bytes + len(img_bytes) > _TAG_PHOTO_CACHE_MAX_BYTES):
+            evicted = _tag_photo_cache.pop(next(iter(_tag_photo_cache)), None)
+            if evicted:
+                _tag_photo_cache_bytes = max(0, _tag_photo_cache_bytes - len(evicted[2]))
         _tag_photo_cache[reg_id] = (ver, mime, img_bytes, etag)
+        _tag_photo_cache_bytes += len(img_bytes)
     return ver
 
 
@@ -641,7 +675,14 @@ def resolve_pizarra_link(conn: Any, linea: str, grupo_pref: str = "") -> Dict[st
     }
 
 
-def _ensure_or_load_hoja(conn: Any, fecha: str, linea: str, turno: str, actor: str = "Sistema") -> Tuple[Dict[str, Any], Dict[str, Any]]:
+def _ensure_or_load_hoja(
+    conn: Any,
+    fecha: str,
+    linea: str,
+    turno: str,
+    actor: str = "Sistema",
+    create_if_missing: bool = True,
+) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     hoja_id = make_hoja_id(fecha, linea, turno)
     row = conn.execute("SELECT * FROM cuaderno_hojas WHERE id = ?", (hoja_id,)).fetchone()
     pizarra_info = resolve_pizarra_link(conn, linea, row["grupo"] if row else "")
@@ -652,6 +693,28 @@ def _ensure_or_load_hoja(conn: Any, fecha: str, linea: str, turno: str, actor: s
         grupo_ini = pizarra_info["grupo_activo"] or "Grupo A"
         op_ini = pizarra_info["operador_sugerido"] or ""
         rel_ini = pizarra_info["relevo_sugerido"] or ""
+        if not create_if_missing:
+            virtual_hoja = {
+                "id": hoja_id,
+                "fecha": fecha,
+                "linea": linea,
+                "turno": turno,
+                "grupo": grupo_ini,
+                "codigo_linea": cfg["codigo"],
+                "operador": op_ini,
+                "operador_auto": 1,
+                "relevo": rel_ini,
+                "proveedor_envase": "AMCOR",
+                "proveedor_otro": "",
+                "presentacion": cfg["default_pres"],
+                "sabor": "",
+                "material_sap": "",
+                "analista_calidad": "",
+                "facilitador": "",
+                "updated_at": "",
+                "updated_by": "",
+            }
+            return virtual_hoja, pizarra_info
         conn.execute(
             """
             INSERT INTO cuaderno_hojas (
@@ -684,15 +747,21 @@ def _ensure_or_load_hoja(conn: Any, fecha: str, linea: str, turno: str, actor: s
             live_op = pizarra_info["operador_sugerido"]
             new_grp = row["grupo"] or pizarra_info["grupo_activo"] or "Grupo A"
             if live_op != (row["operador"] or "") or new_grp != (row["grupo"] or ""):
-                conn.execute(
-                    """
-                    UPDATE cuaderno_hojas
-                    SET operador = ?, grupo = ?, updated_at = ?
-                    WHERE id = ?
-                    """,
-                    (live_op, new_grp, _now_iso(), hoja_id),
-                )
-                row = conn.execute("SELECT * FROM cuaderno_hojas WHERE id = ?", (hoja_id,)).fetchone()
+                if create_if_missing:
+                    conn.execute(
+                        """
+                        UPDATE cuaderno_hojas
+                        SET operador = ?, grupo = ?, updated_at = ?
+                        WHERE id = ?
+                        """,
+                        (live_op, new_grp, _now_iso(), hoja_id),
+                    )
+                    row = conn.execute("SELECT * FROM cuaderno_hojas WHERE id = ?", (hoja_id,)).fetchone()
+                else:
+                    d_row = dict(row)
+                    d_row["operador"] = live_op
+                    d_row["grupo"] = new_grp
+                    return d_row, pizarra_info
 
     return dict(row), pizarra_info
 
@@ -751,8 +820,15 @@ def _reindex_hoja_items(conn: Any, hoja_id: str) -> None:
         conn.executemany("UPDATE cuaderno_registros SET num_item = ? WHERE id = ?", updates)
 
 
-def build_cuaderno_payload(conn: Any, fecha: str, linea: str, turno: str, actor: str = "Sistema") -> Dict[str, Any]:
-    hoja, pizarra_info = _ensure_or_load_hoja(conn, fecha, linea, turno, actor)
+def build_cuaderno_payload(
+    conn: Any,
+    fecha: str,
+    linea: str,
+    turno: str,
+    actor: str = "Sistema",
+    create_if_missing: bool = False,
+) -> Dict[str, Any]:
+    hoja, pizarra_info = _ensure_or_load_hoja(conn, fecha, linea, turno, actor, create_if_missing=create_if_missing)
     reg_rows = conn.execute(
         """
         SELECT id, hoja_id, num_item, lote_sap, hora_desp, prefijo_proveedor, codigo_bull,
@@ -1059,18 +1135,18 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
     f_mono = Font(name="Calibri", size=11, bold=True, color="0F172A")
     b_bottom = Border(bottom=Side(border_style="thin", color="0F172A"))
 
-    # Encabezado: Fecha, Operador, Relevo, Proveedor, Turno
+    # Encabezado: Fecha, Operador, Relevo, Proveedor, Turno (protegido contra inyección de fórmulas Excel)
     ws["A7"] = f"FECHA:   {_format_dmy_short(hoja['fecha'])}"
 
     _ensure_merged_range(ws, "G9:K9")
-    ws["G9"] = hoja.get("operador") or ""
+    ws["G9"] = _excel_safe_text(hoja.get("operador") or "")
     ws["G9"].font = f_val
     ws["G9"].alignment = Alignment(horizontal="left", vertical="center")
     for c_idx in range(7, 12):
         ws.cell(9, c_idx).border = b_bottom
 
     _ensure_merged_range(ws, "Q9:U9")
-    ws["Q9"] = hoja.get("relevo") or ""
+    ws["Q9"] = _excel_safe_text(hoja.get("relevo") or "")
     ws["Q9"].font = f_val
     ws["Q9"].alignment = Alignment(horizontal="left", vertical="center")
     for c_idx in range(17, 22):
@@ -1081,7 +1157,7 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
     ws["G11"] = "AMCOR"
     ws["M11"] = "☑ OTRO" if prov_env == "OTRO" else "OTRO"
     _ensure_merged_range(ws, "Q11:U11")
-    ws["Q11"] = prov_otro_val if prov_env == "OTRO" else ""
+    ws["Q11"] = _excel_safe_text(prov_otro_val) if prov_env == "OTRO" else ""
     ws["Q11"].font = f_val
     ws["Q11"].alignment = Alignment(horizontal="left", vertical="center")
     for c_idx in range(17, 22):
@@ -1091,7 +1167,7 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
     linea_num = str(hoja["linea"]).replace("L", "")
     ws["AQ7"] = linea_num
     ws["AQ7"].font = f_lbl
-    ws["AR7"] = hoja.get("codigo_linea") or cfg["codigo"]
+    ws["AR7"] = _excel_safe_text(hoja.get("codigo_linea") or cfg["codigo"])
     ws["AR7"].font = f_lbl
 
     pres_actual = (hoja.get("presentacion") or "").strip()
@@ -1101,18 +1177,18 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
 
     pres_idx = next((idx for idx, p in enumerate(pres_items) if p["label"] == pres_actual), 0)
 
-    ws["AN8"] = pres_items[0]["label"] if len(pres_items) >= 1 else ""
-    ws["AR8"] = int(pres_items[0]["cod"]) if (len(pres_items) >= 1 and str(pres_items[0]["cod"]).isdigit()) else (pres_items[0]["cod"] if len(pres_items) >= 1 else "")
+    ws["AN8"] = _excel_safe_text(pres_items[0]["label"]) if len(pres_items) >= 1 else ""
+    ws["AR8"] = int(pres_items[0]["cod"]) if (len(pres_items) >= 1 and str(pres_items[0]["cod"]).isdigit()) else (_excel_safe_text(pres_items[0]["cod"]) if len(pres_items) >= 1 else "")
 
-    ws["AN9"] = pres_items[1]["label"] if len(pres_items) >= 2 else ""
-    ws["AR9"] = int(pres_items[1]["cod"]) if (len(pres_items) >= 2 and str(pres_items[1]["cod"]).isdigit()) else (pres_items[1]["cod"] if len(pres_items) >= 2 else "")
+    ws["AN9"] = _excel_safe_text(pres_items[1]["label"]) if len(pres_items) >= 2 else ""
+    ws["AR9"] = int(pres_items[1]["cod"]) if (len(pres_items) >= 2 and str(pres_items[1]["cod"]).isdigit()) else (_excel_safe_text(pres_items[1]["cod"]) if len(pres_items) >= 2 else "")
 
     if cfg.get("tiene_sabor") or hoja.get("sabor"):
         _ensure_merged_range(ws, "AN10:AP10")
         ws["AN10"] = "Sabor:"
         ws["AN10"].font = Font(name="Calibri", size=10, bold=True, color="0F172A")
         _ensure_merged_range(ws, "AR10:AT10")
-        ws["AR10"] = hoja.get("sabor") or ""
+        ws["AR10"] = _excel_safe_text(hoja.get("sabor") or "")
         ws["AR10"].font = Font(name="Calibri", size=10, bold=False, color="0F172A")
     else:
         ws["AN10"] = ""
@@ -1123,7 +1199,7 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
         ws["AN11"] = "SAP:"
         ws["AN11"].font = Font(name="Calibri", size=10, bold=True, color="0F172A")
         _ensure_merged_range(ws, "AR11:AT11")
-        ws["AR11"] = hoja.get("material_sap") or ""
+        ws["AR11"] = _excel_safe_text(hoja.get("material_sap") or "")
         ws["AR11"].font = Font(name="Calibri", size=10, bold=False, color="0F172A")
     else:
         ws["AN11"] = ""
@@ -1158,20 +1234,20 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
         excel_row = 18 + idx
         reg = registros[idx] if idx < len(registros) else None
         ws.cell(excel_row, 1, reg["num_item"] if reg else (idx + 1))
-        ws.cell(excel_row, 3, reg["lote_sap"] if reg else "")
-        ws.cell(excel_row, 8, reg["hora_desp"] if reg else "")
-        ws.cell(excel_row, 13, reg["prefijo_proveedor"] if reg else "")
+        ws.cell(excel_row, 3, _excel_safe_text(reg["lote_sap"]) if reg else "")
+        ws.cell(excel_row, 8, _excel_safe_text(reg["hora_desp"]) if reg else "")
+        ws.cell(excel_row, 13, _excel_safe_text(reg["prefijo_proveedor"]) if reg else "")
 
         bull_str = (reg["codigo_bull"] if reg else "") or ""
         bull_padded = bull_str[:8].ljust(8)
         for d_i in range(8):
-            c_digit = ws.cell(excel_row, 15 + d_i, bull_padded[d_i].strip())
+            c_digit = ws.cell(excel_row, 15 + d_i, _excel_safe_text(bull_padded[d_i].strip()))
             c_digit.font = f_mono
             c_digit.alignment = Alignment(horizontal="center", vertical="center")
 
-        ws.cell(excel_row, 23, reg["fecha_prod"] if reg else "")
-        ws.cell(excel_row, 29, reg["hora_prod"] if reg else "")
-        ws.cell(excel_row, 33, reg["observacion"] if reg else "")
+        ws.cell(excel_row, 23, _excel_safe_text(reg["fecha_prod"]) if reg else "")
+        ws.cell(excel_row, 29, _excel_safe_text(reg["hora_prod"]) if reg else "")
+        ws.cell(excel_row, 33, _excel_safe_text(reg["observacion"]) if reg else "")
 
     # Pie oficial: Analista de Calidad y Facilitador (T1 / T2 / T3)
     foot_r1 = 57 + extra_rows
@@ -1188,8 +1264,8 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
             for c_idx in list(range(12, 17)) + list(range(19, 24)) + list(range(26, 32)):
                 ws.cell(fr, c_idx).border = b_bottom
 
-    analista_val = hoja.get("analista_calidad") or ""
-    facilitador_val = hoja.get("facilitador") or ""
+    analista_val = _excel_safe_text(hoja.get("analista_calidad") or "")
+    facilitador_val = _excel_safe_text(hoja.get("facilitador") or "")
     turno_col_map = {"T1": (12, 16), "T2": (19, 23), "T3": (26, 31)}
     for t_key, (c_start, c_end) in turno_col_map.items():
         c1_ltr = ws.cell(foot_r1, c_start).column_letter
@@ -1302,8 +1378,10 @@ def parse_imported_cuaderno_rows(filename: str, raw_bytes: bytes, target_sheet: 
             text = raw_bytes.decode("latin-1", errors="replace")
         sample = text[:2048]
         delim = "\t" if sample.count("\t") > sample.count(",") and sample.count("\t") >= sample.count(";") else (";" if sample.count(";") > sample.count(",") else ",")
-        for row in csv.reader(io.StringIO(text), delimiter=delim):
-            matrix.append([_clean_str(c, 160) for c in row])
+        for r_idx, row in enumerate(csv.reader(io.StringIO(text), delimiter=delim)):
+            if r_idx >= 2000:
+                break
+            matrix.append([_clean_str(c, 160) for c in row[:50]])
 
     parsed: List[Dict[str, str]] = []
     header_idx = -1
@@ -1511,7 +1589,8 @@ def create_cuaderno_blueprint(
             1,
         )
         resp = Response(html, mimetype="text/html; charset=utf-8")
-        resp.headers["Cache-Control"] = "private, no-cache, must-revalidate"
+        resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        resp.headers["Pragma"] = "no-cache"
         resp.headers["Permissions-Policy"] = (
             "camera=(self), geolocation=(), microphone=(), payment=(), usb=(), interest-cohort=()"
         )
@@ -1558,11 +1637,14 @@ def create_cuaderno_blueprint(
             return jsonify({"error": err}), 400
         fecha, linea, turno = params
         actor = actor_fn(data)
+        rol = str(((session.get("user") or {}).get("rol")) or "").strip().lower()
+        if rol == "escaner" and (fecha != _today_ymd() or turno != _infer_current_turno()):
+            return jsonify({"error": "El rol escáner solo puede actualizar encabezados del turno activo actual.", "turno_bloqueado": True}), 403
         sync_from_pizarra = bool(data.get("sincronizar_pizarra"))
 
         with db_lock:
             with get_db() as conn:
-                hoja, pizarra_info = _ensure_or_load_hoja(conn, fecha, linea, turno, actor)
+                hoja, pizarra_info = _ensure_or_load_hoja(conn, fecha, linea, turno, actor, create_if_missing=True)
                 grupo_prev = hoja["grupo"] or ""
                 grupo = _clean_str(data.get("grupo", grupo_prev), 40)
                 grupo_changed = ("grupo" in data) and (grupo != grupo_prev)
@@ -1593,8 +1675,12 @@ def create_cuaderno_blueprint(
                 presentacion = _clean_str(data.get("presentacion", hoja["presentacion"]), 30)
                 sabor = _clean_str(data.get("sabor", hoja["sabor"]), 40)
                 material_sap = _clean_str(data.get("material_sap", hoja["material_sap"]), 30)
-                analista_calidad = _clean_str(data.get("analista_calidad", hoja.get("analista_calidad", "")), 80)
-                facilitador = _clean_str(data.get("facilitador", hoja.get("facilitador", "")), 80)
+                if rol in ROLES_CUADERNO_ADMIN:
+                    analista_calidad = _clean_str(data.get("analista_calidad", hoja.get("analista_calidad", "")), 80)
+                    facilitador = _clean_str(data.get("facilitador", hoja.get("facilitador", "")), 80)
+                else:
+                    analista_calidad = hoja.get("analista_calidad", "") or ""
+                    facilitador = hoja.get("facilitador", "") or ""
 
                 conn.execute(
                     """
@@ -1832,12 +1918,14 @@ def create_cuaderno_blueprint(
                 reg = conn.execute("SELECT * FROM cuaderno_registros WHERE id = ?", (reg_id,)).fetchone()
                 if not reg:
                     return jsonify({"error": "Registro de paleta no encontrado."}), 404
-                if rol == "escaner" and reg["created_by"] and reg["created_by"] != actor:
+                if rol == "escaner" and (not (reg["created_by"] or "").strip() or reg["created_by"] != actor):
                     return jsonify({"error": "Solo un supervisor puede editar registros cargados por otro usuario."}), 403
 
                 hoja = conn.execute("SELECT * FROM cuaderno_hojas WHERE id = ?", (reg["hoja_id"],)).fetchone()
                 if not hoja:
                     return jsonify({"error": "Hoja asociada no encontrada."}), 404
+                if rol == "escaner" and (hoja["fecha"] != _today_ymd() or hoja["turno"] != _infer_current_turno()):
+                    return jsonify({"error": "No puedes editar registros de turnos ya cerrados.", "turno_bloqueado": True}), 403
 
                 pref = _normalize_prefix(data.get("prefijo_proveedor", reg["prefijo_proveedor"]), "LT")
                 bull_raw = _clean_str(data.get("codigo_bull", reg["codigo_bull"]), 20)
@@ -1895,10 +1983,12 @@ def create_cuaderno_blueprint(
                 reg = conn.execute("SELECT * FROM cuaderno_registros WHERE id = ?", (reg_id,)).fetchone()
                 if not reg:
                     return jsonify({"error": "Registro no encontrado."}), 404
-                if rol == "escaner" and reg["created_by"] and reg["created_by"] != actor:
+                if rol == "escaner" and (not (reg["created_by"] or "").strip() or reg["created_by"] != actor):
                     return jsonify({"error": "Solo un supervisor puede eliminar paletas registradas por otro operador."}), 403
 
                 hoja = conn.execute("SELECT * FROM cuaderno_hojas WHERE id = ?", (reg["hoja_id"],)).fetchone()
+                if rol == "escaner" and hoja and (hoja["fecha"] != _today_ymd() or hoja["turno"] != _infer_current_turno()):
+                    return jsonify({"error": "No puedes eliminar registros de turnos ya cerrados.", "turno_bloqueado": True}), 403
                 conn.execute("DELETE FROM cuaderno_registros WHERE id = ?", (reg_id,))
                 with _tag_photo_lock:
                     _tag_photo_cache.pop(reg_id, None)
@@ -1998,8 +2088,8 @@ def create_cuaderno_blueprint(
 
         try:
             rows_in = parse_imported_cuaderno_rows(fname, raw_bytes, target_sheet=f"{linea}_{turno}")
-        except Exception as exc:
-            return jsonify({"error": f"No se pudo leer el archivo: {exc}"}), 400
+        except Exception:
+            return jsonify({"error": "No se pudo leer el archivo. Verifica que sea un .xlsx o .csv válido."}), 400
 
         if not rows_in:
             return jsonify({"error": "No se encontraron filas válidas de consumo de envases en el archivo."}), 400

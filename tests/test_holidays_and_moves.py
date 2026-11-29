@@ -1146,7 +1146,8 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             db_compat.upsert_user(conn, "mant_rot", "MantPass#2026", "Mant Rot", rol="mantenimiento")
 
         def login_as(username: str, password: str) -> str:
-            self.client.get("/logout")
+            with self.client.session_transaction() as _s:
+                _s.clear()
             resp = self.client.get("/login")
             m = __import__("re").search(r'name="csrf_token"\s+value="([^"]+)"', resp.get_data(as_text=True))
             login_csrf = m.group(1) if m else ""
@@ -1246,7 +1247,8 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             db_compat.upsert_user(conn, "op_scan", "ScanPass#2026", "Javier L.", rol="escaner")
 
         def login_as(username: str, password: str) -> str:
-            self.client.get("/logout")
+            with self.client.session_transaction() as _s:
+                _s.clear()
             resp = self.client.get("/login")
             m = __import__("re").search(r'name="csrf_token"\s+value="([^"]+)"', resp.get_data(as_text=True))
             login_csrf = m.group(1) if m else ""
@@ -1578,7 +1580,8 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
         with db_compat.get_db() as conn:
             db_compat.upsert_user(conn, "admin_ord", "AdminPass#2026", "Admin Orden", rol="admin")
 
-        self.client.get("/logout")
+        with self.client.session_transaction() as _s:
+            _s.clear()
         resp = self.client.get("/login")
         m = __import__("re").search(r'name="csrf_token"\s+value="([^"]+)"', resp.get_data(as_text=True))
         login_csrf = m.group(1) if m else ""
@@ -1678,7 +1681,8 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
         with db_compat.get_db() as conn:
             db_compat.upsert_user(conn, "admin_vl", "AdminPass#2026", "Admin VL", rol="admin")
 
-        self.client.get("/logout")
+        with self.client.session_transaction() as _s:
+            _s.clear()
         resp = self.client.get("/login")
         m = __import__("re").search(r'name="csrf_token"\s+value="([^"]+)"', resp.get_data(as_text=True))
         login_csrf = m.group(1) if m else ""
@@ -1841,6 +1845,88 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
         self.assertIn("X-Idempotency-Key", cuad_html)
         self.assertIn("inFlightMutations", cuad_html)
         self.assertIn("aria-busy", login_html)
+
+    def test_historical_calendar_friday_reset_archive_and_record_notes(self):
+        import re
+
+        with db_compat.get_db() as conn:
+            db_compat.upsert_user(conn, "sup_cal", "SuperPass#2026", "Sup Calendario", rol="supervisor")
+            db_compat.upsert_user(conn, "tv_cal", "TvPass#2026", "TV Calendario", rol="tv")
+            db_compat.upsert_user(conn, "esc_cal", "EscPass#2026", "Escaner Calendario", rol="escaner")
+
+        def login_as(uname, pwd):
+            with self.client.session_transaction() as sess:
+                sess.clear()
+            r_get = self.client.get("/login")
+            csrf_login = re.search(r'name="csrf_token"\s+value="([^"]+)"', r_get.get_data(as_text=True)).group(1)
+            self.client.post("/login", data={"username": uname, "password": pwd, "csrf_token": csrf_login})
+            return self.client.get("/api/auth/me").get_json()["csrf_token"]
+
+        csrf = login_as("sup_cal", "SuperPass#2026")
+        r_op = self.client.post(
+            "/api/operadores",
+            json={"nombre": "Record Operador L2", "columna": "POOL", "puesto": "Llenadora", "grupo": "Grupo A"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(r_op.status_code, 201)
+        op_id = next(o["id"] for o in r_op.get_json()["pool"] if o["nombre"] == "Record Operador L2")
+
+        # 1) Mover a L2 archiva automáticamente hoy en tablero_snapshots
+        r_mv = self.client.post(
+            "/api/asignaciones/mover",
+            json={"operador_id": op_id, "destino": "L2", "posicion": 3},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(r_mv.status_code, 200)
+
+        # 2) Cierre automático de un viernes pasado (hace 2 meses: 2026-09-25 23:30) archiva antes de vaciar a 0
+        with db_compat.get_db() as conn:
+            app_module._perform_weekly_board_reset(conn, "2026-09-25 23:30:00", "2026-09-25 23:30:05")
+            row_after = conn.execute("SELECT columna FROM operadores WHERE id = ?", (op_id,)).fetchone()
+            self.assertEqual(row_after["columna"], "POOL")
+
+        # 3) Anotar récord en ese viernes pasado (2026-09-25) y consultarlo por calendario y snapshot
+        r_note = self.client.post(
+            "/api/historial/snapshot",
+            json={"fecha": "2026-09-25", "nota_record": "Récord producción L2: 54.000 cajas"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(r_note.status_code, 200)
+        snap_data = r_note.get_json()
+        self.assertEqual(snap_data["tipo"], "cierre_viernes")
+        self.assertEqual(snap_data["nota_record"], "Récord producción L2: 54.000 cajas")
+        l2_names = [x["nombre"] for x in snap_data["snapshot"]["lineas"]["L2"]]
+        self.assertIn("Record Operador L2", l2_names)
+
+        r_cal = self.client.get("/api/historial/calendario?mes=2026-09")
+        self.assertEqual(r_cal.status_code, 200)
+        cal_json = r_cal.get_json()
+        self.assertTrue(any(d["fecha"] == "2026-09-25" and d["tipo"] == "cierre_viernes" for d in cal_json["dias"]))
+        self.assertTrue(any(d["fecha"] == "2026-09-25" and "54.000" in d["nota_record"] for d in cal_json["destacados"]))
+        self.assertIn("2026-09", cal_json["meses_disponibles"])
+
+        # 4) RBAC: TV puede consultar el calendario pero no escribir notas; escaner no puede consultar pizarra
+        tv_csrf = login_as("tv_cal", "TvPass#2026")
+        self.assertEqual(self.client.get("/api/historial/calendario?mes=2026-09").status_code, 200)
+        self.assertEqual(self.client.get("/api/historial/snapshot?fecha=2026-09-25").status_code, 200)
+        self.assertEqual(
+            self.client.post(
+                "/api/historial/snapshot",
+                json={"fecha": "2026-09-25", "nota_record": "Intento TV"},
+                headers={"X-CSRF-Token": tv_csrf},
+            ).status_code,
+            403,
+        )
+
+        login_as("esc_cal", "EscPass#2026")
+        self.assertEqual(self.client.get("/api/historial/calendario?mes=2026-09").status_code, 403)
+        self.assertEqual(self.client.get("/api/historial/snapshot?fecha=2026-09-25").status_code, 403)
+
+        # 5) Verificar controles del calendario en index.html
+        idx_html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn('id="modal-calendario"', idx_html)
+        self.assertIn('/api/historial/calendario', idx_html)
+        self.assertIn('/api/historial/snapshot', idx_html)
 
 
 if __name__ == "__main__":

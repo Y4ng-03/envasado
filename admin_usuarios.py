@@ -104,7 +104,10 @@ def main() -> int:
                 print("Indica 'activo' o 'inactivo'.")
                 return 1
             val = 1 if sys.argv[3].lower() == "activo" else 0
-            conn.execute("UPDATE usuarios SET activo = ? WHERE id = ?", (val, row["id"]))
+            conn.execute(
+                "UPDATE usuarios SET activo = ?, session_version = COALESCE(session_version, 1) + 1 WHERE id = ?",
+                (val, row["id"]),
+            )
             print(f"Usuario '{uname}' marcado como {'activo' if val else 'inactivo'}.")
             return 0
 

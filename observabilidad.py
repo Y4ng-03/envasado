@@ -90,7 +90,7 @@ def init_observabilidad(app: Any) -> None:
         timings["total"] = total_ms
 
         parts = [f"{k};dur={v:.2f}" for k, v in timings.items()]
-        if parts:
+        if parts and request.path != "/login":
             existing = response.headers.get("Server-Timing")
             header_val = ", ".join(parts)
             response.headers["Server-Timing"] = f"{existing}, {header_val}" if existing else header_val

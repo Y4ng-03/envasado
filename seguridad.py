@@ -28,7 +28,12 @@ import zipfile
 from collections import deque
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
+
+try:
+    from PIL import Image as _PILImage
+except Exception:
+    _PILImage = None
 
 from flask import (
     current_app,
@@ -46,9 +51,12 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from db_compat import (
     BASE_DIR,
+    bump_user_session_version,
     ensure_auth_tables_ready,
     flush_auditoria,
     get_db,
+    get_user_auth_state,
+    invalidate_user_auth_cache,
     registrar_auditoria,
     verificar_usuario,
 )
@@ -80,6 +88,8 @@ MAX_UPLOAD_EXCEL_BYTES = 10 * 1024 * 1024
 MAX_ZIP_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 MAX_ZIP_ENTRIES = 500
 MAX_FOTO_DECODED_BYTES = 350 * 1024
+MAX_FOTO_PIXEL_SIDE = 4096
+MAX_FOTO_TOTAL_PIXELS = 4_000_000
 MAX_CAMPO_TEXTO = 4000
 MAX_BUCKETS_MEMORIA = 2000
 FECHA_MINIMA = date(2024, 1, 1)
@@ -167,6 +177,7 @@ def reset_security_state_for_tests() -> None:
         _login_fallos_user.clear()
         _ventanas.clear()
         _mutaciones_recientes.clear()
+    invalidate_user_auth_cache(None)
 
 
 def cargar_secret_key() -> str:
@@ -189,7 +200,9 @@ def cargar_secret_key() -> str:
                 return val
         os.makedirs(data_dir, exist_ok=True)
         val = secrets.token_hex(32)
-        with open(ruta, "w", encoding="utf-8") as fh:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+        fd = os.open(ruta, flags, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(val)
         return val
     except OSError:
@@ -213,11 +226,18 @@ def ip_cliente() -> str:
 
 
 def next_url_seguro(destino: str) -> str:
-    """Solo permite redirecciones relativas internas (anti open-redirect)."""
+    """Solo permite redirecciones relativas internas (anti open-redirect y control-char bypass)."""
     d = (destino or "").strip()
-    if d.startswith("/") and not d.startswith("//") and "\\" not in d and "@" not in d.split("?")[0]:
-        return d
-    return "/"
+    if not d or len(d) > 512:
+        return "/"
+    if any(ord(c) < 32 or ord(c) == 127 for c in d):
+        return "/"
+    if not d.startswith("/") or d.startswith("//") or "\\" in d or "@" in d.split("?")[0]:
+        return "/"
+    parsed = urlsplit(d)
+    if parsed.scheme or parsed.netloc:
+        return "/"
+    return d
 
 
 def is_valid_op_id(op_id: str) -> bool:
@@ -274,6 +294,20 @@ def validar_imagen_data_url(raw_val: str) -> Tuple[bool, Optional[str]]:
     elif fmt == "webp":
         if len(raw_bytes) < 12 or raw_bytes[:4] != b"RIFF" or raw_bytes[8:12] != b"WEBP":
             return False, "Magic bytes inválidos para imagen WEBP."
+
+    # Protección anti decompression-bomb: validar dimensiones de píxeles sin expandir imagen completa
+    if _PILImage is not None:
+        prev_limit = _PILImage.MAX_IMAGE_PIXELS
+        try:
+            _PILImage.MAX_IMAGE_PIXELS = MAX_FOTO_TOTAL_PIXELS
+            with _PILImage.open(io.BytesIO(raw_bytes)) as im:
+                w, h = im.size
+                if w <= 0 or h <= 0 or w > MAX_FOTO_PIXEL_SIDE or h > MAX_FOTO_PIXEL_SIDE or (w * h) > MAX_FOTO_TOTAL_PIXELS:
+                    return False, "Las dimensiones de la imagen exceden el límite permitido."
+        except Exception:
+            return False, "Imagen corrupta o dimensiones excesivas no permitidas."
+        finally:
+            _PILImage.MAX_IMAGE_PIXELS = prev_limit
     return True, None
 
 
@@ -381,9 +415,11 @@ def _exceso(clave: Tuple[str, str], limite: int, ventana_s: int = 60) -> bool:
     with _lock:
         dq = _ventanas.get(clave)
         if dq is None:
-            if len(_ventanas) > 5000:
+            if len(_ventanas) >= 5000:
                 for k in [k for k, v in _ventanas.items() if not v or ahora - v[-1] > ventana_s]:
                     _ventanas.pop(k, None)
+                while len(_ventanas) >= 5000:
+                    _ventanas.pop(next(iter(_ventanas)), None)
             dq = _ventanas[clave] = deque()
         while dq and ahora - dq[0] > ventana_s:
             dq.popleft()
@@ -397,10 +433,12 @@ def _es_mutacion_duplicada(clave: str, ventana_s: float) -> bool:
     """Bloquea envíos repetidos idénticos (doble clic / spam) dentro de la ventana."""
     ahora = time.monotonic()
     with _lock:
-        if len(_mutaciones_recientes) > MAX_BUCKETS_MEMORIA:
+        if len(_mutaciones_recientes) >= MAX_BUCKETS_MEMORIA:
             umbral = max(DEDUP_MUTACION_VENTANA_S, DEDUP_IDEMPOTENCY_VENTANA_S) * 2.0
             for k in [k for k, ts in _mutaciones_recientes.items() if ahora - ts > umbral]:
                 _mutaciones_recientes.pop(k, None)
+            while len(_mutaciones_recientes) >= MAX_BUCKETS_MEMORIA:
+                _mutaciones_recientes.pop(next(iter(_mutaciones_recientes)), None)
         prev = _mutaciones_recientes.get(clave)
         if prev is not None and (ahora - prev) < ventana_s:
             return True
@@ -498,6 +536,31 @@ def _sesion_vigente() -> Optional[Dict[str, Any]]:
     if isinstance(last_seen, (int, float)) and (now - last_seen > SESION_INACTIVA_S):
         session.clear()
         return None
+
+    # Revocación real en servidor: verificar usuario activo, rol vigente y session_version
+    uid = u.get("id")
+    if uid is None:
+        session.clear()
+        return None
+    live_user = get_user_auth_state(uid)
+    if not live_user or not int(live_user.get("activo") or 0):
+        session.clear()
+        return None
+    sess_sv = session.get("sv")
+    live_sv = int(live_user.get("session_version") or 1)
+    if sess_sv is None or int(sess_sv) != live_sv:
+        session.clear()
+        return None
+
+    # Sincronizar cambios de rol/nombre en caliente sin esperar expiración de cookie
+    if u.get("rol") != live_user.get("rol") or u.get("nombre") != live_user.get("nombre"):
+        u = dict(u)
+        u["rol"] = live_user["rol"]
+        u["nombre"] = live_user["nombre"]
+        u["cargo"] = live_user.get("cargo", "")
+        session["user"] = u
+        session.modified = True
+
     rotated_at = session.get("rotated_at", ts)
     if not isinstance(rotated_at, (int, float)) or (now - rotated_at >= SESION_ROTACION_S) or not session.get("sid"):
         session["sid"] = secrets.token_urlsafe(16)
@@ -685,14 +748,17 @@ def init_seguridad(app) -> None:
                         return jsonify({"error": f"Tu rol ({rol or 'sin rol'}) no tiene permiso para realizar esta acción."}), 403
                     break
 
-            # 6) Validación y saneamiento JSON
+            # 6) Validación y saneamiento JSON (incluye peticiones Transfer-Encoding: chunked sin Content-Length)
             data = None
             if metodo in ("POST", "PUT", "PATCH") and not (request.mimetype or "").startswith("multipart/"):
-                cl = request.content_length or 0
                 limit_bytes = JSON_MAX_BYTES_GRANDE if (p in RUTAS_JSON_GRANDES or p.startswith("/api/operadores")) else JSON_MAX_BYTES
-                if cl and cl > limit_bytes:
+                cl = request.content_length
+                if cl is not None and cl > limit_bytes:
                     return jsonify({"error": "Solicitud demasiado grande."}), 413
-                if cl and request.is_json:
+                raw_payload = request.get_data(cache=True) or b""
+                if len(raw_payload) > limit_bytes:
+                    return jsonify({"error": "Solicitud demasiado grande."}), 413
+                if raw_payload and request.is_json:
                     data = request.get_json(force=True, silent=True)
                     if data is not None:
                         if not isinstance(data, dict):
@@ -796,21 +862,20 @@ def init_seguridad(app) -> None:
             ip = ip_cliente()
             expected_login_csrf = session.get("login_csrf_token")
             supplied_login_csrf = (request.form.get("csrf_token") or request.headers.get("X-CSRF-Token") or "").strip()
-            if expected_login_csrf:
-                if not supplied_login_csrf or not secrets.compare_digest(supplied_login_csrf, str(expected_login_csrf)):
-                    registrar_auditoria("LOGIN_CSRF_FAIL", ip=ip, ruta="/login", metodo="POST", detalle="Token CSRF inválido en login")
-                    login_csrf = secrets.token_urlsafe(24)
-                    session["login_csrf_token"] = login_csrf
-                    return (
-                        render_template(
-                            "login.html",
-                            error="Sesión de formulario expirada. Intenta nuevamente.",
-                            next_url=next_url,
-                            csrf_token=login_csrf,
-                            csp_nonce=get_csp_nonce(),
-                        ),
-                        403,
-                    )
+            if not expected_login_csrf or not supplied_login_csrf or not secrets.compare_digest(supplied_login_csrf, str(expected_login_csrf)):
+                registrar_auditoria("LOGIN_CSRF_FAIL", ip=ip, ruta="/login", metodo="POST", detalle="Token CSRF ausente o inválido en login")
+                login_csrf = secrets.token_urlsafe(24)
+                session["login_csrf_token"] = login_csrf
+                return (
+                    render_template(
+                        "login.html",
+                        error="Sesión de formulario expirada. Intenta nuevamente.",
+                        next_url=next_url,
+                        csrf_token=login_csrf,
+                        csp_nonce=get_csp_nonce(),
+                    ),
+                    403,
+                )
 
             username = request.form.get("username", "").strip()
             password = request.form.get("password", "").strip()
@@ -865,9 +930,11 @@ def init_seguridad(app) -> None:
                     _login_fallos_ip.pop(ip, None)
                     _login_fallos_user.pop(ukey, None)
                 now_ts = int(time.time())
+                sv = int(user.pop("session_version", 1) or 1)
                 session.clear()
                 session.permanent = True
                 session["user"] = user
+                session["sv"] = sv
                 session["sid"] = secrets.token_urlsafe(16)
                 session["csrf_token"] = secrets.token_urlsafe(24)
                 session["login_ts"] = now_ts
@@ -911,11 +978,18 @@ def init_seguridad(app) -> None:
             csp_nonce=get_csp_nonce(),
         )
 
-    @app.route("/logout", methods=["GET", "POST"])
+    @app.route("/logout", methods=["POST"])
     def logout():
         u = session.get("user") or {}
         if u:
             registrar_auditoria("LOGOUT", usuario=u.get("username"), rol=u.get("rol"), ip=ip_cliente(), ruta="/logout", metodo=request.method, detalle="Cierre de sesión")
+            uid = u.get("id")
+            if uid is not None:
+                try:
+                    with get_db() as conn:
+                        bump_user_session_version(conn, int(uid))
+                except Exception:
+                    invalidate_user_auth_cache(uid)
         session.clear()
         resp = redirect(url_for("login"))
         resp.delete_cookie(
@@ -948,7 +1022,7 @@ def init_seguridad(app) -> None:
     def api_auditoria():
         flush_auditoria()
         try:
-            page = max(1, int(request.args.get("page", 1)))
+            page = min(10000, max(1, int(request.args.get("page", 1))))
             per_page = max(1, min(100, int(request.args.get("per_page", 50))))
         except ValueError:
             return jsonify({"error": "Parámetros de paginación inválidos."}), 400
