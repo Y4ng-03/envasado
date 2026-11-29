@@ -1261,6 +1261,8 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
 
         # 1) Asignar Despaletizadores en Grupo A y Grupo B en la Pizarra de Envasado
         today_str = app_module.today_iso()
+        cur_turno = _ce._infer_current_turno()
+        other_turno = "T2" if cur_turno == "T1" else "T1"
         csrf_adm = login_as("admin_cuad", "AdminPass#2026")
         r_op_a = self.client.post(
             "/api/operadores",
@@ -1301,7 +1303,7 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             )
             self.assertEqual(self.client.get(f"/api/cuaderno/exportar?fecha={today_str}&linea=L4&turno=T1").status_code, 403)
 
-            r_page = self.client.get(f"/cuaderno?fecha={today_str}&linea=L4&turno=T1")
+            r_page = self.client.get(f"/cuaderno?fecha={today_str}&linea=L4&turno={cur_turno}")
             self.assertEqual(r_page.status_code, 200)
             self.assertIn("camera=(self)", r_page.headers.get("Permissions-Policy", ""))
             page_html = r_page.get_data(as_text=True)
@@ -1309,20 +1311,35 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             self.assertIn('body class="role-no-print"', page_html)
 
             # Verificar casamiento automático con el Despaletizador de Grupo A ('Javier L.')
-            r_hoja = self.client.get(f"/api/cuaderno/hoja?fecha={today_str}&linea=L4&turno=T1")
+            r_hoja = self.client.get(f"/api/cuaderno/hoja?fecha={today_str}&linea=L4&turno={cur_turno}")
             self.assertEqual(r_hoja.status_code, 200)
             hoja_data = r_hoja.get_json()
             self.assertEqual(hoja_data["hoja"]["operador"], "Javier L.")
             self.assertEqual(hoja_data["hoja"]["grupo"], "Grupo A")
+            self.assertTrue(hoja_data["turno_abierto"])
 
             # Al cambiar el Cuaderno a Grupo B, se casa inmediatamente con 'Carlos Ruiz'
             r_grp_b = self.client.patch(
                 "/api/cuaderno/hoja",
-                json={"fecha": today_str, "linea": "L4", "turno": "T1", "grupo": "Grupo B"},
+                json={"fecha": today_str, "linea": "L4", "turno": cur_turno, "grupo": "Grupo B"},
                 headers={"X-CSRF-Token": csrf_scan},
             )
             self.assertEqual(r_grp_b.status_code, 200)
             self.assertEqual(r_grp_b.get_json()["hoja"]["operador"], "Carlos Ruiz")
+
+            # Bloqueo estricto: no se puede escanear en un turno cerrado/distinto al turno activo
+            r_closed_turno = self.client.post(
+                "/api/cuaderno/registros",
+                json={
+                    "fecha": today_str,
+                    "linea": "L4",
+                    "turno": other_turno,
+                    "raw_barcode": "LTG9990001",
+                },
+                headers={"X-CSRF-Token": csrf_scan},
+            )
+            self.assertEqual(r_closed_turno.status_code, 400)
+            self.assertTrue(r_closed_turno.get_json().get("turno_bloqueado"))
 
             # Escaneo 1: Etiqueta real AMCOR alfanumérica (50034396 + 11/18/26 + 09:23 + LTG3228973 -> LT + G3228973)
             r_s1 = self.client.post(
@@ -1330,7 +1347,7 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
                 json={
                     "fecha": today_str,
                     "linea": "L4",
-                    "turno": "T1",
+                    "turno": cur_turno,
                     "lote_sap": "260904",
                     "raw_barcode": "50034396 11/18/26 09:23 LTG3228973",
                     "observacion": "(2 camadas)",
@@ -1347,10 +1364,10 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             self.assertEqual(r_s1.get_json()["hoja"]["material_sap"], "50034396")
             self.assertEqual(r_s1.get_json()["hoja"]["facilitador"], "Javier L.")
 
-            # Protección estricta contra doble escaneo (ni siquiera con permitir_duplicado ni en otra línea/turno)
+            # Protección estricta contra doble escaneo (ni siquiera con permitir_duplicado ni en otra línea)
             r_dup = self.client.post(
                 "/api/cuaderno/registros",
-                json={"fecha": today_str, "linea": "L4", "turno": "T1", "raw_barcode": "LTG3228973", "permitir_duplicado": True},
+                json={"fecha": today_str, "linea": "L4", "turno": cur_turno, "raw_barcode": "LTG3228973", "permitir_duplicado": True},
                 headers={"X-CSRF-Token": csrf_scan},
             )
             self.assertEqual(r_dup.status_code, 409)
@@ -1358,22 +1375,26 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
 
             r_dup_other = self.client.post(
                 "/api/cuaderno/registros",
-                json={"fecha": today_str, "linea": "L1", "turno": "T2", "raw_barcode": "LTG3228973"},
+                json={"fecha": today_str, "linea": "L1", "turno": cur_turno, "raw_barcode": "LTG3228973"},
                 headers={"X-CSRF-Token": csrf_scan},
             )
             self.assertEqual(r_dup_other.status_code, 409)
             self.assertTrue(r_dup_other.get_json().get("duplicado"))
 
-            # Verificar código superior sin cero inicial (ej. 11562976017 de etiqueta 50033037)
+            # Verificar código superior sin cero inicial (LT 0115 y Valencia VL 0111)
             parsed_upper = _ce.parse_bull_barcode("11562976017")
             self.assertEqual(parsed_upper["prefijo_proveedor"], "LT")
             self.assertEqual(parsed_upper["codigo_bull"], "G2976017")  # el 6 de la barra central = letra G del Bull
             self.assertEqual(_ce.parse_bull_barcode("011563228973")["codigo_bull"], "G3228973")
+            parsed_vl = _ce.parse_bull_barcode("011162853755")
+            self.assertEqual(parsed_vl["prefijo_proveedor"], "VL")
+            self.assertEqual(parsed_vl["codigo_bull"], "G2853755")
+            self.assertEqual(parsed_vl["origen_planta"], "Valencia")
 
             # Escaneo 2: Etiqueta VL numérica, hereda automáticamente el último Lote SAP ('260904')
             r_s2 = self.client.post(
                 "/api/cuaderno/registros",
-                json={"fecha": today_str, "linea": "L4", "turno": "T1", "raw_barcode": "VL62477488 09/04/26 23:19"},
+                json={"fecha": today_str, "linea": "L4", "turno": cur_turno, "raw_barcode": "VL62477488 09/04/26 23:19"},
                 headers={"X-CSRF-Token": csrf_scan},
             )
             self.assertEqual(r_s2.status_code, 201)
@@ -1385,7 +1406,7 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
                 json={
                     "fecha": today_str,
                     "linea": "L2",
-                    "turno": "T1",
+                    "turno": cur_turno,
                     "presentacion": "1500 ml",
                     "proveedor_envase": "OTRO",
                     "proveedor_otro": "VENVIDRIO",
@@ -1402,7 +1423,7 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
                 json={
                     "fecha": today_str,
                     "linea": "L2",
-                    "turno": "T1",
+                    "turno": cur_turno,
                     "lote_sap": "261015",
                     "raw_barcode": "PL88776655 10/24/26 22:33",
                 },
@@ -1421,16 +1442,16 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
                 headers={"X-CSRF-Token": csrf_sup},
             )
             self.assertEqual(r_rot_pizarra.status_code, 200)
-            r_after_rot = self.client.get(f"/api/cuaderno/hoja?fecha={today_str}&linea=L4&turno=T1")
+            r_after_rot = self.client.get(f"/api/cuaderno/hoja?fecha={today_str}&linea=L4&turno={cur_turno}")
             self.assertEqual(r_after_rot.get_json()["hoja"]["operador"], "Pedro Bolívar")
 
             # 4) Supervisor exporta el Excel FO003 (.xlsx) de hoja y de día completo (todas las líneas L1..L4) y reimporta
-            r_xlsx = self.client.get(f"/api/cuaderno/exportar?fecha={today_str}&linea=L4&turno=T1")
+            r_xlsx = self.client.get(f"/api/cuaderno/exportar?fecha={today_str}&linea=L4&turno={cur_turno}")
             self.assertEqual(r_xlsx.status_code, 200)
             xlsx_bytes = r_xlsx.data
             self.assertTrue(xlsx_bytes.startswith(b"PK\x03\x04"))
 
-            r_xlsx_dia = self.client.get(f"/api/cuaderno/exportar?fecha={today_str}&linea=L1&turno=T1&scope=dia")
+            r_xlsx_dia = self.client.get(f"/api/cuaderno/exportar?fecha={today_str}&linea=L1&turno={cur_turno}&scope=dia")
             self.assertEqual(r_xlsx_dia.status_code, 200)
             import zipfile as _zf
             with _zf.ZipFile(_io.BytesIO(r_xlsx_dia.data), "r") as zchk:
@@ -1446,20 +1467,20 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             from openpyxl import load_workbook as _load_wb
             wb_dia = _load_wb(_io.BytesIO(r_xlsx_dia.data), data_only=True)
             try:
-                self.assertEqual(wb_dia.sheetnames[:4], ["L1_T1", "L2_T1", "L3_T1", "L4_T1"])
-                self.assertEqual(str(wb_dia["L1_T1"]["AN8"].value), "355 ml")
-                self.assertEqual(int(wb_dia["L1_T1"]["AR8"].value), 32)
-                self.assertEqual(str(wb_dia["L1_T1"]["AN9"].value or ""), "")
-                self.assertEqual(str(wb_dia["L2_T1"]["AN8"].value), "600 ml")
-                self.assertEqual(str(wb_dia["L2_T1"]["AN9"].value), "1500 ml")
-                self.assertEqual(int(wb_dia["L2_T1"]["AR9"].value), 59)
-                self.assertEqual(str(wb_dia["L2_T1"]["Q11"].value), "VENVIDRIO")
-                self.assertEqual(str(wb_dia["L3_T1"]["AN8"].value), "5 Litros (5L)")
-                self.assertEqual(int(wb_dia["L3_T1"]["AR8"].value), 390)
-                self.assertEqual(str(wb_dia["L4_T1"]["AN8"].value), "500 ml")
-                self.assertEqual(str(wb_dia["L4_T1"]["AR11"].value), "50034396")
-                self.assertEqual(int(wb_dia["L1_T1"]["A18"].value), 1)
-                self.assertEqual(wb_dia["L1_T1"]["C18"].value or "", "")
+                self.assertEqual(wb_dia.sheetnames[:4], [f"L1_{cur_turno}", f"L2_{cur_turno}", f"L3_{cur_turno}", f"L4_{cur_turno}"])
+                self.assertEqual(str(wb_dia[f"L1_{cur_turno}"]["AN8"].value), "355 ml")
+                self.assertEqual(int(wb_dia[f"L1_{cur_turno}"]["AR8"].value), 32)
+                self.assertEqual(str(wb_dia[f"L1_{cur_turno}"]["AN9"].value or ""), "")
+                self.assertEqual(str(wb_dia[f"L2_{cur_turno}"]["AN8"].value), "600 ml")
+                self.assertEqual(str(wb_dia[f"L2_{cur_turno}"]["AN9"].value), "1500 ml")
+                self.assertEqual(int(wb_dia[f"L2_{cur_turno}"]["AR9"].value), 59)
+                self.assertEqual(str(wb_dia[f"L2_{cur_turno}"]["Q11"].value), "VENVIDRIO")
+                self.assertEqual(str(wb_dia[f"L3_{cur_turno}"]["AN8"].value), "5 Litros (5L)")
+                self.assertEqual(int(wb_dia[f"L3_{cur_turno}"]["AR8"].value), 390)
+                self.assertEqual(str(wb_dia[f"L4_{cur_turno}"]["AN8"].value), "500 ml")
+                self.assertEqual(str(wb_dia[f"L4_{cur_turno}"]["AR11"].value), "50034396")
+                self.assertEqual(int(wb_dia[f"L1_{cur_turno}"]["A18"].value), 1)
+                self.assertEqual(wb_dia[f"L1_{cur_turno}"]["C18"].value or "", "")
             finally:
                 wb_dia.close()
 
@@ -1468,7 +1489,7 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
                 data={
                     "fecha": today_str,
                     "linea": "L2",
-                    "turno": "T1",
+                    "turno": cur_turno,
                     "modo": "reemplazar",
                     "file": (_io.BytesIO(r_xlsx_dia.data), "FO003_Dia_Completo.xlsx"),
                 },
@@ -1483,9 +1504,9 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
                 data={
                     "fecha": today_str,
                     "linea": "L4",
-                    "turno": "T2",
+                    "turno": other_turno,
                     "modo": "reemplazar",
-                    "file": (_io.BytesIO(xlsx_bytes), "FO003_L4_T1.xlsx"),
+                    "file": (_io.BytesIO(xlsx_bytes), f"FO003_L4_{cur_turno}.xlsx"),
                 },
                 headers={"X-CSRF-Token": csrf_sup},
             )
@@ -1494,13 +1515,13 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             self.assertEqual(imp_json["importados"], 2)
             self.assertEqual([r["codigo_bull"] for r in imp_json["registros"]], ["G3228973", "62477488"])
 
-            # 5) Detección automática de línea, presentación y proveedor al escanear desde otra línea (en T2)
+            # 5) Detección automática de línea, presentación y proveedor al escanear desde otra línea (en turno activo)
             r_auto_l2 = self.client.post(
                 "/api/cuaderno/registros",
                 json={
                     "fecha": today_str,
                     "linea": "L1",
-                    "turno": "T2",
+                    "turno": cur_turno,
                     "auto_detect_linea": True,
                     "raw_barcode": "50033037 F,WT,1.5LT,1260,30G,MINALBA AMCOR 10/24/26 22:33 LTG2976017",
                 },
@@ -1509,18 +1530,19 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             self.assertEqual(r_auto_l2.status_code, 201)
             auto_json = r_auto_l2.get_json()
             self.assertEqual(auto_json["hoja"]["linea"], "L2")
+            self.assertEqual(auto_json["redirigido_desde_linea"], "L1")
             self.assertEqual(auto_json["hoja"]["presentacion"], "1500 ml")
             self.assertEqual(auto_json["hoja"]["proveedor_envase"], "AMCOR")
             self.assertEqual(auto_json["hoja"]["material_sap"], "50033037")
-            self.assertEqual(auto_json["registros"][0]["codigo_bull"], "G2976017")
+            self.assertEqual(auto_json["registros"][-1]["codigo_bull"], "G2976017")
 
-            # Aprendizaje de Material SAP en L1 T2 para auto-detección futura
+            # Aprendizaje de Material SAP en L1 para auto-detección futura
             r_l1_sap = self.client.patch(
                 "/api/cuaderno/hoja",
                 json={
                     "fecha": today_str,
                     "linea": "L1",
-                    "turno": "T2",
+                    "turno": cur_turno,
                     "presentacion": "355 ml",
                     "proveedor_envase": "OTRO",
                     "proveedor_otro": "PLASTIPAK",
@@ -1534,7 +1556,7 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
                 json={
                     "fecha": today_str,
                     "linea": "L4",
-                    "turno": "T2",
+                    "turno": cur_turno,
                     "auto_detect_linea": True,
                     "raw_barcode": "50099111 VL77889900",
                 },
@@ -1550,6 +1572,275 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             self.client.delete(f"/api/operadores/{op_desp_id}", headers={"X-CSRF-Token": csrf_clean})
             self.client.delete(f"/api/operadores/{op_b_id}", headers={"X-CSRF-Token": csrf_clean})
             self.client.delete(f"/api/operadores/{op_b2_id}", headers={"X-CSRF-Token": csrf_clean})
+
+    def test_ascending_vacation_order_and_ausente_reposo_stays_in_ausentes_with_autoreactivate(self):
+        from datetime import timedelta
+        with db_compat.get_db() as conn:
+            db_compat.upsert_user(conn, "admin_ord", "AdminPass#2026", "Admin Orden", rol="admin")
+
+        self.client.get("/logout")
+        resp = self.client.get("/login")
+        m = __import__("re").search(r'name="csrf_token"\s+value="([^"]+)"', resp.get_data(as_text=True))
+        login_csrf = m.group(1) if m else ""
+        self.client.post("/login", data={"username": "admin_ord", "password": "AdminPass#2026", "csrf_token": login_csrf})
+        csrf = self.client.get("/api/auth/me").get_json()["csrf_token"]
+
+        today = app_module.plant_now().date()
+        created_ids = []
+        try:
+            # 1) Crear 3 trabajadores en vacaciones en orden inverso: 30 días, 10 días, 2 días
+            for name, days_ahead in (("Vac 30 Dias", 30), ("Vac 10 Dias", 10), ("Vac 2 Dias", 2)):
+                r_c = self.client.post(
+                    "/api/operadores",
+                    json={"nombre": name, "columna": "POOL", "grupo": "Grupo A"},
+                    headers={"X-CSRF-Token": csrf},
+                )
+                self.assertEqual(r_c.status_code, 201)
+                oid = next(o["id"] for o in r_c.get_json()["pool"] if o["nombre"] == name)
+                created_ids.append(oid)
+                r_v = self.client.patch(
+                    f"/api/operadores/{oid}",
+                    json={
+                        "estado": "vacaciones",
+                        "vacaciones_inicio": today.strftime("%Y-%m-%d"),
+                        "vacaciones_fin": (today + timedelta(days=days_ahead)).strftime("%Y-%m-%d"),
+                    },
+                    headers={"X-CSRF-Token": csrf},
+                )
+                self.assertEqual(r_v.status_code, 200)
+
+            board = self.client.get("/api/tablero").get_json()
+            vac_names = [o["nombre"] for o in board["pool"] if o["nombre"].startswith("Vac ")]
+            self.assertEqual(vac_names, ["Vac 2 Dias", "Vac 10 Dias", "Vac 30 Dias"])
+
+            # 2) Ausente por reposo (días) y por tiempo (minutos) deben quedar en 'ausente' (NUNCA en 'licencia') y orden ascendente
+            r_a1 = self.client.post("/api/operadores", json={"nombre": "Aus Reposo 5d", "columna": "L1", "grupo": "Grupo A"}, headers={"X-CSRF-Token": csrf})
+            r_a2 = self.client.post("/api/operadores", json={"nombre": "Aus Tiempo 45m", "columna": "L2", "grupo": "Grupo A"}, headers={"X-CSRF-Token": csrf})
+            self.assertEqual(r_a1.status_code, 201)
+            self.assertEqual(r_a2.status_code, 201)
+            id_a1 = next(o["id"] for o in r_a1.get_json()["tablero"]["L1"] if o["nombre"] == "Aus Reposo 5d")
+            id_a2 = next(o["id"] for o in r_a2.get_json()["tablero"]["L2"] if o["nombre"] == "Aus Tiempo 45m")
+            created_ids.extend([id_a1, id_a2])
+
+            r_p1 = self.client.patch(
+                f"/api/operadores/{id_a1}",
+                json={
+                    "estado": "ausente",
+                    "ausencia_inicio": today.strftime("%Y-%m-%d"),
+                    "ausencia_fin": (today + timedelta(days=5)).strftime("%Y-%m-%d"),
+                    "nota_estado": "Reposo médico",
+                },
+                headers={"X-CSRF-Token": csrf},
+            )
+            self.assertEqual(r_p1.status_code, 200)
+            r_p2 = self.client.patch(
+                f"/api/operadores/{id_a2}",
+                json={"estado": "ausente", "ausencia_minutos": 45, "nota_estado": "Permiso por tiempo"},
+                headers={"X-CSRF-Token": csrf},
+            )
+            self.assertEqual(r_p2.status_code, 200)
+
+            b2 = r_p2.get_json()
+            aus_ops = [o for o in b2["pool"] if o["id"] in (id_a1, id_a2)]
+            self.assertEqual([o["nombre"] for o in aus_ops], ["Aus Tiempo 45m", "Aus Reposo 5d"])
+            self.assertTrue(all(o["estado"] == "ausente" for o in aus_ops))
+            self.assertGreater(aus_ops[0]["minutos_ausencia_restantes"], 0)
+            self.assertGreater(aus_ops[1]["dias_ausencia_restantes"], 0)
+
+            # 3) Vencimiento automático de ausencia reactiva al trabajador
+            past_ts = (app_module.plant_now() - timedelta(minutes=2)).strftime("%Y-%m-%d %H:%M:%S")
+            with db_compat.get_db() as conn:
+                conn.execute("UPDATE operadores SET ausencia_hasta = ? WHERE id = ?", (past_ts, id_a2))
+                changed = app_module.sync_expired_vacations(conn)
+                self.assertTrue(changed)
+                row_after = conn.execute("SELECT estado, ausencia_hasta FROM operadores WHERE id = ?", (id_a2,)).fetchone()
+                self.assertEqual(row_after["estado"], "normal")
+                self.assertEqual(row_after["ausencia_hasta"], "")
+
+            # 4) Verificar UI drag-to-status y orden ascendente en index.html
+            idx_html = (ROOT / "index.html").read_text(encoding="utf-8")
+            self.assertIn('data-drop-status="vacaciones"', idx_html)
+            self.assertIn('data-drop-status="ausente"', idx_html)
+            self.assertIn('data-drop-status="licencia"', idx_html)
+            self.assertIn("openEstadoModal(dragSession.opId, { presetEstado: target.dropStatus })", idx_html)
+            self.assertIn("compareByReturnAsc", idx_html)
+        finally:
+            for oid in created_ids:
+                self.client.delete(f"/api/operadores/{oid}", headers={"X-CSRF-Token": csrf})
+
+    def test_cuaderno_amcor_valencia_50039501_photo_compression_web_only_and_etag_304(self):
+        import base64 as _b64
+        import io as _io
+        import zipfile as _zf
+        from PIL import Image as _Img
+        import cuaderno_envases as _ce
+
+        with db_compat.get_db() as conn:
+            db_compat.upsert_user(conn, "admin_vl", "AdminPass#2026", "Admin VL", rol="admin")
+
+        self.client.get("/logout")
+        resp = self.client.get("/login")
+        m = __import__("re").search(r'name="csrf_token"\s+value="([^"]+)"', resp.get_data(as_text=True))
+        login_csrf = m.group(1) if m else ""
+        self.client.post("/login", data={"username": "admin_vl", "password": "AdminPass#2026", "csrf_token": login_csrf})
+        csrf = self.client.get("/api/auth/me").get_json()["csrf_token"]
+
+        today_str = app_module.today_iso()
+        cur_turno = _ce._infer_current_turno()
+
+        # Generar foto realista (~120 KB) para verificar compresión WebP ligera (<=45 KB) en servidor
+        big_img = _Img.effect_noise((600, 800), 16).convert("RGB")
+        buf = _io.BytesIO()
+        big_img.save(buf, format="JPEG", quality=88)
+        orig_len = len(buf.getvalue())
+        self.assertGreater(orig_len, 45 * 1024)
+        self.assertLess(orig_len, 340 * 1024)
+        big_data_url = "data:image/jpeg;base64," + _b64.b64encode(buf.getvalue()).decode("ascii")
+
+        # Escanear etiqueta AMCOR Valencia 50039501 (500ML Sparkling) estando en L1 -> debe redirigir a L4 automáticamente
+        full_label_ocr = "50039501 F,WT,500ML,2660,21.5 GMINALB,CL,SPARKLING AMCOR Valencia 2660 4511PK05 10/12/26 22:09 VLG2853755 GOMEZES"
+        r_scan = self.client.post(
+            "/api/cuaderno/registros",
+            json={
+                "fecha": today_str,
+                "linea": "L1",
+                "turno": cur_turno,
+                "auto_detect_linea": True,
+                "raw_barcode": full_label_ocr,
+                "foto_etiqueta": big_data_url,
+            },
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(r_scan.status_code, 201)
+        data = r_scan.get_json()
+        self.assertEqual(data["hoja"]["linea"], "L4")
+        self.assertEqual(data["redirigido_desde_linea"], "L1")
+        self.assertEqual(data["hoja"]["presentacion"], "500 ml")
+        self.assertEqual(data["hoja"]["sabor"], "Sparkling")
+        self.assertEqual(data["hoja"]["material_sap"], "50039501")
+
+        reg = next(r for r in data["registros"] if r["codigo_bull"] == "G2853755")
+        self.assertEqual(reg["prefijo_proveedor"], "VL")
+        self.assertEqual(reg["fecha_prod"], "10/12/26")
+        self.assertEqual(reg["hora_prod"], "22:09")
+        self.assertEqual(reg["cantidad"], "2660")
+        self.assertEqual(reg["operador_proveedor"], "GOMEZES")
+        self.assertTrue(reg["tiene_foto"])
+        self.assertGreater(reg["foto_kb"], 0)
+        self.assertLessEqual(reg["foto_kb"], 50.0)
+
+        # Verificar que la foto se sirve en la web en formato WebP comprimido
+        r_foto = self.client.get(reg["foto_url"])
+        self.assertEqual(r_foto.status_code, 200)
+        self.assertEqual(r_foto.mimetype, "image/webp")
+        self.assertLess(len(r_foto.data), orig_len)
+
+        # Verificar que el Excel FO003 exportado NO incluye fotos escaneadas (solo las 4 imágenes estáticas del encabezado oficial)
+        r_xlsx = self.client.get(f"/api/cuaderno/exportar?fecha={today_str}&linea=L4&turno={cur_turno}")
+        self.assertEqual(r_xlsx.status_code, 200)
+        with _zf.ZipFile(_io.BytesIO(r_xlsx.data), "r") as zchk:
+            media_files = sorted(n for n in zchk.namelist() if n.startswith("xl/media/"))
+            self.assertEqual(
+                media_files,
+                ["xl/media/image1.png", "xl/media/image2.jpeg", "xl/media/image3.png", "xl/media/image4.png"],
+            )
+
+        # Verificar ETag / 304 en /api/cuaderno/hoja para sincronización en vivo ultra-ligera
+        r_h1 = self.client.get(f"/api/cuaderno/hoja?fecha={today_str}&linea=L4&turno={cur_turno}")
+        self.assertEqual(r_h1.status_code, 200)
+        etag = r_h1.headers.get("ETag")
+        self.assertTrue(etag)
+        r_h304 = self.client.get(
+            f"/api/cuaderno/hoja?fecha={today_str}&linea=L4&turno={cur_turno}",
+            headers={"If-None-Match": etag},
+        )
+        self.assertEqual(r_h304.status_code, 304)
+
+        # Verificar modal nativo <dialog> de foto y sincronización en vivo en cuaderno.html
+        cuad_html = (ROOT / "templates" / "cuaderno.html").read_text(encoding="utf-8")
+        self.assertIn('<dialog id="modal-foto-etiqueta"', cuad_html)
+        self.assertIn('closedby="any"', cuad_html)
+        self.assertIn("overscroll-behavior: contain", cuad_html)
+        self.assertIn("refreshCurrentSheetSilent", cuad_html)
+        self.assertIn("compressLabelPhotoForWeb", cuad_html)
+
+        # Limpiar registro y hoja de prueba para no contaminar otros tests de Cuaderno
+        self.client.delete(f"/api/cuaderno/registros/{reg['id']}", headers={"X-CSRF-Token": csrf})
+        with db_compat.get_db() as conn:
+            conn.execute("DELETE FROM cuaderno_hojas WHERE id = ?", (data["hoja"]["id"],))
+
+    def test_duplicate_mutation_guard_burst_throttle_and_fast_button_locks(self):
+        import re
+        def do_login():
+            with self.client.session_transaction() as sess:
+                sess.clear()
+            r_get = self.client.get("/login")
+            csrf_login = re.search(r'name="csrf_token"\s+value="([^"]+)"', r_get.get_data(as_text=True)).group(1)
+            self.client.post("/login", data={"username": "sup_hol", "password": "SuperPass#2026", "csrf_token": csrf_login})
+            return self.client.get("/api/auth/me").get_json()["csrf_token"]
+
+        csrf = do_login()
+
+        # 1) Envío duplicado idéntico en ráfaga (sin X-Idempotency-Key) debe bloquearse con 429
+        r1 = self.client.post(
+            "/api/operadores",
+            json={"nombre": "Doble Clic Prueba", "columna": "POOL", "grupo": "Grupo A"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(r1.status_code, 201)
+        r1_dup = self.client.post(
+            "/api/operadores",
+            json={"nombre": "Doble Clic Prueba", "columna": "POOL", "grupo": "Grupo A"},
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(r1_dup.status_code, 429)
+        self.assertTrue(r1_dup.get_json().get("duplicado_peticion"))
+
+        # 2) Misma clave X-Idempotency-Key bloquea repetición aunque cambie el payload; clave nueva sí pasa
+        idem = "idem-test-key-001"
+        r2 = self.client.post(
+            "/api/operadores",
+            json={"nombre": "Idem Uno", "columna": "POOL", "grupo": "Grupo A"},
+            headers={"X-CSRF-Token": csrf, "X-Idempotency-Key": idem},
+        )
+        self.assertEqual(r2.status_code, 201)
+        r2_dup = self.client.post(
+            "/api/operadores",
+            json={"nombre": "Idem Dos", "columna": "POOL", "grupo": "Grupo A"},
+            headers={"X-CSRF-Token": csrf, "X-Idempotency-Key": idem},
+        )
+        self.assertEqual(r2_dup.status_code, 429)
+        self.assertTrue(r2_dup.get_json().get("duplicado_peticion"))
+
+        # 3) Ráfaga excesiva de mutaciones en la misma ruta (> BURST_MUTACIONES_MAX en 5s) debe devolver 429
+        seguridad.reset_security_state_for_tests()
+        csrf = do_login()
+        op_id = next(o["id"] for o in r2.get_json()["pool"] if o["nombre"] == "Idem Uno")
+        got_burst_429 = False
+        for idx in range(seguridad.BURST_MUTACIONES_MAX + 3):
+            rr = self.client.patch(
+                f"/api/operadores/{op_id}",
+                json={"nota_estado": f"Nota {idx}"},
+                headers={"X-CSRF-Token": csrf, "X-Idempotency-Key": f"burst-{idx}"},
+            )
+            if rr.status_code == 429:
+                got_burst_429 = True
+                self.assertTrue(rr.get_json().get("rate_limited"))
+                break
+            self.assertEqual(rr.status_code, 200)
+        self.assertTrue(got_burst_429, "El throttle de ráfagas debe bloquear exceso de mutaciones seguidas")
+
+        # 4) Verificar bloqueo rápido de botones, throttle y X-Idempotency-Key en los 3 frontends
+        idx_html = (ROOT / "index.html").read_text(encoding="utf-8")
+        cuad_html = (ROOT / "templates" / "cuaderno.html").read_text(encoding="utf-8")
+        login_html = (ROOT / "templates" / "login.html").read_text(encoding="utf-8")
+        self.assertIn("withButtonLock", idx_html)
+        self.assertIn("X-Idempotency-Key", idx_html)
+        self.assertIn("inFlightMutations", idx_html)
+        self.assertIn("withButtonLock", cuad_html)
+        self.assertIn("X-Idempotency-Key", cuad_html)
+        self.assertIn("inFlightMutations", cuad_html)
+        self.assertIn("aria-busy", login_html)
 
 
 if __name__ == "__main__":

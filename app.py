@@ -392,6 +392,9 @@ _OPERADORES_ALTER_SQL: Dict[str, str] = {
     "cambio_grupo": "ALTER TABLE operadores ADD COLUMN cambio_grupo TEXT NOT NULL DEFAULT ''",
     "tipo_personal": "ALTER TABLE operadores ADD COLUMN tipo_personal TEXT NOT NULL DEFAULT 'operador'",
     "lineas_cargo": "ALTER TABLE operadores ADD COLUMN lineas_cargo TEXT NOT NULL DEFAULT ''",
+    "ausencia_inicio": "ALTER TABLE operadores ADD COLUMN ausencia_inicio TEXT NOT NULL DEFAULT ''",
+    "ausencia_fin": "ALTER TABLE operadores ADD COLUMN ausencia_fin TEXT NOT NULL DEFAULT ''",
+    "ausencia_hasta": "ALTER TABLE operadores ADD COLUMN ausencia_hasta TEXT NOT NULL DEFAULT ''",
 }
 
 SUPERVISION_INITIAL_SEED: Tuple[Tuple[str, str], ...] = (
@@ -1139,14 +1142,76 @@ def op_vacation_metrics(op_row: Any, today_d: date) -> Dict[str, Any]:
     }
 
 
+def op_absence_metrics(op_row: Any, now_dt: datetime) -> Dict[str, Any]:
+    """Calcula métricas de retorno en vivo para ausencias por tiempo/reposo y licencias."""
+    estado = (_row_val(op_row, "estado", "normal") or "normal").strip()
+    aus_ini = _row_val(op_row, "ausencia_inicio", "").strip()
+    aus_fin = _row_val(op_row, "ausencia_fin", "").strip()
+    aus_hasta = _row_val(op_row, "ausencia_hasta", "").strip()
+    today_d = now_dt.date()
+
+    dias_total = 0
+    dias_restantes = 0
+    mins_restantes = 0
+    fecha_retorno = ""
+    retorno_orden_iso = ""
+
+    if estado in ("ausente", "licencia"):
+        if aus_hasta:
+            try:
+                dt_h = datetime.strptime(aus_hasta, "%Y-%m-%d %H:%M:%S")
+                diff_s = (dt_h - now_dt).total_seconds()
+                if diff_s > 0:
+                    mins_restantes = max(1, int((diff_s + 59) // 60))
+                    fecha_retorno = dt_h.strftime("%Y-%m-%d %H:%M")
+                    retorno_orden_iso = dt_h.strftime("%Y-%m-%dT%H:%M:%S")
+            except ValueError:
+                aus_hasta = ""
+        if not retorno_orden_iso and aus_fin:
+            ini_d = parse_ymd(aus_ini) or today_d
+            fin_d = parse_ymd(aus_fin)
+            if fin_d and fin_d >= today_d:
+                if fin_d >= ini_d:
+                    dias_total = (fin_d - ini_d).days + 1
+                dias_restantes = (fin_d - today_d).days + 1
+                ret_d = fin_d + timedelta(days=1)
+                fecha_retorno = ret_d.strftime("%Y-%m-%d")
+                retorno_orden_iso = f"{ret_d.strftime('%Y-%m-%d')}T00:00:00"
+
+    return {
+        "ausencia_inicio": aus_ini if estado in ("ausente", "licencia") else "",
+        "ausencia_fin": aus_fin if estado in ("ausente", "licencia") else "",
+        "ausencia_hasta": aus_hasta if (estado in ("ausente", "licencia") and mins_restantes > 0) else "",
+        "ausencia_hasta_iso": f"{aus_hasta.replace(' ', 'T')}{PLANT_TZ_ISO_SUFFIX}" if (estado in ("ausente", "licencia") and mins_restantes > 0) else "",
+        "dias_ausencia_total": dias_total,
+        "dias_ausencia_restantes": dias_restantes,
+        "minutos_ausencia_restantes": mins_restantes,
+        "fecha_retorno_ausencia": fecha_retorno,
+        "ausencia_retorno_orden_iso": retorno_orden_iso,
+    }
+
+
+def _inactive_return_sort_key(op_dict: Dict[str, Any]) -> Tuple[int, str, str, str]:
+    """Orden ascendente por fecha/hora de retorno (quien vuelve primero aparece de primero)."""
+    ret_iso = (op_dict.get("retorno_orden_iso") or "").strip()
+    start_ymd = (op_dict.get("vacaciones_inicio") or op_dict.get("ausencia_inicio") or "").strip()
+    return (
+        0 if ret_iso else 1,
+        ret_iso or "9999-12-31T23:59:59",
+        start_ymd or "9999-12-31",
+        normalize_text(op_dict.get("nombre", "")),
+    )
+
+
 def sync_expired_vacations(conn: Any) -> bool:
-    """Activa vacaciones al llegar la fecha de inicio y reactiva al trabajador al día siguiente de terminar."""
+    """Activa vacaciones al llegar la fecha de inicio y reactiva al trabajador al vencer vacaciones, ausencia/reposo o prevención."""
     today_d = plant_now().date()
     now_str = now_iso()
     changed = False
     touched_cols: Set[str] = set()
     reactivate_params: List[Tuple[str, str]] = []
     activate_params: List[Tuple[str, str, str]] = []
+    aus_reactivate_params: List[Tuple[str, str]] = []
     pending_logs: List[Tuple[str, str, str]] = []
 
     rows = conn.execute(
@@ -1203,6 +1268,36 @@ def sync_expired_vacations(conn: Any) -> bool:
             WHERE id = ?
             """,
             activate_params,
+        )
+
+    aus_rows = conn.execute(
+        """
+        SELECT id, nombre, estado, ausencia_fin, ausencia_hasta
+        FROM operadores
+        WHERE estado IN ('ausente', 'licencia') AND (ausencia_fin != '' OR ausencia_hasta != '')
+        """
+    ).fetchall()
+    for ar in aus_rows:
+        a_hasta = (ar["ausencia_hasta"] or "").strip()
+        a_fin = parse_ymd(ar["ausencia_fin"])
+        expired_time = bool(a_hasta and a_hasta <= now_str)
+        expired_date = bool(a_fin and today_d > a_fin)
+        if expired_time or expired_date:
+            aus_reactivate_params.append((now_str, ar["id"]))
+            lbl = "licencia" if ar["estado"] == "licencia" else "ausencia/reposo"
+            pending_logs.append(
+                (f"Fin de {lbl}: {ar['nombre']} se reactivó automáticamente.", "Calendario", "estado")
+            )
+            changed = True
+
+    if aus_reactivate_params:
+        conn.executemany(
+            """
+            UPDATE operadores
+            SET estado = 'normal', ausencia_inicio = '', ausencia_fin = '', ausencia_hasta = '', nota_estado = '', updated_at = ?
+            WHERE id = ?
+            """,
+            aus_reactivate_params,
         )
 
     for col in touched_cols:
@@ -1524,7 +1619,8 @@ def build_state_payload(conn: Any, sync_vacations: bool = True) -> Dict[str, Any
     rows = conn.execute(
         """
         SELECT id, nombre, columna, estado, puesto, grupo, supervisor_grupo, numero, posicion,
-               vacaciones_inicio, vacaciones_fin, columna_origen, nota_estado, foto_url,
+               vacaciones_inicio, vacaciones_fin, ausencia_inicio, ausencia_fin, ausencia_hasta,
+               columna_origen, nota_estado, foto_url,
                prevenido_hasta, prevenido_motivo, cambio_grupo, tipo_personal, lineas_cargo,
                updated_at, updated_by
         FROM operadores
@@ -1556,6 +1652,7 @@ def build_state_payload(conn: Any, sync_vacations: bool = True) -> Dict[str, Any
             grupos_set.add(grupo)
 
         metrics = op_vacation_metrics(r, today_d)
+        aus_metrics = op_absence_metrics(r, now_dt)
         estado = r["estado"] or "normal"
         prev_hasta = (r["prevenido_hasta"] or "").strip() if not metrics["inactivo"] else ""
         prev_motivo = (r["prevenido_motivo"] or "").strip() if prev_hasta else ""
@@ -1571,6 +1668,15 @@ def build_state_payload(conn: Any, sync_vacations: bool = True) -> Dict[str, Any
             except ValueError:
                 prev_hasta = ""
                 prev_motivo = ""
+
+        retorno_orden_iso = ""
+        if metrics["en_vacaciones_hoy"] or estado == "vacaciones":
+            if metrics["fecha_reactivacion"]:
+                retorno_orden_iso = f"{metrics['fecha_reactivacion']}T00:00:00"
+            elif (r["vacaciones_fin"] or "").strip():
+                retorno_orden_iso = f"{(r['vacaciones_fin'] or '').strip()}T23:59:59"
+        elif estado in ("ausente", "licencia"):
+            retorno_orden_iso = aus_metrics["ausencia_retorno_orden_iso"]
 
         raw_foto = r["foto_url"] or ""
         foto_v = _cache_operator_photo(r["id"], raw_foto) if raw_foto.startswith("data:image/") else ""
@@ -1590,6 +1696,15 @@ def build_state_payload(conn: Any, sync_vacations: bool = True) -> Dict[str, Any
             "posicion": int(r["posicion"] or 0),
             "vacaciones_inicio": r["vacaciones_inicio"] or "",
             "vacaciones_fin": r["vacaciones_fin"] or "",
+            "ausencia_inicio": aus_metrics["ausencia_inicio"],
+            "ausencia_fin": aus_metrics["ausencia_fin"],
+            "ausencia_hasta": aus_metrics["ausencia_hasta"],
+            "ausencia_hasta_iso": aus_metrics["ausencia_hasta_iso"],
+            "dias_ausencia_total": aus_metrics["dias_ausencia_total"],
+            "dias_ausencia_restantes": aus_metrics["dias_ausencia_restantes"],
+            "minutos_ausencia_restantes": aus_metrics["minutos_ausencia_restantes"],
+            "fecha_retorno_ausencia": aus_metrics["fecha_retorno_ausencia"],
+            "retorno_orden_iso": retorno_orden_iso,
             "nota_estado": r["nota_estado"] or "",
             "foto_url": raw_foto,
             "foto_v": foto_v,
@@ -1654,6 +1769,12 @@ def build_state_payload(conn: Any, sync_vacations: bool = True) -> Dict[str, Any
         l2_copy = dict(pela_op, columna="L2", posicion=0, compartido_l1_l2=True)
         tablero["L1"].insert(idx_pp, l1_copy)
         tablero["L2"].insert(idx_pp, l2_copy)
+
+    # Orden ascendente canónico: activos por posición/nombre, inactivos (vacaciones/ausentes/licencias) por pronto retorno
+    pool_activos = [o for o in pool if not o.get("inactivo")]
+    pool_inactivos = [o for o in pool if o.get("inactivo")]
+    pool_inactivos.sort(key=_inactive_return_sort_key)
+    pool = pool_activos + pool_inactivos
 
     hist_rows = conn.execute(
         """
@@ -2664,8 +2785,8 @@ ESTADO_ETIQUETAS = {
     "relevo": "Relevo (Activo)",
     "cambio_turno": "Cambio de Turno (Activo)",
     "vacaciones": "Vacaciones (Apagado)",
-    "ausente": "Ausente",
-    "licencia": "Licencia / Reposo",
+    "ausente": "Ausente / Reposo",
+    "licencia": "Licencia",
 }
 
 
@@ -2735,6 +2856,9 @@ def apply_operator_update(
 
     vac_ini = str(data.get("vacaciones_inicio", op_row["vacaciones_inicio"]) or "").strip()
     vac_fin = str(data.get("vacaciones_fin", op_row["vacaciones_fin"]) or "").strip()
+    aus_ini = str(data.get("ausencia_inicio", _row_val(op_row, "ausencia_inicio", "")) or "").strip()
+    aus_fin = str(data.get("ausencia_fin", _row_val(op_row, "ausencia_fin", "")) or "").strip()
+    aus_hasta = _row_val(op_row, "ausencia_hasta", "").strip()
 
     if estado_req == "vacaciones":
         ini_d = parse_ymd(vac_ini)
@@ -2748,6 +2872,9 @@ def apply_operator_update(
         if fin_d and today_d > fin_d:
             return "La fecha de fin de vacaciones ya pasó. Elige una fecha desde hoy en adelante.", 400
 
+        aus_ini = ""
+        aus_fin = ""
+        aus_hasta = ""
         if ini_d and ini_d > today_d:
             # Vacación programada a futuro: permanece activo hasta que inicie la fecha
             estado_final = "normal" if op_row["estado"] in ESTADOS_INACTIVOS else op_row["estado"]
@@ -2756,14 +2883,78 @@ def apply_operator_update(
             estado_final = "vacaciones"
             is_inactive_now = True
     elif estado_req in ("ausente", "licencia"):
+        # Ausente por tiempo/reposo permanece siempre en 'ausente' (nunca pasa a 'licencia')
         estado_final = estado_req
         vac_ini = ""
         vac_fin = ""
         is_inactive_now = True
+        has_aus_timing_keys = any(
+            k in data for k in ("ausencia_inicio", "ausencia_fin", "ausencia_minutos", "ausencia_hasta")
+        )
+        if has_aus_timing_keys:
+            raw_aus_mins = data.get("ausencia_minutos")
+            raw_aus_hasta = str(data.get("ausencia_hasta") or "").strip()
+            req_aus_ini = str(data.get("ausencia_inicio") or "").strip()
+            req_aus_fin = str(data.get("ausencia_fin") or "").strip()
+            if raw_aus_mins is not None and str(raw_aus_mins).strip() != "":
+                if isinstance(raw_aus_mins, bool):
+                    return "Los minutos de ausencia deben ser un número entero.", 400
+                try:
+                    a_mins = int(raw_aus_mins)
+                except (TypeError, ValueError):
+                    return "Los minutos de ausencia deben ser un número entero.", 400
+                if a_mins < 1 or a_mins > 1440:
+                    return "La duración por tiempo debe estar entre 1 y 1440 minutos.", 400
+                aus_hasta = (now_dt + timedelta(minutes=a_mins)).strftime("%Y-%m-%d %H:%M:%S")
+                aus_ini = today_d.strftime("%Y-%m-%d")
+                aus_fin = ""
+            elif raw_aus_hasta:
+                parsed_aus_dt = None
+                for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
+                    try:
+                        parsed_aus_dt = datetime.strptime(raw_aus_hasta, fmt)
+                        break
+                    except ValueError:
+                        pass
+                if parsed_aus_dt is None and re.match(r"^\d{2}:\d{2}$", raw_aus_hasta):
+                    hm_a = datetime.strptime(raw_aus_hasta, "%H:%M").time()
+                    parsed_aus_dt = datetime.combine(today_d, hm_a)
+                    if parsed_aus_dt <= now_dt:
+                        parsed_aus_dt = parsed_aus_dt + timedelta(days=1)
+                if parsed_aus_dt is None or parsed_aus_dt <= now_dt:
+                    return "La hora de regreso debe ser posterior a la hora actual.", 400
+                aus_hasta = parsed_aus_dt.strftime("%Y-%m-%d %H:%M:%S")
+                aus_ini = today_d.strftime("%Y-%m-%d")
+                aus_fin = ""
+            elif req_aus_fin or req_aus_ini:
+                ini_a = parse_ymd(req_aus_ini) if req_aus_ini else today_d
+                fin_a = parse_ymd(req_aus_fin) if req_aus_fin else None
+                if req_aus_ini and ini_a is None:
+                    return "Fecha inicial de ausencia/reposo inválida.", 400
+                if req_aus_fin and fin_a is None:
+                    return "Fecha final de ausencia/reposo inválida.", 400
+                if ini_a and fin_a and fin_a < ini_a:
+                    return "La fecha final debe ser igual o posterior a la fecha inicial.", 400
+                if fin_a and today_d > fin_a:
+                    return "La fecha final ya pasó. Elige una fecha desde hoy en adelante.", 400
+                aus_ini = ini_a.strftime("%Y-%m-%d") if ini_a else ""
+                aus_fin = fin_a.strftime("%Y-%m-%d") if fin_a else ""
+                aus_hasta = ""
+            else:
+                aus_ini = ""
+                aus_fin = ""
+                aus_hasta = ""
+        elif op_row["estado"] != estado_final:
+            aus_ini = ""
+            aus_fin = ""
+            aus_hasta = ""
     else:
         estado_final = estado_req
         vac_ini = ""
         vac_fin = ""
+        aus_ini = ""
+        aus_fin = ""
+        aus_hasta = ""
         if "nota_estado" not in data:
             nota_estado = ""
         is_inactive_now = False
@@ -2878,7 +3069,9 @@ def apply_operator_update(
         """
         UPDATE operadores
         SET nombre = ?, puesto = ?, grupo = ?, estado = ?, columna = ?, columna_origen = ?,
-            vacaciones_inicio = ?, vacaciones_fin = ?, nota_estado = ?, foto_url = ?,
+            vacaciones_inicio = ?, vacaciones_fin = ?,
+            ausencia_inicio = ?, ausencia_fin = ?, ausencia_hasta = ?,
+            nota_estado = ?, foto_url = ?,
             prevenido_hasta = ?, prevenido_motivo = ?, cambio_grupo = ?,
             tipo_personal = ?, lineas_cargo = ?, posicion = ?,
             updated_at = ?, updated_by = ?
@@ -2893,6 +3086,9 @@ def apply_operator_update(
             col_origen_saved,
             vac_ini,
             vac_fin,
+            aus_ini,
+            aus_fin,
+            aus_hasta,
             nota_estado,
             foto_url,
             prev_hasta,
@@ -2920,8 +3116,13 @@ def apply_operator_update(
     elif vac_ini and estado_final == "normal":
         log_event(conn, f"🗓️ Vacaciones programadas para {nombre} del {vac_ini} al {vac_fin}", supervisor, "estado")
     elif estado_final in ("ausente", "licencia"):
+        tiempo_lbl = ""
+        if aus_hasta:
+            tiempo_lbl = f" (regresa {aus_hasta[11:16]})"
+        elif aus_fin:
+            tiempo_lbl = f" (del {aus_ini or '?'} al {aus_fin})"
         extra = f" — {nota_estado}" if nota_estado else ""
-        log_event(conn, f"{nombre} marcado como {ESTADO_ETIQUETAS[estado_final]}{extra}", supervisor, "estado")
+        log_event(conn, f"{nombre} marcado como {ESTADO_ETIQUETAS[estado_final]}{tiempo_lbl}{extra}", supervisor, "estado")
     elif prev_hasta and prev_hasta != prev_was:
         log_event(conn, f"⚠️ Prevenido: {nombre} ({prev_motivo}, hasta {prev_hasta[11:16]})", supervisor, "estado")
     elif prev_was and not prev_hasta:

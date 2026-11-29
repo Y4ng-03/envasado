@@ -32,36 +32,37 @@
        ════════════════════════════════════════════════════════════════ */
     :root {
       color-scheme: light only;
-      --canvas:        #f2f4f8;
+      --canvas:        #f5f7fa;
       --paper:         #ffffff;
       --surface-alt:   #f8fafc;
-      --surface-muted: #f5f5f5;
-      --ink:           #20295a;
-      --ink-strong:    #0a0a0a;
+      --surface-muted: #f1f5f9;
+      --ink:           #0f172a;
+      --ink-strong:    #020617;
       --polar-navy:    #002B49;
-      --cyan-polar:    #009EE3;
-      --cyan-light:    rgba(0, 158, 227, 0.10);
-      --cyan-border:   rgba(0, 158, 227, 0.28);
-      --cobalt:        #2e62ff;
-      --cobalt-bg:     #eef2ff;
-      --cobalt-border: #818cf8;
-      --mid-gray:      #666666;
-      --hairline:      rgba(15, 23, 42, 0.09);
-      --ember:         #e7000b;
+      --cyan-polar:    #0077B6;
+      --cyan-light:    rgba(0, 119, 182, 0.09);
+      --cyan-border:   rgba(0, 119, 182, 0.26);
+      --cobalt:        #2563eb;
+      --cobalt-bg:     #eff6ff;
+      --cobalt-border: #93c5fd;
+      --mid-gray:      #64748b;
+      --hairline:      rgba(15, 23, 42, 0.10);
+      --ember:         #dc2626;
       --ember-bg:      #fef2f2;
       --ember-border:  #fecaca;
-      --green-ok:      #059669;
+      --green-ok:      #047857;
       --green-bg:      #ecfdf5;
       --green-border:  #a7f3d0;
-      --amber-warn:    #d97706;
+      --amber-warn:    #b45309;
       --amber-bg:      #fffbeb;
       --amber-border:  #fde68a;
 
-      --radius-card:   16px;
-      --radius-pill:   18px;
-      --radius-sm:     10px;
-      --shadow-card:   0 0 0 1px rgba(23, 23, 23, 0.05), 0 1px 3px rgba(0, 0, 0, 0.07), 0 6px 14px -4px rgba(0, 43, 73, 0.05);
-      --shadow-float:  0 28px 60px -12px rgba(0, 43, 73, 0.35), 0 12px 24px -8px rgba(0, 0, 0, 0.22);
+      --radius-card:   12px;
+      --radius-pill:   8px;
+      --radius-sm:     8px;
+      --ease:          cubic-bezier(0.22, 1, 0.36, 1);
+      --shadow-card:   0 1px 2px rgba(15, 23, 42, 0.05), 0 0 0 1px rgba(15, 23, 42, 0.06);
+      --shadow-float:  0 20px 44px -12px rgba(15, 23, 42, 0.22), 0 8px 18px -6px rgba(15, 23, 42, 0.12);
       --font-sans:     -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       --font-mono:     "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
@@ -227,7 +228,7 @@
       left: 12px;
       right: 12px;
       bottom: 12px;
-      z-index: 92;
+      z-index: 35;
       max-width: 680px;
       margin: 0 auto;
       background: var(--paper);
@@ -257,13 +258,12 @@
       position: sticky;
       top: 0;
       z-index: 40;
-      background: rgba(255, 255, 255, 0.97);
+      background: #ffffff;
       border-bottom: 1px solid var(--hairline);
       padding: 8px 16px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      box-shadow: 0 2px 8px rgba(0, 43, 73, 0.05);
+      gap: 8px;
     }
 
     html.dark .topbar {
@@ -634,11 +634,12 @@
 
     .clock-pill {
       font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
       height: 33px;
       display: inline-flex;
       align-items: center;
       font-size: 12px;
-      font-weight: 700;
+      font-weight: 600;
       padding: 0 10px;
       border-radius: var(--radius-pill);
       background: var(--surface-alt);
@@ -647,36 +648,42 @@
       white-space: nowrap;
     }
 
-    /* Botones Pill 18px (DESIGN.md) */
+    /* Botones de acción unificados */
     .btn-action {
       height: 33px;
-      padding: 0 11px;
+      padding: 0 12px;
       border-radius: var(--radius-pill);
       border: 1px solid var(--hairline);
       background: var(--paper);
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 600;
       color: var(--ink);
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 5px;
+      gap: 6px;
       white-space: nowrap;
       flex-shrink: 0;
       translate: 0px;
       rotate: 0deg;
       scale: 1;
-      transition: background-color 0.15s ease, border-color 0.15s ease, translate 0.15s ease, scale 0.12s ease;
+      transition: background-color 140ms var(--ease), border-color 140ms var(--ease), scale 120ms var(--ease), opacity 140ms var(--ease);
     }
 
-    .btn-action:hover {
+    .btn-action:hover:not(:disabled) {
       background: var(--surface-alt);
-      border-color: rgba(0, 158, 227, 0.45);
+      border-color: rgba(15, 23, 42, 0.25);
     }
 
-    .btn-action:active {
-      scale: 0.97;
+    .btn-action:active:not(:disabled) {
+      scale: 0.98;
+    }
+
+    .btn-action:disabled,
+    .btn-action[aria-busy="true"] {
+      opacity: 0.62;
+      cursor: wait;
     }
 
     .btn-icon-only {
@@ -689,7 +696,7 @@
       color: #ffffff;
       border-color: var(--polar-navy);
     }
-    .btn-polar-navy:hover {
+    .btn-polar-navy:hover:not(:disabled) {
       background: #003a62;
       border-color: #003a62;
       color: #ffffff;
@@ -700,17 +707,17 @@
       color: #ffffff;
       border-color: var(--cyan-polar);
     }
-    .btn-polar-cyan:hover {
-      background: #0284c7;
-      border-color: #0284c7;
+    .btn-polar-cyan:hover:not(:disabled) {
+      background: #005f94;
+      border-color: #005f94;
       color: #ffffff;
     }
 
     .btn-export-excel {
-      background: linear-gradient(135deg, #ecfdf5, #d1fae5);
+      background: #ecfdf5;
       border-color: #10b981;
       color: #065f46;
-      font-weight: 700;
+      font-weight: 600;
     }
     html.dark .btn-export-excel {
       background: rgba(16, 185, 129, 0.20);
@@ -873,10 +880,8 @@
     }
 
     .subbar-label {
-      font-size: 11px;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
+      font-size: 12px;
+      font-weight: 600;
       color: var(--mid-gray);
       margin-right: 2px;
     }
@@ -888,13 +893,14 @@
       border: 1px solid var(--hairline);
       background: var(--paper);
       color: var(--mid-gray);
-      font-size: 11.5px;
-      font-weight: 700;
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
       display: inline-flex;
       align-items: center;
       gap: 5px;
       cursor: pointer;
-      transition: all 0.15s ease;
+      transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
     }
 
     .filter-pill:hover {
@@ -2279,6 +2285,116 @@
       overflow: hidden;
     }
 
+    /* ── ZONAS DE SOLTADO RÁPIDO (VACACIONES / AUSENTES / LICENCIAS) ── */
+    .stat-chip-btn[data-drop-status] {
+      transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+    }
+    body.is-dragging-card .stat-chip-btn[data-drop-status] {
+      border-style: dashed;
+      box-shadow: 0 0 0 2px rgba(0, 158, 227, 0.25);
+    }
+    .stat-chip-btn[data-drop-status].drop-status-active {
+      transform: scale(1.08);
+      box-shadow: 0 0 0 3px rgba(0, 158, 227, 0.48), 0 8px 18px rgba(0, 43, 73, 0.22);
+      border-style: solid;
+    }
+
+    .status-drop-dock {
+      position: fixed;
+      left: 50%;
+      bottom: 16px;
+      transform: translate(-50%, 115%);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 88;
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+      padding: 8px;
+      border-radius: var(--radius-card);
+      background: #0f172a;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      box-shadow: var(--shadow-float);
+      transition: transform 180ms var(--ease), opacity 180ms var(--ease);
+      max-width: calc(100vw - 24px);
+    }
+    body.is-dragging-card .status-drop-dock {
+      transform: translate(-50%, 0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .status-drop-zone {
+      min-width: 140px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1.5px dashed rgba(255, 255, 255, 0.30);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      text-align: center;
+      user-select: none;
+      transition: transform 140ms var(--ease), background-color 140ms var(--ease), border-color 140ms var(--ease);
+    }
+    .status-drop-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+    .zone-vac .status-drop-dot { background: #fbbf24; }
+    .zone-aus .status-drop-dot { background: #f87171; }
+    .zone-lic .status-drop-dot { background: #c084fc; }
+    .status-drop-zone small {
+      font-size: 10px;
+      font-weight: 600;
+      opacity: 0.88;
+    }
+    .status-drop-zone.zone-vac { background: rgba(217, 119, 6, 0.28); border-color: #fbbf24; color: #fef3c7; }
+    .status-drop-zone.zone-aus { background: rgba(220, 38, 38, 0.30); border-color: #f87171; color: #fee2e2; }
+    .status-drop-zone.zone-lic { background: rgba(124, 58, 237, 0.30); border-color: #c084fc; color: #f3e8ff; }
+    .status-drop-zone.drop-status-active {
+      transform: translateY(-4px) scale(1.06);
+      border-style: solid;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+    }
+    .status-drop-zone.zone-vac.drop-status-active { background: #d97706; color: #ffffff; border-color: #fde68a; }
+    .status-drop-zone.zone-aus.drop-status-active { background: #dc2626; color: #ffffff; border-color: #fecaca; }
+    .status-drop-zone.zone-lic.drop-status-active { background: #7c3aed; color: #ffffff; border-color: #e9d5ff; }
+    @media (max-width: 600px) {
+      .status-drop-dock { gap: 6px; padding: 8px; bottom: 10px; }
+      .status-drop-zone { min-width: 96px; padding: 8px 8px; font-size: 11px; }
+    }
+
+    .ausencia-time-box {
+      background: #fef2f2;
+      border: 1.5px solid #fca5a5;
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .ausencia-time-box.is-licencia {
+      background: #faf5ff;
+      border-color: #d8b4fe;
+    }
+    html.dark .ausencia-time-box {
+      background: rgba(153, 27, 27, 0.22);
+      border-color: rgba(248, 113, 113, 0.45);
+    }
+    html.dark .ausencia-time-box.is-licencia {
+      background: rgba(107, 33, 168, 0.22);
+      border-color: rgba(192, 132, 252, 0.45);
+    }
+
     .drag-clone {
       box-shadow: var(--shadow-float) !important;
       border-color: var(--cyan-polar) !important;
@@ -2887,6 +3003,20 @@
 <body>
 
   <div id="drag-overlay-root" class="drag-overlay-root"></div>
+  <div id="status-drop-dock" class="status-drop-dock" aria-hidden="true">
+    <div data-drop-status="vacaciones" class="status-drop-zone zone-vac">
+      <span><span class="status-drop-dot" aria-hidden="true"></span>Vacaciones</span>
+      <small>Soltar para abrir modal</small>
+    </div>
+    <div data-drop-status="ausente" class="status-drop-zone zone-aus">
+      <span><span class="status-drop-dot" aria-hidden="true"></span>Ausentes / Reposo</span>
+      <small>Soltar para abrir modal</small>
+    </div>
+    <div data-drop-status="licencia" class="status-drop-zone zone-lic">
+      <span><span class="status-drop-dot" aria-hidden="true"></span>Licencias</span>
+      <small>Soltar para abrir modal</small>
+    </div>
+  </div>
 
   <div class="app-shell">
 
@@ -2920,7 +3050,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
             <label for="search-input" class="visually-hidden">Buscar trabajador, puesto o grupo</label>
-            <input id="search-input" type="search" placeholder="Buscar nombre, puesto o grupo..." aria-label="Buscar trabajador o puesto" autocomplete="off" />
+            <input id="search-input" type="search" placeholder="Buscar trabajador o puesto..." aria-label="Buscar trabajador o puesto" autocomplete="off" />
             <span id="search-match-badge" class="search-match-badge hidden" aria-live="polite">0</span>
             <button id="search-clear-btn" type="button" class="search-clear-btn hidden" aria-label="Limpiar búsqueda" title="Limpiar búsqueda">✕</button>
           </search>
@@ -2938,7 +3068,8 @@
           </button>
 
           <a id="btn-cuaderno-envases" href="/cuaderno" class="btn-action kiosk-hide desktop-nav-item" title="Abrir Cuaderno Digital de Consumo de Envases (FO003-RP06-PRO)" style="text-decoration:none;">
-            <span>📋 Cuaderno</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
+            <span>Cuaderno</span>
           </a>
 
           <button id="btn-kiosk" type="button" class="btn-action desktop-nav-item">
@@ -2956,19 +3087,19 @@
                 <span id="auth-user-role" class="op-group-pill" style="text-transform:uppercase;">—</span>
               </div>
               <div focusgroup="menu nomemory" aria-labelledby="btn-more-menu">
-                <a href="/cuaderno" data-icon="📋" class="topbar-more-item" style="text-decoration:none;">
+                <a href="/cuaderno" data-icon="▤" class="topbar-more-item" style="text-decoration:none;">
                   <span>Cuaderno Digital Envases (FO003)</span>
                 </a>
-                <button id="btn-open-import" type="button" data-icon="📤" class="topbar-more-item">
+                <button id="btn-open-import" type="button" data-icon="↑" class="topbar-more-item">
                   <span>Importar Excel / Plantilla</span>
                 </button>
-                <button id="btn-historial" type="button" data-icon="🕒" class="topbar-more-item">
+                <button id="btn-historial" type="button" data-icon="◷" class="topbar-more-item">
                   <span>Bitácora de Cambios</span>
                 </button>
                 <button id="btn-reset" type="button" data-icon="↺" class="topbar-more-item">
                   <span>Vaciar / Administrar</span>
                 </button>
-                <button id="btn-manage-users" type="button" data-icon="👥" class="topbar-more-item hidden">
+                <button id="btn-manage-users" type="button" data-icon="◎" class="topbar-more-item hidden">
                   <span>Usuarios y Roles</span>
                 </button>
                 <hr />
@@ -3003,13 +3134,13 @@
           <button type="button" data-stat-tab="en_lineas" class="stat-chip-btn" title="Personal asignado en las líneas">
             <span>Asignados:</span><strong id="stat-total">0</strong>
           </button>
-          <button type="button" data-stat-tab="vacaciones" class="stat-chip-btn chip-vac" title="Ver personal de vacaciones (apagado)">
+          <button type="button" data-stat-tab="vacaciones" data-drop-status="vacaciones" class="stat-chip-btn chip-vac" title="Arrastra aquí o haz clic para ver personal de vacaciones">
             <span>Vacaciones:</span><strong id="stat-vacaciones">0</strong>
           </button>
-          <button type="button" data-stat-tab="ausentes" class="stat-chip-btn chip-aus" title="Ver personal ausente">
+          <button type="button" data-stat-tab="ausentes" data-drop-status="ausente" class="stat-chip-btn chip-aus" title="Arrastra aquí o haz clic para ver personal ausente o de reposo">
             <span>Ausentes:</span><strong id="stat-ausentes">0</strong>
           </button>
-          <button type="button" data-stat-tab="licencias" class="stat-chip-btn chip-lic" title="Ver personal con licencia o reposo">
+          <button type="button" data-stat-tab="licencias" data-drop-status="licencia" class="stat-chip-btn chip-lic" title="Arrastra aquí o haz clic para ver personal con licencia">
             <span>Licencias:</span><strong id="stat-licencias">0</strong>
           </button>
         </div>
@@ -3442,11 +3573,11 @@
             <span class="estado-check hidden">✓</span>
           </button>
           <button data-set-estado="ausente" type="button" class="estado-option opt-ausente" style="margin-bottom:0;padding:9px 11px;font-size:12.5px;">
-            <span>⚠️ Ausente (Todo el turno)</span>
+            <span>⚠️ Ausente / Reposo</span>
             <span class="estado-check hidden">✓</span>
           </button>
           <button data-set-estado="licencia" type="button" class="estado-option opt-licencia" style="margin-bottom:0;padding:9px 11px;font-size:12.5px;">
-            <span>📄 Licencia / Reposo</span>
+            <span>📄 Licencia</span>
             <span class="estado-check hidden">✓</span>
           </button>
         </div>
@@ -3523,14 +3654,69 @@
         </div>
       </div>
 
+      <!-- Tiempo de Retorno / Reposo para Ausente (queda en Ausentes, nunca en Licencias) y Licencia -->
+      <div id="ausencia-tiempo-box" class="ausencia-time-box hidden">
+        <div id="ausencia-tiempo-title" style="font-size:12px;font-weight:800;color:#991b1b;">⏱️ Tiempo de retorno / Reposo (se mantiene en Ausentes)</div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;">
+          <button type="button" data-aus-modo="fechas" class="filter-pill active" style="height:26px;font-size:11px;">📅 Por fechas / Reposo</button>
+          <button type="button" data-aus-modo="tiempo" class="filter-pill" style="height:26px;font-size:11px;">⏱️ Por horas / min</button>
+          <button type="button" data-aus-modo="indefinido" class="filter-pill" style="height:26px;font-size:11px;">Sin fecha fija</button>
+        </div>
+
+        <div id="aus-fechas-fields" class="grid-2" style="gap:8px;">
+          <div>
+            <label for="edit-op-aus-inicio" class="form-label">Desde (Inicio)</label>
+            <input id="edit-op-aus-inicio" type="date" class="form-control" style="background:#ffffff;" />
+          </div>
+          <div>
+            <label for="edit-op-aus-fin" class="form-label">Hasta (Último día)</label>
+            <input id="edit-op-aus-fin" type="date" class="form-control" style="background:#ffffff;" />
+          </div>
+          <div style="grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:5px;">
+            <button type="button" data-aus-days="1" class="filter-pill" style="height:24px;font-size:11px;">1 día (hoy)</button>
+            <button type="button" data-aus-days="3" class="filter-pill" style="height:24px;font-size:11px;">3 días</button>
+            <button type="button" data-aus-days="7" class="filter-pill" style="height:24px;font-size:11px;">7 días</button>
+            <button type="button" data-aus-days="15" class="filter-pill" style="height:24px;font-size:11px;">15 días</button>
+          </div>
+        </div>
+
+        <div id="aus-tiempo-fields" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
+          <div class="grid-2" style="gap:8px;">
+            <div>
+              <label for="edit-op-aus-mins" class="form-label">Duración (minutos)</label>
+              <input id="edit-op-aus-mins" type="number" inputmode="numeric" min="1" max="1440" class="form-control" style="background:#ffffff;" value="60" />
+            </div>
+            <div>
+              <label for="edit-op-aus-hora" class="form-label">O regresa a las (HH:MM)</label>
+              <input id="edit-op-aus-hora" type="time" class="form-control" style="background:#ffffff;" />
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:5px;">
+            <button type="button" data-aus-mins="30" class="filter-pill" style="height:24px;font-size:11px;">30 min</button>
+            <button type="button" data-aus-mins="60" class="filter-pill" style="height:24px;font-size:11px;">1 hora</button>
+            <button type="button" data-aus-mins="120" class="filter-pill" style="height:24px;font-size:11px;">2 horas</button>
+            <button type="button" data-aus-mins="180" class="filter-pill" style="height:24px;font-size:11px;">3 horas</button>
+            <button type="button" data-aus-mins="240" class="filter-pill" style="height:24px;font-size:11px;">4 horas</button>
+          </div>
+        </div>
+
+        <div id="aus-motivos-chips" style="display:flex;flex-wrap:wrap;gap:5px;">
+          <button type="button" data-aus-motivo="Reposo médico" class="filter-pill" style="height:24px;font-size:11px;">Reposo médico</button>
+          <button type="button" data-aus-motivo="Ausencia por tiempo" class="filter-pill" style="height:24px;font-size:11px;">Ausencia por tiempo</button>
+          <button type="button" data-aus-motivo="Servicio médico" class="filter-pill" style="height:24px;font-size:11px;">Servicio médico</button>
+          <button type="button" data-aus-motivo="Permiso personal" class="filter-pill" style="height:24px;font-size:11px;">Permiso personal</button>
+          <button type="button" data-aus-motivo="Inasistencia" class="filter-pill" style="height:24px;font-size:11px;">Inasistencia</button>
+        </div>
+
+        <div id="aus-calc-summary" class="vac-summary-banner">
+          Se activará el contador de retorno y el trabajador se reactivará automáticamente al cumplirse el tiempo.
+        </div>
+      </div>
+
       <!-- Nota opcional para Vacaciones / Ausencia / Licencia -->
       <div id="nota-estado-box" class="hidden" style="margin-bottom:12px;">
-        <div id="ausente-temporal-tip" class="hidden" style="margin-bottom:8px;padding:8px 10px;border-radius:10px;background:#fffbeb;border:1px solid #fcd34d;font-size:11.5px;color:#92400e;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-          <span><strong>Ausente todo el turno</strong> retira al trabajador de la línea. ¿Es solo por tiempo?</span>
-          <button id="btn-switch-to-temporal" type="button" class="filter-pill" style="height:26px;font-size:11px;background:#f59e0b;color:#fff;border-color:#d97706;">▲ Usar Ausencia por tiempo</button>
-        </div>
         <label for="edit-op-nota" class="form-label">Detalle / Motivo (opcional)</label>
-        <input id="edit-op-nota" type="text" maxlength="100" class="form-control" placeholder="Ej. Reposo médico, permiso personal..." />
+        <input id="edit-op-nota" type="text" maxlength="100" class="form-control" placeholder="Ej. Reposo médico, permiso por tiempo..." />
       </div>
 
       <div id="quick-move-section" style="margin-bottom:14px;">
@@ -4418,6 +4604,61 @@
         return Boolean(op.inactivo);
       }
 
+      function getAbsenceCountdownMins(op) {
+        if (!op) return 0;
+        const iso = String(op.ausencia_hasta_iso || '').trim();
+        if (iso) {
+          const ms = Date.parse(iso) - (Date.now() + (appState.serverClockOffsetMs || 0));
+          if (Number.isFinite(ms) && ms > 0) return Math.max(1, Math.ceil(ms / 60000));
+        }
+        const minsSrv = Number(op.minutos_ausencia_restantes || 0);
+        return minsSrv > 0 ? minsSrv : 0;
+      }
+
+      function formatAbsenceShortLabel(op) {
+        if (!op) return '';
+        const mins = getAbsenceCountdownMins(op);
+        if (mins > 0) {
+          if (mins >= 60) {
+            const h = Math.floor(mins / 60);
+            const m = mins % 60;
+            return m > 0 ? `${h}h ${m}m` : `${h}h`;
+          }
+          return `${mins}m`;
+        }
+        const dias = Number(op.dias_ausencia_restantes || 0);
+        if (dias > 0) return `${dias}d`;
+        if (op.ausencia_fin) return formatDMY(op.ausencia_fin);
+        return '';
+      }
+
+      function getInactiveReturnOrderKey(op) {
+        if (!op) return '9999-12-31T23:59:59';
+        const direct = String(op.retorno_orden_iso || '').trim();
+        if (direct) return direct;
+        if (op.estado === 'vacaciones' || op.en_vacaciones_hoy) {
+          const react = op.fecha_reactivacion || (op.vacaciones_fin ? nextBusinessDayYMD(op.vacaciones_fin) : '');
+          if (react) return `${react}T00:00:00`;
+          if (op.vacaciones_fin) return `${op.vacaciones_fin}T23:59:59`;
+        }
+        if (op.estado === 'ausente' || op.estado === 'licencia') {
+          if (op.ausencia_hasta) return String(op.ausencia_hasta).replace(' ', 'T');
+          if (op.fecha_retorno_ausencia) return `${op.fecha_retorno_ausencia}T00:00:00`;
+          if (op.ausencia_fin) return `${op.ausencia_fin}T23:59:59`;
+        }
+        return '9999-12-31T23:59:59';
+      }
+
+      function compareByReturnAsc(a, b) {
+        const ka = getInactiveReturnOrderKey(a);
+        const kb = getInactiveReturnOrderKey(b);
+        if (ka !== kb) return ka.localeCompare(kb);
+        const sa = String(a.vacaciones_inicio || a.ausencia_inicio || '9999-12-31');
+        const sb = String(b.vacaciones_inicio || b.ausencia_inicio || '9999-12-31');
+        if (sa !== sb) return sa.localeCompare(sb);
+        return String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es');
+      }
+
       function showToast(message, tone = 'info') {
         const container = document.getElementById('toast-container');
         const toast = document.createElement('div');
@@ -4946,12 +5187,17 @@
         const isCambioPool = !isOff && op.estado === 'cambio_turno';
         if (isOff) {
           if (op.estado === 'vacaciones') {
-            const hasta = op.vacaciones_fin ? ` · ${formatDMY(op.vacaciones_fin)}` : '';
+            const diasR = Number(op.dias_vacaciones_restantes || 0);
+            const hasta = diasR > 0
+              ? ` · ${diasR}d`
+              : (op.vacaciones_fin ? ` · ${formatDMY(op.vacaciones_fin)}` : '');
             statusBadge = `<span class="op-tag" style="background:#d97706;">Vac.${escapeHtml(hasta)}</span>`;
           } else if (op.estado === 'ausente') {
-            statusBadge = `<span class="op-tag" style="background:#dc2626;">Ausente</span>`;
+            const ausLbl = formatAbsenceShortLabel(op);
+            statusBadge = `<span class="op-tag" style="background:#dc2626;">Ausente${ausLbl ? ' · ' + escapeHtml(ausLbl) : ''}</span>`;
           } else {
-            statusBadge = `<span class="op-tag" style="background:#64748b;">Licencia</span>`;
+            const licLbl = formatAbsenceShortLabel(op);
+            statusBadge = `<span class="op-tag" style="background:#7c3aed;">Licencia${licLbl ? ' · ' + escapeHtml(licLbl) : ''}</span>`;
           }
         } else if (isCambioPool) {
           const cambioLbl = op.cambio_grupo
@@ -5087,12 +5333,16 @@
           });
         }
 
-        list.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+        if (showOff) {
+          list.sort(compareByReturnAsc);
+        } else {
+          list.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+        }
 
         const poolSig = `${appState.poolTab}|${q}|${appState.groupFilter}|` + list
           .map((o) => {
             const p = !showOff && o.prevenido_hasta ? getPrevenidoInfo(o) : null;
-            return `${o.id}:${o.nombre}:${o.puesto || ''}:${o.grupo || ''}:${o.cambio_grupo || ''}:${o.columna_origen || ''}:${o.lineas_cargo || ''}:${o.tipo_personal || ''}:${o.foto_url ? o.foto_url.length : 0}:${o.estado}:${o.vacaciones_fin || ''}:${p && p.active ? p.minsLeft + (p.motivo || '') : ''}`;
+            return `${o.id}:${o.nombre}:${o.puesto || ''}:${o.grupo || ''}:${o.cambio_grupo || ''}:${o.columna_origen || ''}:${o.lineas_cargo || ''}:${o.tipo_personal || ''}:${o.foto_url ? o.foto_url.length : 0}:${o.estado}:${o.vacaciones_fin || ''}:${o.ausencia_fin || ''}:${o.ausencia_hasta || ''}:${o.retorno_orden_iso || ''}:${p && p.active ? p.minsLeft + (p.motivo || '') : ''}`;
           })
           .join(';');
         if (poolSig === appState.lastPoolSig) return;
@@ -5409,10 +5659,11 @@
       function clearDropHighlights() {
         document.querySelectorAll('[data-column-id].drop-active').forEach((colEl) => colEl.classList.remove('drop-active'));
         document.querySelectorAll('.slot-drop-target').forEach((el) => el.classList.remove('slot-drop-target'));
+        document.querySelectorAll('[data-drop-status].drop-status-active').forEach((el) => el.classList.remove('drop-status-active'));
       }
 
       function buildDragRectCache() {
-        return Array.from(document.querySelectorAll('[data-column-id]'))
+        const cols = Array.from(document.querySelectorAll('[data-column-id]'))
           .filter((c) => c.getClientRects().length > 0)
           .map((colEl) => {
             const destColId = colEl.getAttribute('data-column-id');
@@ -5436,10 +5687,38 @@
                 });
             return { colEl, destColId, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, slots };
           });
+        const statusZones = Array.from(document.querySelectorAll('[data-drop-status]'))
+          .filter((el) => el.getClientRects().length > 0)
+          .map((el) => {
+            const r = el.getBoundingClientRect();
+            return {
+              el,
+              dropStatus: el.getAttribute('data-drop-status'),
+              left: r.left - 4,
+              right: r.right + 4,
+              top: r.top - 4,
+              bottom: r.bottom + 4,
+            };
+          });
+        return { cols, statusZones };
       }
 
       function detectDropTarget(clientX, clientY, colCache = null) {
-        const cols = colCache || buildDragRectCache();
+        const cache = colCache || buildDragRectCache();
+        const statusZones = Array.isArray(cache) ? [] : (cache.statusZones || []);
+        const cols = Array.isArray(cache) ? cache : (cache.cols || []);
+
+        for (const z of statusZones) {
+          if (clientX >= z.left && clientX <= z.right && clientY >= z.top && clientY <= z.bottom) {
+            return {
+              isStatusDrop: true,
+              dropStatus: z.dropStatus,
+              hoveredEl: z.el,
+              key: `STATUS:${z.dropStatus}`,
+            };
+          }
+        }
+
         let hoveredCol = null;
         for (const c of cols) {
           if (clientX >= c.left && clientX <= c.right && clientY >= c.top && clientY <= c.bottom) {
@@ -5532,7 +5811,13 @@
           dragSession.offsetX = Math.max(12, Math.min(freshRect.width - 12, dragSession.latestX - freshRect.left));
           dragSession.offsetY = Math.max(10, Math.min(freshRect.height - 10, dragSession.latestY - freshRect.top));
           dragSession.active = true;
+          document.body.classList.add('is-dragging-card');
           dragSession.colCache = buildDragRectCache();
+          window.setTimeout(() => {
+            if (dragSession.active && !dragSession.cancelled) {
+              dragSession.colCache = buildDragRectCache();
+            }
+          }, 200);
           if (isTouchLike) {
             document.body.classList.add('is-touch-dragging');
             try { if (navigator.vibrate) navigator.vibrate(18); } catch {}
@@ -5612,7 +5897,9 @@
             clearDropHighlights();
             const dragOpFound = findOperador(dragSession.opId);
             const dragOp = dragOpFound ? dragOpFound.operador : null;
-            if (dropTarget && dragOp && canDropInColForOp(dragOp, dropTarget.destColId)) {
+            if (dropTarget && dropTarget.isStatusDrop && dragOp && canManageOp(dragOp)) {
+              if (dropTarget.hoveredEl) dropTarget.hoveredEl.classList.add('drop-status-active');
+            } else if (dropTarget && dragOp && canDropInColForOp(dragOp, dropTarget.destColId)) {
               if (dropTarget.destColId === 'POOL' || dropTarget.destColId === 'SUPERVISION' || dropTarget.destColId === 'MANTENIMIENTO') {
                 if (dragSession.origenCol !== dropTarget.destColId) {
                   dropTarget.hoveredColEl.classList.add('drop-active');
@@ -5685,6 +5972,7 @@
           if (dragSession.clone) dragSession.clone.remove();
           cardEl.classList.remove('is-dragging-source');
           document.body.classList.remove('is-touch-dragging');
+          document.body.classList.remove('is-dragging-card');
           appState.drag = null;
           if (appState.pendingRemotePayload) {
             const p = appState.pendingRemotePayload;
@@ -5705,11 +5993,21 @@
           cleanupListeners();
           if (!dragSession.active) {
             dragSession.cancelled = true;
+            document.body.classList.remove('is-dragging-card');
             appState.drag = null;
             return;
           }
           const target = dragSession.currentTarget || detectDropTarget(ev.clientX, ev.clientY, dragSession.colCache);
           const found = findOperador(dragSession.opId);
+          if (target && target.isStatusDrop && found) {
+            finishDragCleanup();
+            if (!canManageOp(found.operador)) {
+              showRoleDeniedNotice(found.operador);
+              return;
+            }
+            openEstadoModal(dragSession.opId, { presetEstado: target.dropStatus });
+            return;
+          }
           const origCanon = (dragSession.origenCol === 'POOL' || dragSession.origenCol === 'SUPERVISION' || dragSession.origenCol === 'MANTENIMIENTO')
             ? { col: dragSession.origenCol, idx: -1 }
             : canonicalSlotTarget(dragSession.origenCol, dragSession.origenSlot);
@@ -5729,6 +6027,7 @@
           clearDropHighlights();
           if (dragSession.clone) dragSession.clone.remove();
           cardEl.classList.remove('is-dragging-source');
+          document.body.classList.remove('is-dragging-card');
           appState.drag = null;
           moveOperador(dragSession.opId, target.destColId, target.insertIndex);
         };
@@ -5860,8 +6159,54 @@
         });
       }
 
-      // ── API, DEDUPLICACIÓN & SINCRONIZACIÓN ──
+      // ── API, DEDUPLICACIÓN, THROTTLE & SINCRONIZACIÓN ──
       const inFlightGets = new Map();
+      const inFlightMutations = new Map();
+
+      function makeIdemKey() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+          return window.crypto.randomUUID();
+        }
+        return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      }
+
+      function throttle(fn, waitMs = 350) {
+        let last = 0;
+        return function (...args) {
+          const now = Date.now();
+          if (now - last < waitMs) return;
+          last = now;
+          return fn.apply(this, args);
+        };
+      }
+
+      async function withButtonLock(btn, asyncFn, opts = {}) {
+        const cooldownMs = opts.cooldownMs ?? 300;
+        const busyText = opts.busyText || '';
+        if (btn && btn.dataset.busyLock === '1') return null;
+        let origHtml = '';
+        if (btn) {
+          btn.dataset.busyLock = '1';
+          btn.disabled = true;
+          btn.setAttribute('aria-busy', 'true');
+          if (busyText) {
+            origHtml = btn.innerHTML;
+            btn.textContent = busyText;
+          }
+        }
+        try {
+          return await asyncFn();
+        } finally {
+          if (btn) {
+            if (busyText && origHtml) btn.innerHTML = origHtml;
+            setTimeout(() => {
+              btn.disabled = false;
+              btn.removeAttribute('aria-busy');
+              delete btn.dataset.busyLock;
+            }, cooldownMs);
+          }
+        }
+      }
 
       function redirectToLogin() {
         const nextPath = window.location.pathname + window.location.search;
@@ -5875,12 +6220,23 @@
         }
 
         const isFormData = options.body instanceof FormData;
+        const isMutation = method !== 'GET' && method !== 'HEAD';
         const headers = { ...(options.headers || {}) };
-        if (!isFormData && method !== 'GET') {
+        if (!isFormData && isMutation) {
           headers['Content-Type'] = headers['Content-Type'] || 'application/json';
         }
-        if (method !== 'GET' && appState.csrfToken) {
+        if (isMutation && appState.csrfToken) {
           headers['X-CSRF-Token'] = appState.csrfToken;
+        }
+        if (isMutation && !headers['X-Idempotency-Key']) {
+          headers['X-Idempotency-Key'] = options.idempotencyKey || makeIdemKey();
+        }
+
+        const mutSig = isMutation
+          ? `${method}|${url}|${isFormData ? 'fd' : String(options.body || '').slice(0, 240)}`
+          : '';
+        if (mutSig && inFlightMutations.has(mutSig)) {
+          return inFlightMutations.get(mutSig);
         }
 
         const execPromise = (async () => {
@@ -5890,7 +6246,12 @@
             redirectToLogin();
             throw new Error(data.error || 'Sesión requerida o vencida.');
           }
-          if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+          if (!res.ok) {
+            const err = new Error(data.error || `HTTP ${res.status}`);
+            err.status = res.status;
+            err.duplicadoPeticion = Boolean(data.duplicado_peticion);
+            throw err;
+          }
           return data;
         })();
 
@@ -5901,6 +6262,10 @@
           } finally {
             inFlightGets.delete(url);
           }
+        }
+        if (mutSig) {
+          inFlightMutations.set(mutSig, execPromise);
+          execPromise.finally(() => inFlightMutations.delete(mutSig)).catch(() => {});
         }
         return execPromise;
       }
@@ -5920,6 +6285,10 @@
           && (a.prevenido_motivo || '') === (b.prevenido_motivo || '')
           && (a.vacaciones_inicio || '') === (b.vacaciones_inicio || '')
           && (a.vacaciones_fin || '') === (b.vacaciones_fin || '')
+          && (a.ausencia_inicio || '') === (b.ausencia_inicio || '')
+          && (a.ausencia_fin || '') === (b.ausencia_fin || '')
+          && (a.ausencia_hasta || '') === (b.ausencia_hasta || '')
+          && (a.retorno_orden_iso || '') === (b.retorno_orden_iso || '')
           && Boolean(a.inactivo) === Boolean(b.inactivo);
       }
 
@@ -7200,39 +7569,31 @@
       document.getElementById('chk-include-moviles').addEventListener('change', renderImportPreviewTable);
       document.getElementById('chk-include-vac').addEventListener('change', renderImportPreviewTable);
 
-      document.getElementById('btn-apply-import').addEventListener('click', async (e) => {
+      document.getElementById('btn-apply-import').addEventListener('click', (e) => {
         const applyBtn = e.currentTarget;
-        if (applyBtn.dataset.busy === '1') return;
         const ops = getFilteredImportOperators();
         if (ops.length === 0) return;
-        const data = appState.importPreviewData;
-        const selId = document.getElementById('select-import-periodo').value;
-        const periodo = data.periodos.find((p) => p.id === selId) || data.periodos[0];
-        const modo = document.getElementById('select-import-modo').value;
-        const destinoCargaEl = document.getElementById('select-import-destino');
-        const destino_carga = destinoCargaEl ? destinoCargaEl.value : 'pool';
-
-        applyBtn.dataset.busy = '1';
-        applyBtn.disabled = true;
-        applyBtn.textContent = 'Cargando...';
-
-        try {
-          const payload = await apiRequest('/api/importar/aplicar', {
-            method: 'POST',
-            body: JSON.stringify({ operadores: ops, modo, destino_carga, titulo: periodo ? periodo.titulo : 'Excel Envasado', supervisor: getSupervisor() }),
-          });
-          closeImportModal();
-          appState.groupFilter = 'ALL';
-          safeSetPref(STORAGE_KEY_GRUPO, 'ALL');
-          applyRemoteState(payload);
-          showToast(`${ops.length} operadores cargados`, 'success');
-        } catch (err) {
-          showToast(err.message || 'Error cargando operadores.', 'error');
-        } finally {
-          applyBtn.dataset.busy = '0';
-          applyBtn.disabled = false;
-          applyBtn.textContent = 'Cargar Operadores al Tablero';
-        }
+        withButtonLock(applyBtn, async () => {
+          const data = appState.importPreviewData;
+          const selId = document.getElementById('select-import-periodo').value;
+          const periodo = data.periodos.find((p) => p.id === selId) || data.periodos[0];
+          const modo = document.getElementById('select-import-modo').value;
+          const destinoCargaEl = document.getElementById('select-import-destino');
+          const destino_carga = destinoCargaEl ? destinoCargaEl.value : 'pool';
+          try {
+            const payload = await apiRequest('/api/importar/aplicar', {
+              method: 'POST',
+              body: JSON.stringify({ operadores: ops, modo, destino_carga, titulo: periodo ? periodo.titulo : 'Excel Envasado', supervisor: getSupervisor() }),
+            });
+            closeImportModal();
+            appState.groupFilter = 'ALL';
+            safeSetPref(STORAGE_KEY_GRUPO, 'ALL');
+            applyRemoteState(payload);
+            showToast(`${ops.length} operadores cargados`, 'success');
+          } catch (err) {
+            showToast(err.message || 'Error cargando operadores.', 'error');
+          }
+        }, { busyText: 'Cargando...', cooldownMs: 400 });
       });
 
       // ── MODAL SELECTOR Y GESTIÓN DE PERSONAL (POOL / VACACIONES / AUSENCIAS) ──
@@ -7397,8 +7758,12 @@
           );
         }
 
-        // Priorizar supervisión o mantenimiento según destino
+        // Orden ascendente en Vacaciones, Ausentes y Licencias (quien regresa más pronto va primero)
+        const isStatusReturnTab = ['vacaciones', 'ausentes', 'licencias'].includes(appState.rosterTab);
         const sorted = [...list].sort((a, b) => {
+          if (isStatusReturnTab) {
+            return compareByReturnAsc(a, b);
+          }
           if (isSupTarget) {
             const aSup = isSupervisionRole(a) ? 0 : 1;
             const bSup = isSupervisionRole(b) ? 0 : 1;
@@ -7470,14 +7835,25 @@
             const reasonLabel = op.estado === 'vacaciones'
               ? '🏖️ APAGADO · Vacaciones'
               : op.estado === 'ausente'
-                ? '⚠️ APAGADO · Ausente'
+                ? '⚠️ APAGADO · Ausente / Reposo'
                 : '📄 APAGADO · Licencia';
             badgeHtml = `<span class="status-badge-off">🔴 ${reasonLabel}</span>`;
 
             if (op.estado === 'vacaciones' && op.vacaciones_inicio && op.vacaciones_fin) {
               const diasTotal = op.dias_vacaciones_total ?? diffDaysInclusive(op.vacaciones_inicio, op.vacaciones_fin);
+              const diasRest = op.dias_vacaciones_restantes ?? diffDaysInclusive(getLocalTodayYMD(), op.vacaciones_fin);
               const reactivacion = op.fecha_reactivacion || nextBusinessDayYMD(op.vacaciones_fin);
-              detailLine = `📅 Del ${formatDMY(op.vacaciones_inicio)} al ${formatDMY(op.vacaciones_fin)} (${diasTotal} ${diasTotal === 1 ? 'día hábil' : 'días hábiles'}) · 🟢 Se enciende el ${formatDMY(reactivacion)}`;
+              detailLine = `⏳ Restan ${diasRest} ${diasRest === 1 ? 'día' : 'días'} · Del ${formatDMY(op.vacaciones_inicio)} al ${formatDMY(op.vacaciones_fin)} (${diasTotal} háb.) · 🟢 Regresa el ${formatDMY(reactivacion)}`;
+            } else if ((op.estado === 'ausente' || op.estado === 'licencia') && (op.ausencia_hasta || op.ausencia_fin)) {
+              const minsR = getAbsenceCountdownMins(op);
+              if (minsR > 0 && op.ausencia_hasta) {
+                const hLbl = op.ausencia_hasta.slice(11, 16);
+                detailLine = `⏱️ Regresa en ${formatAbsenceShortLabel(op)} (a las ${hLbl})${op.nota_estado ? ' · ' + op.nota_estado : ''}`;
+              } else if (op.ausencia_fin) {
+                const dR = Number(op.dias_ausencia_restantes || 0);
+                const retD = op.fecha_retorno_ausencia || addDaysLocalYMD(op.ausencia_fin, 1);
+                detailLine = `📅 ${dR > 0 ? `Restan ${dR} ${dR === 1 ? 'día' : 'días'} · ` : ''}Hasta ${formatDMY(op.ausencia_fin)} · 🟢 Regresa el ${formatDMY(retD)}${op.nota_estado ? ' · ' + op.nota_estado : ''}`;
+              }
             } else if (op.nota_estado) {
               detailLine += ` · Motivo: ${op.nota_estado}`;
             }
@@ -7541,6 +7917,11 @@
             </div>
           `;
         };
+
+        if (isStatusReturnTab) {
+          listEl.innerHTML = sorted.map(renderRosterRow).join('');
+          return;
+        }
 
         const opsPart = sorted.filter((op) => !isSpecialStripRole(op));
         const supPart = sorted.filter((op) => isSupervisionRole(op));
@@ -7648,29 +8029,35 @@
       document.getElementById('roster-list').addEventListener('click', (e) => {
         const swapBtn = e.target.closest('[data-roster-swap]');
         if (swapBtn) {
-          const targetCol = appState.rosterTargetCol || 'L1';
-          const targetSlot = Number(appState.rosterTargetSlot ?? 0);
-          const rawAll = appState.tablero[targetCol] || [];
-          const scopedOps = appState.groupFilter !== 'ALL'
-            ? rawAll.filter((o) => matchesGroupFilter(o, appState.groupFilter))
-            : rawAll;
-          const occupiedBy = scopedOps.find((o) => Number(o.posicion ?? 0) === targetSlot);
-          if (occupiedBy) {
-            swapOperadores(swapBtn.getAttribute('data-roster-swap'), occupiedBy.id);
-          }
+          withButtonLock(swapBtn, async () => {
+            const targetCol = appState.rosterTargetCol || 'L1';
+            const targetSlot = Number(appState.rosterTargetSlot ?? 0);
+            const rawAll = appState.tablero[targetCol] || [];
+            const scopedOps = appState.groupFilter !== 'ALL'
+              ? rawAll.filter((o) => matchesGroupFilter(o, appState.groupFilter))
+              : rawAll;
+            const occupiedBy = scopedOps.find((o) => Number(o.posicion ?? 0) === targetSlot);
+            if (occupiedBy) {
+              await swapOperadores(swapBtn.getAttribute('data-roster-swap'), occupiedBy.id);
+            }
+          });
           return;
         }
         const assignBtn = e.target.closest('[data-roster-assign]');
         if (assignBtn) {
-          const slotArg = (appState.rosterTargetCol === 'SUPERVISION' || appState.rosterTargetCol === 'MANTENIMIENTO')
-            ? null
-            : (typeof appState.rosterTargetSlot === 'number' && appState.rosterTargetSlot >= 0 ? appState.rosterTargetSlot : null);
-          moveOperador(assignBtn.getAttribute('data-roster-assign'), appState.rosterTargetCol, slotArg);
+          withButtonLock(assignBtn, async () => {
+            const slotArg = (appState.rosterTargetCol === 'SUPERVISION' || appState.rosterTargetCol === 'MANTENIMIENTO')
+              ? null
+              : (typeof appState.rosterTargetSlot === 'number' && appState.rosterTargetSlot >= 0 ? appState.rosterTargetSlot : null);
+            await moveOperador(assignBtn.getAttribute('data-roster-assign'), appState.rosterTargetCol, slotArg);
+          });
           return;
         }
         const unassignBtn = e.target.closest('[data-roster-unassign]');
         if (unassignBtn) {
-          moveOperador(unassignBtn.getAttribute('data-roster-unassign'), 'POOL', null);
+          withButtonLock(unassignBtn, async () => {
+            await moveOperador(unassignBtn.getAttribute('data-roster-unassign'), 'POOL', null);
+          });
           return;
         }
         const editBtn = e.target.closest('[data-roster-edit]');
@@ -7735,6 +8122,53 @@
         sumEl.innerHTML = `▲ Saldrá un triángulo amarillo en la tarjeta (<strong>${escapeHtml(motivo)}</strong>) por <strong>${mins} min</strong> (hasta las <strong>${horaStr}</strong>). Luego se quitará automáticamente y <strong>NO cuenta en Ausentes</strong>.`;
       }
 
+      function updateAusenciaCalcSummary() {
+        const sumEl = document.getElementById('aus-calc-summary');
+        if (!sumEl) return;
+        const estadoSel = appState.modalEstadoTemp || 'normal';
+        const isLic = estadoSel === 'licencia';
+        const destLbl = isLic ? 'Licencias' : 'Ausentes';
+        const modo = appState.modalAusModoTemp || 'fechas';
+
+        if (modo === 'indefinido') {
+          sumEl.innerHTML = `🔴 Trabajador <strong>apagado en ${destLbl}</strong> sin fecha fija de retorno (se reactiva manualmente).`;
+          return;
+        }
+        if (modo === 'tiempo') {
+          const horaVal = (document.getElementById('edit-op-aus-hora')?.value || '').trim();
+          const minsVal = Math.max(1, Math.min(1440, Number(document.getElementById('edit-op-aus-mins')?.value || 60)));
+          if (horaVal && /^\d{2}:\d{2}$/.test(horaVal)) {
+            sumEl.innerHTML = `⏱️ Quedará en <strong>${destLbl}</strong> hasta las <strong>${escapeHtml(horaVal)}</strong>. Al cumplirse la hora volverá a estar activo automáticamente.`;
+          } else {
+            const target = new Date(Date.now() + minsVal * 60000);
+            const pad = (n) => String(n).padStart(2, '0');
+            const hStr = `${pad(target.getHours())}:${pad(target.getMinutes())}`;
+            sumEl.innerHTML = `⏱️ Quedará en <strong>${destLbl}</strong> por <strong>${minsVal} min</strong> (regresa a las <strong>${hStr}</strong>) y se reactivará automáticamente.`;
+          }
+          return;
+        }
+        const ini = document.getElementById('edit-op-aus-inicio')?.value || '';
+        const fin = document.getElementById('edit-op-aus-fin')?.value || '';
+        const today = getLocalTodayYMD();
+        if (!fin) {
+          sumEl.textContent = `Selecciona la fecha "Hasta" para activar el contador de retorno en ${destLbl}.`;
+          return;
+        }
+        const effIni = ini || today;
+        if (fin < effIni) {
+          sumEl.innerHTML = `<span style="color:var(--ember);font-weight:700;">⚠️ La fecha "Hasta" debe ser igual o posterior a "Desde".</span>`;
+          return;
+        }
+        if (fin < today) {
+          sumEl.innerHTML = `<span style="color:var(--ember);font-weight:700;">⚠️ Esa fecha final ya pasó (${formatDMY(fin)}). Elige desde hoy en adelante.</span>`;
+          return;
+        }
+        const diasTot = Math.round((parseLocalYMD(fin).getTime() - parseLocalYMD(effIni).getTime()) / 86400000) + 1;
+        const diasRest = Math.round((parseLocalYMD(fin).getTime() - parseLocalYMD(today).getTime()) / 86400000) + 1;
+        const retorno = addDaysLocalYMD(fin, 1);
+        sumEl.innerHTML = `📅 En <strong>${destLbl}</strong> del ${formatDMY(effIni)} al ${formatDMY(fin)} (<strong>${diasTot} ${diasTot === 1 ? 'día' : 'días'}</strong> · restan <strong>${diasRest}</strong>).<br>🟢 Se reactiva automáticamente el <strong>${formatDMY(retorno)}</strong>.`;
+      }
+
       function syncEstadoModalUI() {
         const estadoSel = appState.modalEstadoTemp || 'normal';
         modalEstado.querySelectorAll('[data-set-estado]').forEach((btn) => {
@@ -7745,6 +8179,7 @@
         });
 
         const isVac = estadoSel === 'vacaciones';
+        const isAusOrLic = estadoSel === 'ausente' || estadoSel === 'licencia';
         const isCambio = estadoSel === 'cambio_turno';
         const isOff = ['vacaciones', 'ausente', 'licencia'].includes(estadoSel);
         if (isOff) appState.modalPrevenidoTemp = false;
@@ -7753,9 +8188,31 @@
         if (cambioBoxEl) cambioBoxEl.classList.toggle('hidden', !isCambio);
         document.getElementById('vacaciones-calendar-box').classList.toggle('hidden', !isVac);
         document.getElementById('nota-estado-box').classList.toggle('hidden', !isOff);
-        const ausTipEl = document.getElementById('ausente-temporal-tip');
-        if (ausTipEl) ausTipEl.classList.toggle('hidden', estadoSel !== 'ausente');
         if (isVac) updateVacationCalcSummary();
+
+        const ausBox = document.getElementById('ausencia-tiempo-box');
+        if (ausBox) {
+          ausBox.classList.toggle('hidden', !isAusOrLic);
+          ausBox.classList.toggle('is-licencia', estadoSel === 'licencia');
+          const ausTitle = document.getElementById('ausencia-tiempo-title');
+          if (ausTitle) {
+            ausTitle.textContent = estadoSel === 'licencia'
+              ? '⏱️ Tiempo / Fechas de Licencia (retorno automático)'
+              : '⏱️ Tiempo de retorno / Reposo (se mantiene en Ausentes)';
+            ausTitle.style.color = estadoSel === 'licencia' ? '#6b21a8' : '#991b1b';
+          }
+          const ausChips = document.getElementById('aus-motivos-chips');
+          if (ausChips) ausChips.classList.toggle('hidden', estadoSel !== 'ausente');
+          const modo = appState.modalAusModoTemp || 'fechas';
+          ausBox.querySelectorAll('[data-aus-modo]').forEach((b) => {
+            b.classList.toggle('active', b.getAttribute('data-aus-modo') === modo);
+          });
+          const fFields = document.getElementById('aus-fechas-fields');
+          const tFields = document.getElementById('aus-tiempo-fields');
+          if (fFields) fFields.classList.toggle('hidden', modo !== 'fechas');
+          if (tFields) tFields.classList.toggle('hidden', modo !== 'tiempo');
+          if (isAusOrLic) updateAusenciaCalcSummary();
+        }
 
         const prevPanel = document.getElementById('prevenido-panel');
         const prevFields = document.getElementById('prevenido-fields');
@@ -7866,13 +8323,14 @@
         reader.readAsDataURL(file);
       }
 
-      function openEstadoModal(opId) {
+      function openEstadoModal(opId, opts = {}) {
         const found = findOperador(opId);
         if (!found) return;
         const { operador, columna } = found;
+        const presetEstado = opts && ['vacaciones', 'ausente', 'licencia'].includes(opts.presetEstado) ? opts.presetEstado : '';
         appState.selectedOpId = opId;
         appState.deleteArmed = false;
-        appState.modalEstadoTemp = operador.estado || 'normal';
+        appState.modalEstadoTemp = presetEstado || operador.estado || 'normal';
         appState.modalFotoTemp = operador.foto_url || '';
         appState.modalFotoInitial = appState.modalFotoTemp;
         appState.modalLineasCargoTemp = String(operador.lineas_cargo || '')
@@ -7881,9 +8339,33 @@
           .filter(Boolean);
 
         const prevInfo = getPrevenidoInfo(operador);
-        appState.modalPrevenidoTemp = prevInfo.active;
+        appState.modalPrevenidoTemp = presetEstado ? false : prevInfo.active;
         document.getElementById('edit-op-prevenido-motivo').value = prevInfo.active ? prevInfo.motivo : '';
         document.getElementById('edit-op-prevenido-mins').value = String(prevInfo.active ? prevInfo.minsLeft : 30);
+
+        const ausIniEl = document.getElementById('edit-op-aus-inicio');
+        const ausFinEl = document.getElementById('edit-op-aus-fin');
+        const ausMinsEl = document.getElementById('edit-op-aus-mins');
+        const ausHoraEl = document.getElementById('edit-op-aus-hora');
+        if (operador.ausencia_hasta) {
+          appState.modalAusModoTemp = 'tiempo';
+          if (ausMinsEl) ausMinsEl.value = String(getAbsenceCountdownMins(operador) || 60);
+          if (ausHoraEl) ausHoraEl.value = operador.ausencia_hasta.slice(11, 16);
+          if (ausIniEl) ausIniEl.value = operador.ausencia_inicio || getLocalTodayYMD();
+          if (ausFinEl) ausFinEl.value = '';
+        } else if (operador.ausencia_fin) {
+          appState.modalAusModoTemp = 'fechas';
+          if (ausIniEl) ausIniEl.value = operador.ausencia_inicio || getLocalTodayYMD();
+          if (ausFinEl) ausFinEl.value = operador.ausencia_fin || '';
+          if (ausMinsEl) ausMinsEl.value = '60';
+          if (ausHoraEl) ausHoraEl.value = '';
+        } else {
+          appState.modalAusModoTemp = (appState.modalEstadoTemp === 'ausente' || appState.modalEstadoTemp === 'licencia') ? 'fechas' : 'fechas';
+          if (ausIniEl) ausIniEl.value = getLocalTodayYMD();
+          if (ausFinEl) ausFinEl.value = '';
+          if (ausMinsEl) ausMinsEl.value = '60';
+          if (ausHoraEl) ausHoraEl.value = '';
+        }
 
         const deleteBtn = document.getElementById('btn-delete-operador');
         deleteBtn.textContent = 'Eliminar';
@@ -7998,9 +8480,28 @@
         }
         renderSwapPanel();
 
+        if (presetEstado === 'vacaciones') {
+          const vIniEl = document.getElementById('edit-op-vac-inicio');
+          const vFinEl = document.getElementById('edit-op-vac-fin');
+          if (vIniEl && !vIniEl.value) vIniEl.value = getLocalTodayYMD();
+          if (vFinEl && (!vFinEl.value || vFinEl.value < vIniEl.value)) vFinEl.value = addDaysLocalYMD(vIniEl.value, 14);
+        }
+
         syncEstadoModalUI();
         modalEstado.classList.remove('hidden');
         if (window.gsap) gsap.fromTo('#modal-estado-panel', { y: 24, opacity: 0, scale: 0.97 }, { y: 0, opacity: 1, scale: 1, duration: 0.22, ease: 'power3.out' });
+        if (presetEstado) {
+          window.setTimeout(() => {
+            const targetBox = presetEstado === 'vacaciones'
+              ? document.getElementById('vacaciones-calendar-box')
+              : document.getElementById('ausencia-tiempo-box');
+            if (targetBox) targetBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const focusEl = presetEstado === 'vacaciones'
+              ? document.getElementById('edit-op-vac-inicio')
+              : document.getElementById('edit-op-aus-fin');
+            if (focusEl) focusEl.focus();
+          }, 80);
+        }
       }
 
       function renderSwapPanel() {
@@ -8135,25 +8636,29 @@
 
       const swapCandidatesListEl = document.getElementById('swap-candidates-list');
       if (swapCandidatesListEl) {
-        swapCandidatesListEl.addEventListener('click', async (e) => {
+        swapCandidatesListEl.addEventListener('click', (e) => {
           const btn = e.target.closest('[data-swap-with]');
           if (!btn || !appState.selectedOpId) return;
-          const opAId = appState.selectedOpId;
-          const opBId = btn.getAttribute('data-swap-with');
-          closeEstadoModal();
-          await swapOperadores(opAId, opBId);
+          withButtonLock(btn, async () => {
+            const opAId = appState.selectedOpId;
+            const opBId = btn.getAttribute('data-swap-with');
+            closeEstadoModal();
+            await swapOperadores(opAId, opBId);
+          });
         });
       }
 
       const btnPassTurnSubmit = document.getElementById('btn-pass-turn-submit');
       if (btnPassTurnSubmit) {
-        btnPassTurnSubmit.addEventListener('click', async () => {
+        btnPassTurnSubmit.addEventListener('click', (ev) => {
           if (!appState.selectedOpId) return;
-          const targetGroup = document.getElementById('pass-turn-group')?.value || '';
-          const destCol = document.getElementById('pass-turn-dest')?.value || 'POOL';
-          const opId = appState.selectedOpId;
-          const ok = await passOperadorToTurn(opId, targetGroup, destCol);
-          if (ok) closeEstadoModal();
+          withButtonLock(ev.currentTarget, async () => {
+            const targetGroup = document.getElementById('pass-turn-group')?.value || '';
+            const destCol = document.getElementById('pass-turn-dest')?.value || 'POOL';
+            const opId = appState.selectedOpId;
+            const ok = await passOperadorToTurn(opId, targetGroup, destCol);
+            if (ok) closeEstadoModal();
+          }, { busyText: 'Moviendo...' });
         });
       }
 
@@ -8249,6 +8754,10 @@
             const finEl = document.getElementById('edit-op-vac-fin');
             if (!iniEl.value) iniEl.value = getLocalTodayYMD();
             if (!finEl.value || finEl.value < iniEl.value) finEl.value = addDaysLocalYMD(iniEl.value, 14);
+          } else if (nextEstado === 'ausente' || nextEstado === 'licencia') {
+            const aIniEl = document.getElementById('edit-op-aus-inicio');
+            if (aIniEl && !aIniEl.value) aIniEl.value = getLocalTodayYMD();
+            if (!appState.modalAusModoTemp) appState.modalAusModoTemp = 'fechas';
           } else if (nextEstado === 'cambio_turno') {
             const cambioSelEl = document.getElementById('edit-op-cambio-grupo');
             const curGrupo = normalizeGroupClient(document.getElementById('edit-op-grupo').value || '');
@@ -8263,6 +8772,62 @@
           }
           syncEstadoModalUI();
         });
+      });
+
+      modalEstado.querySelectorAll('[data-aus-modo]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appState.modalAusModoTemp = btn.getAttribute('data-aus-modo') || 'fechas';
+          if (appState.modalAusModoTemp === 'fechas') {
+            const aIniEl = document.getElementById('edit-op-aus-inicio');
+            if (aIniEl && !aIniEl.value) aIniEl.value = getLocalTodayYMD();
+          }
+          syncEstadoModalUI();
+        });
+      });
+
+      modalEstado.querySelectorAll('[data-aus-days]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const days = Math.max(1, Number(btn.getAttribute('data-aus-days') || 1));
+          const aIniEl = document.getElementById('edit-op-aus-inicio');
+          const aFinEl = document.getElementById('edit-op-aus-fin');
+          const baseYmd = (aIniEl && aIniEl.value) ? aIniEl.value : getLocalTodayYMD();
+          if (aIniEl) aIniEl.value = baseYmd;
+          if (aFinEl) aFinEl.value = addDaysLocalYMD(baseYmd, days - 1);
+          appState.modalAusModoTemp = 'fechas';
+          syncEstadoModalUI();
+        });
+      });
+
+      modalEstado.querySelectorAll('[data-aus-mins]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mins = Math.max(1, Number(btn.getAttribute('data-aus-mins') || 60));
+          const aMinsEl = document.getElementById('edit-op-aus-mins');
+          const aHoraEl = document.getElementById('edit-op-aus-hora');
+          if (aMinsEl) aMinsEl.value = String(mins);
+          if (aHoraEl) aHoraEl.value = '';
+          appState.modalAusModoTemp = 'tiempo';
+          syncEstadoModalUI();
+        });
+      });
+
+      modalEstado.querySelectorAll('[data-aus-motivo]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const notaEl = document.getElementById('edit-op-nota');
+          if (notaEl) notaEl.value = btn.getAttribute('data-aus-motivo') || '';
+        });
+      });
+
+      ['edit-op-aus-inicio', 'edit-op-aus-fin', 'edit-op-aus-mins', 'edit-op-aus-hora'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('input', () => {
+          if (id === 'edit-op-aus-mins') {
+            const hEl = document.getElementById('edit-op-aus-hora');
+            if (hEl) hEl.value = '';
+          }
+          updateAusenciaCalcSummary();
+        });
+        el.addEventListener('change', updateAusenciaCalcSummary);
       });
 
       document.getElementById('btn-toggle-prevenido').addEventListener('click', () => {
@@ -8328,8 +8893,9 @@
         });
       });
 
-      document.getElementById('btn-save-edit-op').addEventListener('click', async () => {
+      document.getElementById('btn-save-edit-op').addEventListener('click', (ev) => {
         if (!appState.selectedOpId) return;
+        const saveBtn = ev.currentTarget;
         const nombre = document.getElementById('edit-op-nombre').value.trim();
         if (!nombre) {
           showToast('El nombre del trabajador no puede quedar vacío.', 'error');
@@ -8360,6 +8926,40 @@
           }
         }
 
+        let ausencia_inicio = '';
+        let ausencia_fin = '';
+        let ausencia_minutos = null;
+        let ausencia_hasta = '';
+        if (estado === 'ausente' || estado === 'licencia') {
+          const ausModo = appState.modalAusModoTemp || 'fechas';
+          if (ausModo === 'tiempo') {
+            const hVal = (document.getElementById('edit-op-aus-hora')?.value || '').trim();
+            if (hVal && /^\d{2}:\d{2}$/.test(hVal)) {
+              ausencia_hasta = hVal;
+            } else {
+              const mVal = Number(document.getElementById('edit-op-aus-mins')?.value || 60);
+              if (!Number.isFinite(mVal) || mVal < 1 || mVal > 1440) {
+                showToast('Indica una duración válida entre 1 y 1440 minutos.', 'error');
+                return;
+              }
+              ausencia_minutos = Math.round(mVal);
+            }
+          } else if (ausModo === 'fechas') {
+            ausencia_inicio = (document.getElementById('edit-op-aus-inicio')?.value || '').trim();
+            ausencia_fin = (document.getElementById('edit-op-aus-fin')?.value || '').trim();
+            if (ausencia_fin) {
+              const effIni = ausencia_inicio || getLocalTodayYMD();
+              if (ausencia_fin < effIni) {
+                showToast('La fecha final debe ser igual o posterior a la inicial.', 'error');
+                return;
+              }
+              ausencia_inicio = effIni;
+            } else {
+              ausencia_inicio = '';
+            }
+          }
+        }
+
         const cambioSelEl = document.getElementById('edit-op-cambio-grupo');
         const cambio_grupo = (estado === 'cambio_turno' && cambioSelEl) ? cambioSelEl.value : '';
         const tipoSelEl = document.getElementById('edit-op-tipo-personal');
@@ -8380,6 +8980,10 @@
           cambio_grupo,
           vacaciones_inicio: estado === 'vacaciones' ? vacaciones_inicio : '',
           vacaciones_fin: estado === 'vacaciones' ? vacaciones_fin : '',
+          ausencia_inicio,
+          ausencia_fin,
+          ausencia_minutos,
+          ausencia_hasta,
           nota_estado,
           prevenido_activo,
           prevenido_motivo,
@@ -8389,8 +8993,11 @@
           patchBody.foto_url = appState.modalFotoTemp || '';
         }
 
-        const ok = await saveOperadorChanges(appState.selectedOpId, patchBody);
-        if (ok) closeEstadoModal();
+        const opIdToSave = appState.selectedOpId;
+        withButtonLock(saveBtn, async () => {
+          const ok = await saveOperadorChanges(opIdToSave, patchBody);
+          if (ok) closeEstadoModal();
+        }, { busyText: 'Guardando...' });
       });
 
       document.getElementById('btn-delete-operador').addEventListener('click', (e) => {
@@ -8403,8 +9010,10 @@
           return;
         }
         const idToDelete = appState.selectedOpId;
-        closeEstadoModal();
-        deleteOperador(idToDelete);
+        withButtonLock(btn, async () => {
+          closeEstadoModal();
+          await deleteOperador(idToDelete);
+        });
       });
 
       function syncAddModalUI() {
@@ -8554,16 +9163,19 @@
 
       document.getElementById('form-add-operador').addEventListener('submit', (e) => {
         e.preventDefault();
-        const nombre = document.getElementById('input-op-nombre').value;
-        const col = document.getElementById('input-op-columna').value;
-        const estado = document.getElementById('input-op-estado').value;
-        const puesto = document.getElementById('input-op-puesto').value;
-        const grupo = document.getElementById('input-op-grupo').value;
-        const tipo_personal = addTipoSelEl ? addTipoSelEl.value : 'operador';
-        const foto_url = appState.modalAddFotoTemp || '';
-        const lineas_cargo = (appState.modalAddLineasCargoTemp || []).join(',');
-        closeAddModal();
-        createOperador(nombre, col, estado, puesto, grupo, { tipo_personal, foto_url, lineas_cargo });
+        const addBtn = e.currentTarget.querySelector('button[type="submit"]');
+        withButtonLock(addBtn, async () => {
+          const nombre = document.getElementById('input-op-nombre').value;
+          const col = document.getElementById('input-op-columna').value;
+          const estado = document.getElementById('input-op-estado').value;
+          const puesto = document.getElementById('input-op-puesto').value;
+          const grupo = document.getElementById('input-op-grupo').value;
+          const tipo_personal = addTipoSelEl ? addTipoSelEl.value : 'operador';
+          const foto_url = appState.modalAddFotoTemp || '';
+          const lineas_cargo = (appState.modalAddLineasCargoTemp || []).join(',');
+          closeAddModal();
+          await createOperador(nombre, col, estado, puesto, grupo, { tipo_personal, foto_url, lineas_cargo });
+        }, { busyText: 'Guardando...' });
       });
 
       document.getElementById('btn-historial').addEventListener('click', () => {
@@ -8613,25 +9225,42 @@
         modalReset.classList.remove('hidden');
       });
       document.getElementById('btn-cancel-reset').addEventListener('click', () => modalReset.classList.add('hidden'));
-      document.getElementById('btn-confirm-limpiar-lineas').addEventListener('click', () => { modalReset.classList.add('hidden'); limpiarLineas(); });
-      document.getElementById('btn-confirm-dedup').addEventListener('click', async () => {
-        modalReset.classList.add('hidden');
-        if (appState.backendOnline) {
-          try {
-            const payload = await apiRequest('/api/operadores/deduplicar', {
-              method: 'POST',
-              body: JSON.stringify({ supervisor: getSupervisor() }),
-            });
-            applyRemoteState(payload);
-            const removed = Number(payload.eliminados || 0);
-            showToast(removed > 0 ? `🧹 ${removed} duplicado(s) eliminados` : 'No había nombres duplicados', removed > 0 ? 'success' : 'info');
-          } catch (err) {
-            showToast(err.message || 'No se pudo limpiar duplicados.', 'error');
-          }
-        }
+      document.getElementById('btn-confirm-limpiar-lineas').addEventListener('click', (ev) => {
+        withButtonLock(ev.currentTarget, async () => {
+          modalReset.classList.add('hidden');
+          await limpiarLineas();
+        });
       });
-      document.getElementById('btn-confirm-reset').addEventListener('click', () => { modalReset.classList.add('hidden'); resetBoard(false); });
-      document.getElementById('btn-confirm-vaciar').addEventListener('click', () => { modalReset.classList.add('hidden'); resetBoard(true); });
+      document.getElementById('btn-confirm-dedup').addEventListener('click', (ev) => {
+        withButtonLock(ev.currentTarget, async () => {
+          modalReset.classList.add('hidden');
+          if (appState.backendOnline) {
+            try {
+              const payload = await apiRequest('/api/operadores/deduplicar', {
+                method: 'POST',
+                body: JSON.stringify({ supervisor: getSupervisor() }),
+              });
+              applyRemoteState(payload);
+              const removed = Number(payload.eliminados || 0);
+              showToast(removed > 0 ? `${removed} duplicado(s) eliminados` : 'No había nombres duplicados', removed > 0 ? 'success' : 'info');
+            } catch (err) {
+              showToast(err.message || 'No se pudo limpiar duplicados.', 'error');
+            }
+          }
+        });
+      });
+      document.getElementById('btn-confirm-reset').addEventListener('click', (ev) => {
+        withButtonLock(ev.currentTarget, async () => {
+          modalReset.classList.add('hidden');
+          await resetBoard(false);
+        });
+      });
+      document.getElementById('btn-confirm-vaciar').addEventListener('click', (ev) => {
+        withButtonLock(ev.currentTarget, async () => {
+          modalReset.classList.add('hidden');
+          await resetBoard(true);
+        });
+      });
 
       const modalUsuarios = document.getElementById('modal-usuarios');
       let cachedAdminUsers = [];
@@ -8667,7 +9296,7 @@
                     <strong style="font-size:13px;color:var(--ink);">${escapeHtml(u.nombre || u.username)}</strong>
                     <span class="op-group-pill">@${escapeHtml(u.username)}</span>
                     <span class="op-tag op-tag-sup">${escapeHtml(roleLbl)}</span>
-                    <span class="${isAct ? 'status-badge-on' : 'status-badge-off'}">${isAct ? '🟢 Activo' : '🔴 Inactivo'}</span>
+                    <span class="${isAct ? 'status-badge-on' : 'status-badge-off'}">${isAct ? '● Activo' : '● Inactivo'}</span>
                   </div>
                   <div style="font-size:11px;color:var(--mid-gray);margin-top:2px;">
                     ${u.ultimo_login ? `Último acceso: ${escapeHtml(u.ultimo_login)}` : 'Sin accesos registrados'}
@@ -8711,26 +9340,29 @@
           document.getElementById('user-form-password').value = '';
         });
 
-        document.getElementById('form-save-usuario')?.addEventListener('submit', async (e) => {
+        document.getElementById('form-save-usuario')?.addEventListener('submit', (e) => {
           e.preventDefault();
-          const username = document.getElementById('user-form-username').value.trim().toLowerCase();
-          const nombre = document.getElementById('user-form-nombre').value.trim();
-          const rol = document.getElementById('user-form-rol').value;
-          const password = document.getElementById('user-form-password').value;
-          try {
-            const res = await apiRequest('/api/usuarios', {
-              method: 'POST',
-              body: JSON.stringify({ username, nombre, rol, password, activo: true }),
-            });
-            renderAdminUsersList(res.usuarios || []);
-            document.getElementById('user-form-password').value = '';
-            showToast(`Usuario @${username} (${rol}) guardado`, 'success');
-          } catch (err) {
-            showToast(err.message || 'Error al guardar usuario.', 'error');
-          }
+          const saveUserBtn = e.currentTarget.querySelector('button[type="submit"]');
+          withButtonLock(saveUserBtn, async () => {
+            const username = document.getElementById('user-form-username').value.trim().toLowerCase();
+            const nombre = document.getElementById('user-form-nombre').value.trim();
+            const rol = document.getElementById('user-form-rol').value;
+            const password = document.getElementById('user-form-password').value;
+            try {
+              const res = await apiRequest('/api/usuarios', {
+                method: 'POST',
+                body: JSON.stringify({ username, nombre, rol, password, activo: true }),
+              });
+              renderAdminUsersList(res.usuarios || []);
+              document.getElementById('user-form-password').value = '';
+              showToast(`Usuario @${username} (${rol}) guardado`, 'success');
+            } catch (err) {
+              showToast(err.message || 'Error al guardar usuario.', 'error');
+            }
+          }, { busyText: 'Guardando...' });
         });
 
-        document.getElementById('usuarios-list')?.addEventListener('click', async (e) => {
+        document.getElementById('usuarios-list')?.addEventListener('click', (e) => {
           const editBtn = e.target.closest('[data-user-edit]');
           if (editBtn) {
             const uid = Number(editBtn.getAttribute('data-user-edit'));
@@ -8746,30 +9378,34 @@
           }
           const togBtn = e.target.closest('[data-user-toggle]');
           if (togBtn) {
-            const uid = Number(togBtn.getAttribute('data-user-toggle'));
-            const nextAct = Number(togBtn.getAttribute('data-user-next')) === 1;
-            try {
-              const res = await apiRequest(`/api/usuarios/${uid}/estado`, {
-                method: 'PATCH',
-                body: JSON.stringify({ activo: nextAct }),
-              });
-              renderAdminUsersList(res.usuarios || []);
-              showToast(nextAct ? 'Usuario activado' : 'Usuario desactivado', 'info');
-            } catch (err) {
-              showToast(err.message || 'No se pudo actualizar el estado.', 'error');
-            }
+            withButtonLock(togBtn, async () => {
+              const uid = Number(togBtn.getAttribute('data-user-toggle'));
+              const nextAct = Number(togBtn.getAttribute('data-user-next')) === 1;
+              try {
+                const res = await apiRequest(`/api/usuarios/${uid}/estado`, {
+                  method: 'PATCH',
+                  body: JSON.stringify({ activo: nextAct }),
+                });
+                renderAdminUsersList(res.usuarios || []);
+                showToast(nextAct ? 'Usuario activado' : 'Usuario desactivado', 'info');
+              } catch (err) {
+                showToast(err.message || 'No se pudo actualizar el estado.', 'error');
+              }
+            });
             return;
           }
           const delBtn = e.target.closest('[data-user-del]');
           if (delBtn) {
-            const uid = Number(delBtn.getAttribute('data-user-del'));
-            try {
-              const res = await apiRequest(`/api/usuarios/${uid}`, { method: 'DELETE' });
-              renderAdminUsersList(res.usuarios || []);
-              showToast('Usuario eliminado', 'warning');
-            } catch (err) {
-              showToast(err.message || 'No se pudo eliminar el usuario.', 'error');
-            }
+            withButtonLock(delBtn, async () => {
+              const uid = Number(delBtn.getAttribute('data-user-del'));
+              try {
+                const res = await apiRequest(`/api/usuarios/${uid}`, { method: 'DELETE' });
+                renderAdminUsersList(res.usuarios || []);
+                showToast('Usuario eliminado', 'warning');
+              } catch (err) {
+                showToast(err.message || 'No se pudo eliminar el usuario.', 'error');
+              }
+            });
           }
         });
       }

@@ -25,6 +25,11 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 from flask import Blueprint, Response, jsonify, render_template, request, send_file, session
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+try:
+    from PIL import Image as _PILImage, ImageOps as _PILImageOps
+except ImportError:  # pragma: no cover
+    _PILImage = None
+    _PILImageOps = None
 
 from db_compat import get_db, plant_now
 from observabilidad import compute_etag, etag_matches
@@ -107,27 +112,33 @@ def _amcor_mid_bar_bull(first_digit: str, tail7: str) -> str:
     """Barra central AMCOR (ej. 011563228973): el dígito 6 representa la letra G del Bull (G3228973)."""
     return ("G" if first_digit == "6" else first_digit) + tail7
 
-# Soporta etiquetas AMCOR (LTG3228973, LTG2976017, 011563228973) y otros proveedores (VL91916156, VL62477447, prefijos 2 letras o numéricos)
+# Soporta etiquetas AMCOR (LTG3228973, VLG2853755, 011563228973, 011162853755) y otros proveedores (VL91916156, VL62477447, prefijos 2 letras o numéricos)
 _BULL_TOKEN_RE = re.compile(r"\b(VL|LT|OT)\s*[-:]?\s*([A-Z0-9]{6,12})\b", re.IGNORECASE)
 _OTHER_PREFIX_BULL_RE = re.compile(r"\b(?!(?:NO|ID|OK|SAP)\b)([A-Z]{2})\s*[-:]?\s*((?=[A-Z0-9]*\d{4})[A-Z0-9]{6,12})\b", re.IGNORECASE)
 _SAP_MATERIAL_RE = re.compile(r"\b(500\d{5})\b")
-_AMCOR_UPPER_BAR_RE = re.compile(r"\b0?115(\d)(\d{7})\b")
+_AMCOR_UPPER_BAR_RE = re.compile(r"\b0?(115|111)(\d)(\d{7})\b")
 _DIGITS_8_RE = re.compile(r"\b([A-Z]?\d{7,8})\b", re.IGNORECASE)
 _TIME_HHMM_RE = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?\b")
 _DATE_PRINT_RE = re.compile(r"\b(\d{2}[/-]\d{2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})\b")
+_SPARKLING_RE = re.compile(r"\bSPARKLING\b", re.IGNORECASE)
+_CANT_PK_RE = re.compile(r"\b(\d{2,5})\s+\d{3,5}[A-Z]{2}\d{1,3}\b", re.IGNORECASE)
+_CANT_LBL_RE = re.compile(r"CANTIDAD\s*[:.]?\s*(\d{2,5})\b", re.IGNORECASE)
+_OP_LBL_RE = re.compile(r"OPERADOR\s*[:.]?\s*([A-Z]{4,14})\b", re.IGNORECASE)
 
 SAP_MATERIAL_CATALOG: Dict[str, Dict[str, str]] = {
-    "50034396": {"linea": "L3", "presentacion": "5 Litros (5L)", "proveedor_envase": "AMCOR", "proveedor_otro": ""},
+    "50028404": {"linea": "L2", "presentacion": "600 ml", "proveedor_envase": "AMCOR", "proveedor_otro": ""},
     "50033037": {"linea": "L2", "presentacion": "1500 ml", "proveedor_envase": "AMCOR", "proveedor_otro": ""},
+    "50034396": {"linea": "L3", "presentacion": "5 Litros (5L)", "proveedor_envase": "AMCOR", "proveedor_otro": ""},
+    "50039501": {"linea": "L4", "presentacion": "500 ml", "proveedor_envase": "AMCOR", "proveedor_otro": "", "sabor": "Sparkling"},
 }
 
 _PRES_DETECT_RULES: Tuple[Tuple[re.Pattern, str, str], ...] = (
-    (re.compile(r"(?:^|[^0-9])(?:1[.,]5\s*(?:LT|L)|1500\s*ML)(?=$|[^A-Z0-9])", re.IGNORECASE), "L2", "1500 ml"),
-    (re.compile(r"(?:^|[^0-9])(?:5\s*(?:LT|L|LITROS?)|5000\s*ML)(?=$|[^A-Z0-9])", re.IGNORECASE), "L3", "5 Litros (5L)"),
-    (re.compile(r"(?:^|[^0-9])(?:1(?:[.,]0)?\s*(?:LT|L|LITRO)|1000\s*ML)(?=$|[^A-Z0-9])", re.IGNORECASE), "L4", "1000 ml"),
-    (re.compile(r"(?:^|[^0-9])(?:600\s*ML|0[.,]6\s*(?:LT|L))(?=$|[^A-Z0-9])", re.IGNORECASE), "L2", "600 ml"),
-    (re.compile(r"(?:^|[^0-9])(?:500\s*ML|0[.,]5\s*(?:LT|L))(?=$|[^A-Z0-9])", re.IGNORECASE), "L4", "500 ml"),
-    (re.compile(r"(?:^|[^0-9])(?:355\s*ML|0[.,]355\s*(?:LT|L))(?=$|[^A-Z0-9])", re.IGNORECASE), "L1", "355 ml"),
+    (re.compile(r"(?:^|[^0-9])(?:1[.,]5\s*(?:LT|L)|1500\s*ML)(?=$|[^A-Z])", re.IGNORECASE), "L2", "1500 ml"),
+    (re.compile(r"(?:^|[^0-9])(?:5\s*(?:LT|L|LITROS?)|5000\s*ML)(?=$|[^A-Z])", re.IGNORECASE), "L3", "5 Litros (5L)"),
+    (re.compile(r"(?:^|[^0-9])(?:1(?:[.,]0)?\s*(?:LT|L|LITRO)|1000\s*ML)(?=$|[^A-Z])", re.IGNORECASE), "L4", "1000 ml"),
+    (re.compile(r"(?:^|[^0-9])(?:600\s*ML|0[.,]6\s*(?:LT|L))(?=$|[^A-Z])", re.IGNORECASE), "L2", "600 ml"),
+    (re.compile(r"(?:^|[^0-9])(?:500\s*ML|0[.,]5\s*(?:LT|L))(?=$|[^A-Z])", re.IGNORECASE), "L4", "500 ml"),
+    (re.compile(r"(?:^|[^0-9])(?:355\s*ML|0[.,]355\s*(?:LT|L))(?=$|[^A-Z])", re.IGNORECASE), "L1", "355 ml"),
 )
 _SUPPLIER_AMCOR_RE = re.compile(r"\bAMCOR\b", re.IGNORECASE)
 _SUPPLIER_OTRO_RE = re.compile(r"\b(VENVIDRIO|PLASTIPAK|ENVASES(?:\s+\w+)?|SMURFIT|ALPLA|CROWN|OWENS)\b", re.IGNORECASE)
@@ -135,6 +146,48 @@ _SUPPLIER_OTRO_RE = re.compile(r"\b(VENVIDRIO|PLASTIPAK|ENVASES(?:\s+\w+)?|SMURF
 _tag_photo_lock = threading.Lock()
 _tag_photo_cache: Dict[str, Tuple[str, str, bytes, str]] = {}
 _FOTO_RX = re.compile(r"^data:(image/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$")
+_TAG_PHOTO_MAX_SIDE = 720
+_TAG_PHOTO_TARGET_BYTES = 45 * 1024
+
+
+def _compress_label_photo_data_url(raw_data_url: str) -> str:
+    """Recompresión optimizada en WebP (~15-45 KB) para guardar en web con peso mínimo y lectura nítida."""
+    s = (raw_data_url or "").strip()
+    if not s or _PILImage is None:
+        return s
+    m = _FOTO_RX.match(s)
+    if not m:
+        return s
+    try:
+        raw_bytes = base64.b64decode(m.group(2), validate=True)
+        if not raw_bytes:
+            return s
+        # Si ya es WebP y está por debajo del tamaño objetivo, conservar tal cual
+        if m.group(1).lower() == "image/webp" and len(raw_bytes) <= _TAG_PHOTO_TARGET_BYTES:
+            return s
+        with _PILImage.open(io.BytesIO(raw_bytes)) as img:
+            if _PILImageOps is not None:
+                img = _PILImageOps.exif_transpose(img)
+            if img.mode not in ("RGB", "L"):
+                img = img.convert("RGB")
+            w, h = img.size
+            max_dim = max(w, h)
+            if max_dim > _TAG_PHOTO_MAX_SIDE:
+                ratio = _TAG_PHOTO_MAX_SIDE / float(max_dim)
+                img = img.resize((max(1, int(round(w * ratio))), max(1, int(round(h * ratio)))), _PILImage.Resampling.LANCZOS)
+            best_bytes = None
+            for qual in (60, 48, 36):
+                buf = io.BytesIO()
+                img.save(buf, format="WEBP", quality=qual, method=6)
+                cand = buf.getvalue()
+                best_bytes = cand
+                if len(cand) <= _TAG_PHOTO_TARGET_BYTES:
+                    break
+            if best_bytes and len(best_bytes) < len(raw_bytes):
+                return "data:image/webp;base64," + base64.b64encode(best_bytes).decode("ascii")
+    except Exception:
+        return s
+    return s
 
 
 def _now_iso() -> str:
@@ -305,12 +358,13 @@ def make_hoja_id(fecha: str, linea: str, turno: str) -> str:
 
 def parse_bull_barcode(raw_text: str, default_pref: str = "LT") -> Dict[str, str]:
     """
-    Extrae datos de etiquetas AMCOR y de otros proveedores al escanear:
-    - Ej. 'LTG3228973' / 'LTG2976017' -> prefijo='LT', codigo_bull='G3228973' (8 casillas)
-    - Ej. 'VL91916156' / 'VL62477447' -> prefijo='VL', codigo_bull='91916156'
-    - Ej. '50033037 F,WT,1.5LT,1260,30G,MINALBA AMCOR 10/24/26 22:33 LTG2976017' -> detecta L2, 1500 ml, AMCOR, SAP, Fecha, Hora y Bull.
+    Extrae datos de etiquetas blancas AMCOR y de otros proveedores al escanear:
+    - Ej. 'LTG3228973' / '011563228973' -> prefijo='LT' (Los Teques), codigo_bull='G3228973'
+    - Ej. 'VLG2853755' / '011162853755' -> prefijo='VL' (Valencia), codigo_bull='G2853755'
+    - Ej. '50039501 F,WT,500ML,2660,21.5 GMINALB,CL,SPARKLING AMCOR 2660 4511PK05 10/12/26 22:09 VLG2853755 GOMEZES'
+      -> detecta L4, 500 ml, Sparkling, AMCOR, SAP, Fecha, Hora, Cantidad, Operador y Bull.
     """
-    s = _clean_str(raw_text, 400)
+    s = _clean_str(raw_text, 600)
     fallback_pref = _normalize_prefix(default_pref, "LT")
     out = {
         "prefijo_proveedor": fallback_pref,
@@ -322,6 +376,10 @@ def parse_bull_barcode(raw_text: str, default_pref: str = "LT") -> Dict[str, str
         "presentacion_detectada": "",
         "proveedor_detectado": "",
         "proveedor_otro_detectado": "",
+        "sabor_detectado": "",
+        "cantidad_detectada": "",
+        "operador_detectado": "",
+        "origen_planta": "",
     }
     if not s:
         return out
@@ -337,6 +395,12 @@ def parse_bull_barcode(raw_text: str, default_pref: str = "LT") -> Dict[str, str
             out["linea_detectada"] = ln_code
             out["presentacion_detectada"] = pres_lbl
             break
+
+    if _SPARKLING_RE.search(s):
+        out["sabor_detectado"] = "Sparkling"
+        if not out["linea_detectada"]:
+            out["linea_detectada"] = "L4"
+            out["presentacion_detectada"] = "500 ml"
 
     if _SUPPLIER_AMCOR_RE.search(s):
         out["proveedor_detectado"] = "AMCOR"
@@ -354,12 +418,26 @@ def parse_bull_barcode(raw_text: str, default_pref: str = "LT") -> Dict[str, str
             out["presentacion_detectada"] = cat["presentacion"]
         if not out["proveedor_detectado"]:
             out["proveedor_detectado"] = cat["proveedor_envase"]
+        if not out["sabor_detectado"] and cat.get("sabor"):
+            out["sabor_detectado"] = cat["sabor"]
+
+    m_cant = _CANT_PK_RE.search(s) or _CANT_LBL_RE.search(s)
+    if m_cant:
+        out["cantidad_detectada"] = m_cant.group(1)
+    m_op_lbl = _OP_LBL_RE.search(s)
+    if m_op_lbl:
+        out["operador_detectado"] = m_op_lbl.group(1).upper()
 
     m_bull = _BULL_TOKEN_RE.search(rest)
     if m_bull:
         out["prefijo_proveedor"] = m_bull.group(1).upper()
         tail = re.sub(r"[^A-Z0-9]", "", m_bull.group(2).upper())
         out["codigo_bull"] = tail[-8:] if len(tail) > 8 else tail
+        if not out["operador_detectado"]:
+            after_bull = rest[m_bull.end() :]
+            m_op_after = re.match(r"^\s*[:.]?\s*([A-Z]{4,14})\b", after_bull, re.IGNORECASE)
+            if m_op_after and m_op_after.group(1).upper() not in ("AMCOR", "VALENCIA", "CARABOBO", "VENEZUELA", "SPARKLING", "MINALBA", "TEQUES", "MIRANDA"):
+                out["operador_detectado"] = m_op_after.group(1).upper()
         rest = rest[: m_bull.start()] + " " + rest[m_bull.end() :]
     else:
         m_other = _OTHER_PREFIX_BULL_RE.search(rest)
@@ -371,19 +449,30 @@ def parse_bull_barcode(raw_text: str, default_pref: str = "LT") -> Dict[str, str
         else:
             m_upper = _AMCOR_UPPER_BAR_RE.search(rest)
             if m_upper:
-                out["prefijo_proveedor"] = "LT"
-                out["codigo_bull"] = _amcor_mid_bar_bull(m_upper.group(1), m_upper.group(2))
+                planta_code = m_upper.group(1)
+                out["prefijo_proveedor"] = "VL" if planta_code == "111" else "LT"
+                out["codigo_bull"] = _amcor_mid_bar_bull(m_upper.group(2), m_upper.group(3))
                 rest = rest.replace(m_upper.group(0), " ", 1)
             else:
                 m_any = _DIGITS_8_RE.findall(rest)
                 if m_any:
                     cand = m_any[0].upper()
-                    out["prefijo_proveedor"] = "LT" if cand[0].isalpha() else ("VL" if fallback_pref == "LT" else fallback_pref)
+                    if "VALENCIA" in s.upper():
+                        out["prefijo_proveedor"] = "VL"
+                    elif "TEQUES" in s.upper():
+                        out["prefijo_proveedor"] = "LT"
+                    else:
+                        out["prefijo_proveedor"] = "LT" if cand[0].isalpha() else ("VL" if fallback_pref == "LT" else fallback_pref)
                     out["codigo_bull"] = cand[-8:]
                 else:
                     alnum = re.sub(r"[^A-Z0-9]", "", rest.upper())
                     if len(alnum) >= 6:
                         out["codigo_bull"] = alnum[-8:]
+
+    if out["prefijo_proveedor"] == "VL" or "VALENCIA" in s.upper():
+        out["origen_planta"] = "Valencia"
+    elif out["prefijo_proveedor"] == "LT" or "TEQUES" in s.upper():
+        out["origen_planta"] = "Los Teques"
 
     m_time = _TIME_HHMM_RE.search(rest)
     if m_time:
@@ -681,6 +770,12 @@ def build_cuaderno_payload(conn: Any, fecha: str, linea: str, turno: str, actor:
     for r in reg_rows:
         raw_foto = r["foto_etiqueta"] or ""
         ver = _cache_tag_photo(r["id"], raw_foto) if raw_foto.startswith("data:image/") else ""
+        foto_kb = 0.0
+        if ver:
+            with _tag_photo_lock:
+                c_hit = _tag_photo_cache.get(r["id"])
+                if c_hit:
+                    foto_kb = round(len(c_hit[2]) / 1024.0, 1)
         if r["lote_sap"]:
             lotes_vistos.add(r["lote_sap"])
         registros.append(
@@ -701,6 +796,7 @@ def build_cuaderno_payload(conn: Any, fecha: str, linea: str, turno: str, actor:
                 "material_sap": r["material_sap"] or "",
                 "tiene_foto": bool(ver),
                 "foto_url": f"/api/cuaderno/registros/{r['id']}/foto?v={ver}" if ver else "",
+                "foto_kb": foto_kb,
                 "created_at": r["created_at"] or "",
                 "created_by": r["created_by"] or "",
             }
@@ -736,6 +832,8 @@ def build_cuaderno_payload(conn: Any, fecha: str, linea: str, turno: str, actor:
     ultimo_lote = registros[-1]["lote_sap"] if registros else ""
     ultima_hora = registros[-1]["hora_desp"] if registros else ""
 
+    today_now = _today_ymd()
+    turno_now = _infer_current_turno()
     return {
         "hoja": hoja,
         "registros": registros,
@@ -752,7 +850,9 @@ def build_cuaderno_payload(conn: Any, fecha: str, linea: str, turno: str, actor:
         "sap_catalogo": _build_sap_catalogo(conn),
         "server_time": _now_iso(),
         "hora_planta": plant_now().strftime("%H:%M:%S"),
-        "today": _today_ymd(),
+        "today": today_now,
+        "turno_actual": turno_now,
+        "turno_abierto": bool(fecha == today_now and turno == turno_now),
     }
 
 
@@ -1351,6 +1451,10 @@ def create_cuaderno_blueprint(
                 "registros": payload["registros"],
                 "pizarra": payload["pizarra"],
                 "resumen": payload["resumen"],
+                "sap_catalogo": payload.get("sap_catalogo") or {},
+                "turno_actual": payload.get("turno_actual") or _infer_current_turno(),
+                "turno_abierto": payload.get("turno_abierto"),
+                "today": payload.get("today") or _today_ymd(),
                 "server_time": payload["server_time"],
                 "hora_planta": payload["hora_planta"],
             },
@@ -1423,7 +1527,27 @@ def create_cuaderno_blueprint(
         actor = actor_fn(None)
         with get_db() as conn:
             payload = build_cuaderno_payload(conn, fecha, linea, turno, actor)
-        return jsonify(payload)
+        etag_basis = {
+            "hoja": payload["hoja"],
+            "registros": payload["registros"],
+            "pizarra": payload["pizarra"],
+            "resumen": payload["resumen"],
+            "turno_actual": payload["turno_actual"],
+            "today": payload["today"],
+        }
+        etag = compute_etag(
+            json.dumps(etag_basis, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8"),
+            prefix="cuad",
+        )
+        if etag_matches(request.headers.get("If-None-Match"), etag):
+            resp = Response(status=304)
+            resp.headers["ETag"] = etag
+            resp.headers["Cache-Control"] = "private, no-cache, must-revalidate"
+            return resp
+        resp = jsonify(payload)
+        resp.headers["ETag"] = etag
+        resp.headers["Cache-Control"] = "private, no-cache, must-revalidate"
+        return resp
 
     @bp.route("/api/cuaderno/hoja", methods=["POST", "PATCH"])
     def api_save_hoja():
@@ -1512,9 +1636,23 @@ def create_cuaderno_blueprint(
         if err or not params:
             return jsonify({"error": err}), 400
         fecha, linea, turno = params
+        orig_linea = linea
         actor = actor_fn(data)
 
-        raw_barcode = _clean_str(data.get("raw_barcode", ""), 400)
+        # Bloqueo estricto por turno activo: cada escaneo solo se registra en el turno y fecha actual
+        today_now = _today_ymd()
+        turno_now = _infer_current_turno()
+        if fecha != today_now or turno != turno_now:
+            return jsonify(
+                {
+                    "error": f"El turno {turno} ({fecha}) está bloqueado para escaneo. Solo se puede escanear en el turno activo ({turno_now} · {today_now}).",
+                    "turno_bloqueado": True,
+                    "turno_actual": turno_now,
+                    "fecha_actual": today_now,
+                }
+            ), 400
+
+        raw_barcode = _clean_str(data.get("raw_barcode", ""), 600)
         lote_sap = _clean_str(data.get("lote_sap", ""), 40)
         hora_desp = _clean_str(data.get("hora_desp", ""), 16) or plant_now().strftime("%H:%M:%S")
         observacion = _clean_str(data.get("observacion", ""), 180)
@@ -1524,23 +1662,30 @@ def create_cuaderno_blueprint(
         ok_img, msg_img = validar_imagen_data_url(foto_etiqueta)
         if not ok_img:
             return jsonify({"error": msg_img or "Foto de etiqueta inválida."}), 400
+        if foto_etiqueta:
+            foto_etiqueta = _compress_label_photo_data_url(foto_etiqueta)
 
         reg_id = uuid.uuid4().hex[:12]
         with db_lock:
             with get_db() as conn:
                 parsed_pre = parse_bull_barcode(raw_barcode) if raw_barcode else {}
                 sap_cat = _build_sap_catalogo(conn)
-                sap_code = _clean_str(parsed_pre.get("material_sap") or "", 30)
+                sap_code = _clean_str(data.get("material_sap") or parsed_pre.get("material_sap") or "", 30)
                 sap_entry = sap_cat.get(sap_code, {}) if sap_code else {}
+                explicit_det_ln = str(data.get("linea_detectada") or "").strip().upper()
                 if auto_detect_linea:
-                    det_ln = parsed_pre.get("linea_detectada") or sap_entry.get("linea") or ""
+                    det_ln = (
+                        parsed_pre.get("linea_detectada")
+                        or sap_entry.get("linea")
+                        or (explicit_det_ln if explicit_det_ln in LINEAS_CUADERNO else "")
+                    )
                     if det_ln in LINEAS_CUADERNO:
                         linea = det_ln
 
                 bull_explicit_pre = _clean_str(data.get("codigo_bull", ""), 20)
                 pre_bull = _clean_bull_code(bull_explicit_pre or parsed_pre.get("codigo_bull") or "")
                 if not pre_bull and not raw_barcode:
-                    return jsonify({"error": "Escanea o ingresa el No. de Lote / Bull de la etiqueta (ej. LTG3228973, VL62477447 u OTRO)."}), 400
+                    return jsonify({"error": "Escanea o ingresa el No. de Lote / Bull de la etiqueta (ej. LTG3228973, VLG2853755 u OTRO)."}), 400
                 if pre_bull:
                     early_dup = _find_duplicate_bull_error(conn, pre_bull, fecha, linea, turno)
                     if early_dup:
@@ -1559,29 +1704,36 @@ def create_cuaderno_blueprint(
                     "presentacion_detectada": "",
                     "proveedor_detectado": "",
                     "proveedor_otro_detectado": "",
+                    "sabor_detectado": "",
+                    "cantidad_detectada": "",
+                    "operador_detectado": "",
+                    "origen_planta": "",
                 }
 
                 if auto_detect_linea:
-                    det_pres = parsed.get("presentacion_detectada") or sap_entry.get("presentacion") or ""
-                    det_prov = parsed.get("proveedor_detectado") or sap_entry.get("proveedor_envase") or ""
-                    det_prov_otro = parsed.get("proveedor_otro_detectado") or sap_entry.get("proveedor_otro") or ""
+                    det_pres = _clean_str(data.get("presentacion_detectada") or parsed.get("presentacion_detectada") or sap_entry.get("presentacion") or "", 30)
+                    det_prov = _clean_str(data.get("proveedor_detectado") or parsed.get("proveedor_detectado") or sap_entry.get("proveedor_envase") or "", 20).upper()
+                    det_prov_otro = _clean_str(data.get("proveedor_otro_detectado") or parsed.get("proveedor_otro_detectado") or sap_entry.get("proveedor_otro") or "", 60)
+                    det_sabor = _clean_str(data.get("sabor_detectado") or parsed.get("sabor_detectado") or sap_entry.get("sabor") or "", 40)
                     upd_pres = det_pres or hoja.get("presentacion") or ""
                     upd_prov = det_prov if det_prov in ("AMCOR", "OTRO") else (hoja.get("proveedor_envase") or "AMCOR")
                     upd_otro = det_prov_otro if upd_prov == "OTRO" else (hoja.get("proveedor_otro") if upd_prov == "OTRO" else "")
                     upd_sap = sap_code or hoja.get("material_sap") or ""
+                    upd_sabor = det_sabor or hoja.get("sabor") or ""
                     if (
                         upd_pres != (hoja.get("presentacion") or "")
                         or upd_prov != (hoja.get("proveedor_envase") or "")
                         or upd_otro != (hoja.get("proveedor_otro") or "")
                         or upd_sap != (hoja.get("material_sap") or "")
+                        or upd_sabor != (hoja.get("sabor") or "")
                     ):
                         conn.execute(
                             """
                             UPDATE cuaderno_hojas
-                            SET presentacion = ?, proveedor_envase = ?, proveedor_otro = ?, material_sap = ?, updated_at = ?, updated_by = ?
+                            SET presentacion = ?, proveedor_envase = ?, proveedor_otro = ?, material_sap = ?, sabor = ?, updated_at = ?, updated_by = ?
                             WHERE id = ?
                             """,
-                            (upd_pres, upd_prov, upd_otro or "", upd_sap, _now_iso(), actor, hoja_id),
+                            (upd_pres, upd_prov, upd_otro or "", upd_sap, upd_sabor, _now_iso(), actor, hoja_id),
                         )
                         hoja, _ = _ensure_or_load_hoja(conn, fecha, linea, turno, actor)
 
@@ -1596,12 +1748,12 @@ def create_cuaderno_blueprint(
                     codigo_bull = _clean_bull_code(parsed["codigo_bull"])
 
                 if not codigo_bull:
-                    return jsonify({"error": "Escanea o ingresa el No. de Lote / Bull de la etiqueta (ej. LTG3228973, VL62477447 u OTRO)."}), 400
+                    return jsonify({"error": "Escanea o ingresa el No. de Lote / Bull de la etiqueta (ej. LTG3228973, VLG2853755 u OTRO)."}), 400
 
                 fecha_prod = _clean_str(data.get("fecha_prod") or parsed["fecha_prod"], 20)
                 hora_prod = _clean_str(data.get("hora_prod") or parsed["hora_prod"], 16)
-                cantidad = _clean_str(data.get("cantidad"), 12)
-                operador_proveedor = _clean_str(data.get("operador_proveedor"), 40).upper()
+                cantidad = _clean_str(data.get("cantidad") or parsed.get("cantidad_detectada"), 12)
+                operador_proveedor = _clean_str(data.get("operador_proveedor") or parsed.get("operador_detectado"), 40).upper()
                 material_sap_reg = _clean_str(data.get("material_sap") or parsed["material_sap"], 30)
 
                 dup_msg = _find_duplicate_bull_error(conn, codigo_bull, fecha, linea, turno)
@@ -1652,7 +1804,7 @@ def create_cuaderno_blueprint(
                         actor,
                     ),
                 )
-                new_sap = parsed["material_sap"] if (parsed["material_sap"] and not hoja.get("material_sap")) else (hoja.get("material_sap") or "")
+                new_sap = material_sap_reg if (material_sap_reg and not hoja.get("material_sap")) else (hoja.get("material_sap") or "")
                 new_fac = hoja.get("facilitador") or (actor if actor and actor != "Sistema" else "")
                 conn.execute(
                     "UPDATE cuaderno_hojas SET material_sap = ?, facilitador = ?, updated_at = ?, updated_by = ? WHERE id = ?",
@@ -1662,6 +1814,8 @@ def create_cuaderno_blueprint(
 
         _broadcast_sheet(payload)
         payload["registro_creado_id"] = reg_id
+        if linea != orig_linea:
+            payload["redirigido_desde_linea"] = orig_linea
         return jsonify(payload), 201
 
     @bp.route("/api/cuaderno/registros/<reg_id>", methods=["PATCH"])

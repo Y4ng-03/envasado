@@ -15,6 +15,7 @@ Incluye:
 
 import base64
 import binascii
+import hashlib
 import io
 import ipaddress
 import os
@@ -64,6 +65,11 @@ LOGIN_VENTANA_S = int(os.environ.get("LOGIN_VENTANA_SEGUNDOS", 300))
 API_MAX_POR_MIN_IP = int(os.environ.get("API_MAX_POR_MIN_IP", 3000))
 API_MAX_POR_MIN_USUARIO = int(os.environ.get("API_MAX_POR_MIN_USUARIO", 3000))
 ESCRITURAS_MAX_POR_MIN_USUARIO = int(os.environ.get("ESCRITURAS_MAX_POR_MIN_USUARIO", 300))
+BURST_VENTANA_S = max(1, int(os.environ.get("BURST_VENTANA_SEGUNDOS", 5)))
+BURST_GET_MAX = max(10, int(os.environ.get("BURST_GET_MAX", 60)))
+BURST_MUTACIONES_MAX = max(5, int(os.environ.get("BURST_MUTACIONES_MAX", 18)))
+DEDUP_MUTACION_VENTANA_S = max(0.3, float(os.environ.get("DEDUP_MUTACION_VENTANA_S", "1.5")))
+DEDUP_IDEMPOTENCY_VENTANA_S = max(2.0, float(os.environ.get("DEDUP_IDEMPOTENCY_VENTANA_S", "10.0")))
 
 TRUST_PROXY_COUNT = int(os.environ.get("TRUST_PROXY_COUNT", "1" if os.environ.get("RENDER") else "0"))
 TRUST_CLOUDFLARE = os.environ.get("TRUST_CLOUDFLARE", "").strip().lower() in ("1", "true", "yes")
@@ -151,6 +157,7 @@ _lock = threading.Lock()
 _login_fallos_ip: Dict[str, List[float]] = {}
 _login_fallos_user: Dict[str, List[float]] = {}
 _ventanas: Dict[Tuple[str, str], deque] = {}
+_mutaciones_recientes: Dict[str, float] = {}
 
 
 def reset_security_state_for_tests() -> None:
@@ -159,6 +166,7 @@ def reset_security_state_for_tests() -> None:
         _login_fallos_ip.clear()
         _login_fallos_user.clear()
         _ventanas.clear()
+        _mutaciones_recientes.clear()
 
 
 def cargar_secret_key() -> str:
@@ -385,6 +393,21 @@ def _exceso(clave: Tuple[str, str], limite: int, ventana_s: int = 60) -> bool:
         return False
 
 
+def _es_mutacion_duplicada(clave: str, ventana_s: float) -> bool:
+    """Bloquea envíos repetidos idénticos (doble clic / spam) dentro de la ventana."""
+    ahora = time.monotonic()
+    with _lock:
+        if len(_mutaciones_recientes) > MAX_BUCKETS_MEMORIA:
+            umbral = max(DEDUP_MUTACION_VENTANA_S, DEDUP_IDEMPOTENCY_VENTANA_S) * 2.0
+            for k in [k for k, ts in _mutaciones_recientes.items() if ahora - ts > umbral]:
+                _mutaciones_recientes.pop(k, None)
+        prev = _mutaciones_recientes.get(clave)
+        if prev is not None and (ahora - prev) < ventana_s:
+            return True
+        _mutaciones_recientes[clave] = ahora
+        return False
+
+
 def _fallos_recientes(tabla: Dict[str, List[float]], clave: str) -> int:
     ahora = time.time()
     with _lock:
@@ -421,7 +444,7 @@ def _sanear_y_validar(valor: Any, clave: str = "", profundidad: int = 0) -> Opti
             return None
         if len(valor) > MAX_CAMPO_TEXTO:
             return f"El campo '{clave or 'texto'}' excede el límite de {MAX_CAMPO_TEXTO} caracteres."
-        if clave in ("vacaciones_inicio", "vacaciones_fin") and valor.strip():
+        if clave in ("vacaciones_inicio", "vacaciones_fin", "ausencia_inicio", "ausencia_fin") and valor.strip():
             ok, msg = validar_fecha_logica(valor)
             if not ok:
                 return msg
@@ -533,7 +556,7 @@ def init_seguridad(app) -> None:
             origins=origenes,
             supports_credentials=True,
             methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-            allow_headers=["Content-Type", "X-CSRF-Token"],
+            allow_headers=["Content-Type", "X-CSRF-Token", "X-Idempotency-Key"],
         )
 
     @app.before_request
@@ -614,15 +637,45 @@ def init_seguridad(app) -> None:
                     )
                     return jsonify({"error": "Token CSRF inválido o ausente."}), 403
 
-            # 4) Rate limiting por usuario autenticado
+            # 4) Rate limiting y control de ráfagas (throttle) por usuario autenticado
             uid = str(usuario.get("id"))
             uname = str(usuario.get("username") or uid)
             rol = str(usuario.get("rol") or "").lower()
             if p.startswith("/api/"):
                 if _exceso(("u", uid), API_MAX_POR_MIN_USUARIO):
-                    return jsonify({"error": "Demasiadas solicitudes del usuario."}), 429
-                if metodo != "GET" and _exceso(("w", uid), ESCRITURAS_MAX_POR_MIN_USUARIO):
-                    return jsonify({"error": "Demasiadas operaciones de escritura. Espera un momento."}), 429
+                    resp = jsonify({"error": "Demasiadas solicitudes del usuario.", "rate_limited": True})
+                    resp.status_code = 429
+                    resp.headers["Retry-After"] = "15"
+                    return resp
+                if metodo == "GET":
+                    if _exceso(("bg", uid), BURST_GET_MAX, ventana_s=BURST_VENTANA_S):
+                        resp = jsonify({"error": "Demasiadas consultas seguidas. Espera unos segundos.", "rate_limited": True})
+                        resp.status_code = 429
+                        resp.headers["Retry-After"] = str(BURST_VENTANA_S)
+                        return resp
+                else:
+                    if _exceso(("w", uid), ESCRITURAS_MAX_POR_MIN_USUARIO):
+                        resp = jsonify({"error": "Demasiadas operaciones de escritura. Espera un momento.", "rate_limited": True})
+                        resp.status_code = 429
+                        resp.headers["Retry-After"] = "15"
+                        return resp
+                    if _exceso(("bw", f"{uid}:{p}"), BURST_MUTACIONES_MAX, ventana_s=BURST_VENTANA_S):
+                        registrar_auditoria(
+                            "BURST_THROTTLE_429",
+                            usuario=uname,
+                            rol=rol,
+                            ip=ip,
+                            ruta=p,
+                            metodo=metodo,
+                            detalle=f"Ráfaga >{BURST_MUTACIONES_MAX}/{BURST_VENTANA_S}s bloqueada",
+                        )
+                        resp = jsonify({
+                            "error": "Demasiadas peticiones seguidas en este botón. Espera unos segundos.",
+                            "rate_limited": True,
+                        })
+                        resp.status_code = 429
+                        resp.headers["Retry-After"] = str(BURST_VENTANA_S)
+                        return resp
 
             # 5) Control de roles en servidor (RBAC: primera regla específica que coincida)
             for m, rx, roles in PERMISOS:
@@ -647,6 +700,38 @@ def init_seguridad(app) -> None:
                         err_val = _sanear_y_validar(data)
                         if err_val:
                             return jsonify({"error": err_val}), 400
+
+            # 6b) Bloqueo de mutaciones duplicadas por sesión (doble clic / reenvío idéntico en ráfaga)
+            if p.startswith("/api/") and not p.startswith("/api/auth/") and metodo in ("POST", "PUT", "PATCH", "DELETE"):
+                sid = str(session.get("sid") or uid)
+                idem_key = (request.headers.get("X-Idempotency-Key") or "").strip()[:120]
+                dedup_key = ""
+                dedup_win = DEDUP_MUTACION_VENTANA_S
+                if idem_key:
+                    dedup_key = f"{sid}|{metodo}|{p}|idem:{idem_key}"
+                    dedup_win = DEDUP_IDEMPOTENCY_VENTANA_S
+                elif p != "/api/asignaciones/intercambiar":
+                    raw_body = request.get_data(cache=True) or b""
+                    body_sig = hashlib.sha256(raw_body).hexdigest()[:24]
+                    dedup_key = f"{sid}|{metodo}|{p}|body:{body_sig}"
+                    dedup_win = DEDUP_MUTACION_VENTANA_S
+                if dedup_key and _es_mutacion_duplicada(dedup_key, dedup_win):
+                    registrar_auditoria(
+                        "MUTACION_DUPLICADA_429",
+                        usuario=uname,
+                        rol=rol,
+                        ip=ip,
+                        ruta=p,
+                        metodo=metodo,
+                        detalle="Solicitud duplicada bloqueada",
+                    )
+                    resp = jsonify({
+                        "error": "Solicitud duplicada bloqueada. Espera un instante antes de repetir.",
+                        "duplicado_peticion": True,
+                    })
+                    resp.status_code = 429
+                    resp.headers["Retry-After"] = "2"
+                    return resp
 
             # 7) Auditoría de acciones críticas (jamás registrar contraseñas ni binarios)
             if metodo in ("POST", "PATCH", "DELETE") and _RUTAS_AUDITABLES.match(p):
