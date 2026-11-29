@@ -2285,91 +2285,18 @@
       overflow: hidden;
     }
 
-    /* ── ZONAS DE SOLTADO RÁPIDO (VACACIONES / AUSENTES / LICENCIAS) ── */
+    /* ── ZONAS DE SOLTADO RÁPIDO EN BOTONES SUPERIORES (VACACIONES / AUSENTES / LICENCIAS) ── */
     .stat-chip-btn[data-drop-status] {
-      transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+      transition: transform 160ms var(--ease), box-shadow 160ms var(--ease), background-color 160ms var(--ease), border-color 160ms var(--ease);
     }
     body.is-dragging-card .stat-chip-btn[data-drop-status] {
       border-style: dashed;
-      box-shadow: 0 0 0 2px rgba(0, 158, 227, 0.25);
+      box-shadow: 0 0 0 2px rgba(0, 119, 182, 0.28);
     }
     .stat-chip-btn[data-drop-status].drop-status-active {
-      transform: scale(1.08);
-      box-shadow: 0 0 0 3px rgba(0, 158, 227, 0.48), 0 8px 18px rgba(0, 43, 73, 0.22);
+      transform: scale(1.06);
+      box-shadow: 0 0 0 3px rgba(0, 119, 182, 0.48), 0 6px 14px rgba(15, 23, 42, 0.16);
       border-style: solid;
-    }
-
-    .status-drop-dock {
-      position: fixed;
-      left: 50%;
-      bottom: 16px;
-      transform: translate(-50%, 115%);
-      opacity: 0;
-      pointer-events: none;
-      z-index: 88;
-      display: flex;
-      align-items: stretch;
-      gap: 8px;
-      padding: 8px;
-      border-radius: var(--radius-card);
-      background: #0f172a;
-      border: 1px solid rgba(148, 163, 184, 0.28);
-      box-shadow: var(--shadow-float);
-      transition: transform 180ms var(--ease), opacity 180ms var(--ease);
-      max-width: calc(100vw - 24px);
-    }
-    body.is-dragging-card .status-drop-dock {
-      transform: translate(-50%, 0);
-      opacity: 1;
-      pointer-events: auto;
-    }
-    .status-drop-zone {
-      min-width: 140px;
-      padding: 10px 12px;
-      border-radius: var(--radius-sm);
-      border: 1.5px dashed rgba(255, 255, 255, 0.30);
-      color: #ffffff;
-      font-size: 12px;
-      font-weight: 600;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 2px;
-      text-align: center;
-      user-select: none;
-      transition: transform 140ms var(--ease), background-color 140ms var(--ease), border-color 140ms var(--ease);
-    }
-    .status-drop-dot {
-      display: inline-block;
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      margin-right: 5px;
-      vertical-align: middle;
-    }
-    .zone-vac .status-drop-dot { background: #fbbf24; }
-    .zone-aus .status-drop-dot { background: #f87171; }
-    .zone-lic .status-drop-dot { background: #c084fc; }
-    .status-drop-zone small {
-      font-size: 10px;
-      font-weight: 600;
-      opacity: 0.88;
-    }
-    .status-drop-zone.zone-vac { background: rgba(217, 119, 6, 0.28); border-color: #fbbf24; color: #fef3c7; }
-    .status-drop-zone.zone-aus { background: rgba(220, 38, 38, 0.30); border-color: #f87171; color: #fee2e2; }
-    .status-drop-zone.zone-lic { background: rgba(124, 58, 237, 0.30); border-color: #c084fc; color: #f3e8ff; }
-    .status-drop-zone.drop-status-active {
-      transform: translateY(-4px) scale(1.06);
-      border-style: solid;
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
-    }
-    .status-drop-zone.zone-vac.drop-status-active { background: #d97706; color: #ffffff; border-color: #fde68a; }
-    .status-drop-zone.zone-aus.drop-status-active { background: #dc2626; color: #ffffff; border-color: #fecaca; }
-    .status-drop-zone.zone-lic.drop-status-active { background: #7c3aed; color: #ffffff; border-color: #e9d5ff; }
-    @media (max-width: 600px) {
-      .status-drop-dock { gap: 6px; padding: 8px; bottom: 10px; }
-      .status-drop-zone { min-width: 96px; padding: 8px 8px; font-size: 11px; }
     }
 
     .ausencia-time-box {
@@ -3242,20 +3169,6 @@
 <body>
 
   <div id="drag-overlay-root" class="drag-overlay-root"></div>
-  <div id="status-drop-dock" class="status-drop-dock" aria-hidden="true">
-    <div data-drop-status="vacaciones" class="status-drop-zone zone-vac">
-      <span><span class="status-drop-dot" aria-hidden="true"></span>Vacaciones</span>
-      <small>Soltar para abrir modal</small>
-    </div>
-    <div data-drop-status="ausente" class="status-drop-zone zone-aus">
-      <span><span class="status-drop-dot" aria-hidden="true"></span>Ausentes / Reposo</span>
-      <small>Soltar para abrir modal</small>
-    </div>
-    <div data-drop-status="licencia" class="status-drop-zone zone-lic">
-      <span><span class="status-drop-dot" aria-hidden="true"></span>Licencias</span>
-      <small>Soltar para abrir modal</small>
-    </div>
-  </div>
 
   <div class="app-shell">
 
@@ -6041,10 +5954,10 @@
             return {
               el,
               dropStatus: el.getAttribute('data-drop-status'),
-              left: r.left - 4,
-              right: r.right + 4,
-              top: r.top - 4,
-              bottom: r.bottom + 4,
+              left: r.left - 6,
+              right: r.right + 6,
+              top: r.top - 6,
+              bottom: r.bottom + 6,
             };
           });
         return { cols, statusZones };
@@ -6124,6 +6037,28 @@
         const isTouchLike = e.pointerType !== 'mouse';
         const rect = cardEl.getBoundingClientRect();
 
+        const clampPointerToViewport = (rawX, rawY) => {
+          const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
+          const vh = window.innerHeight || document.documentElement.clientHeight || 720;
+          return {
+            x: Math.max(4, Math.min(vw - 4, rawX)),
+            y: Math.max(4, Math.min(vh - 4, rawY)),
+          };
+        };
+
+        const clampCloneToViewport = (rawX, rawY, width, height) => {
+          const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
+          const vh = window.innerHeight || document.documentElement.clientHeight || 720;
+          const margin = 6;
+          const maxX = Math.max(margin, vw - width - margin);
+          const maxY = Math.max(margin, vh - height - margin);
+          return {
+            x: Math.max(margin, Math.min(maxX, rawX)),
+            y: Math.max(margin, Math.min(maxY, rawY)),
+          };
+        };
+
+        const initPt = clampPointerToViewport(e.clientX, e.clientY);
         const dragSession = {
           pointerId: e.pointerId,
           isTouchLike,
@@ -6131,13 +6066,15 @@
           origenCol,
           origenSlot,
           cardEl,
-          startX: e.clientX,
-          startY: e.clientY,
-          lastX: e.clientX,
-          latestX: e.clientX,
-          latestY: e.clientY,
-          offsetX: e.clientX - rect.left,
-          offsetY: e.clientY - rect.top,
+          startX: initPt.x,
+          startY: initPt.y,
+          lastX: initPt.x,
+          latestX: initPt.x,
+          latestY: initPt.y,
+          renderX: rect.left,
+          renderY: rect.top,
+          offsetX: initPt.x - rect.left,
+          offsetY: initPt.y - rect.top,
           rect,
           active: false,
           cancelled: false,
@@ -6157,6 +6094,14 @@
           dragSession.rect = freshRect;
           dragSession.offsetX = Math.max(12, Math.min(freshRect.width - 12, dragSession.latestX - freshRect.left));
           dragSession.offsetY = Math.max(10, Math.min(freshRect.height - 10, dragSession.latestY - freshRect.top));
+          const startPos = clampCloneToViewport(
+            dragSession.latestX - dragSession.offsetX,
+            dragSession.latestY - dragSession.offsetY,
+            freshRect.width,
+            freshRect.height
+          );
+          dragSession.renderX = startPos.x;
+          dragSession.renderY = startPos.y;
           dragSession.active = true;
           document.body.classList.add('is-dragging-card');
           dragSession.colCache = buildDragRectCache();
@@ -6164,7 +6109,7 @@
             if (dragSession.active && !dragSession.cancelled) {
               dragSession.colCache = buildDragRectCache();
             }
-          }, 200);
+          }, 160);
           if (isTouchLike) {
             document.body.classList.add('is-touch-dragging');
             try { if (navigator.vibrate) navigator.vibrate(18); } catch {}
@@ -6182,8 +6127,8 @@
           clone.style.margin = '0';
           clone.style.pointerEvents = 'none';
           clone.style.willChange = 'transform';
-          clone.style.boxShadow = '0 16px 32px rgba(0, 43, 73, 0.28), 0 0 0 2px #009EE3';
-          clone.style.transform = `translate3d(${dragSession.latestX - dragSession.offsetX}px, ${dragSession.latestY - dragSession.offsetY}px, 0) scale(1.04)`;
+          clone.style.boxShadow = '0 14px 28px rgba(15, 23, 42, 0.22), 0 0 0 2px #0077B6';
+          clone.style.transform = `translate3d(${startPos.x}px, ${startPos.y}px, 0) scale(1.02)`;
           clone.classList.add('drag-clone');
           dragOverlayRoot.appendChild(clone);
           dragSession.clone = clone;
@@ -6192,12 +6137,15 @@
 
         const runEdgeAutoScroll = () => {
           const vh = window.innerHeight || document.documentElement.clientHeight;
-          const edge = 78;
+          const edge = 40;
           let scrollDelta = 0;
-          if (dragSession.latestY < edge) {
-            scrollDelta = -Math.ceil(((edge - dragSession.latestY) / edge) * 14);
+          if (dragSession.latestY < edge && window.scrollY > 0) {
+            scrollDelta = -Math.max(1, Math.round(((edge - dragSession.latestY) / edge) * 4));
           } else if (dragSession.latestY > vh - edge) {
-            scrollDelta = Math.ceil(((dragSession.latestY - (vh - edge)) / edge) * 14);
+            const maxScrollY = Math.max(0, (document.documentElement.scrollHeight || 0) - vh);
+            if (window.scrollY < maxScrollY) {
+              scrollDelta = Math.max(1, Math.round(((dragSession.latestY - (vh - edge)) / edge) * 4));
+            }
           }
           let scrolled = false;
           if (scrollDelta !== 0) {
@@ -6208,13 +6156,13 @@
           if (poolCardsListEl && poolCardsListEl.scrollHeight > poolCardsListEl.clientHeight + 4) {
             const pr = poolCardsListEl.getBoundingClientRect();
             if (dragSession.latestX >= pr.left && dragSession.latestX <= pr.right && dragSession.latestY >= pr.top && dragSession.latestY <= pr.bottom) {
-              if (dragSession.latestY - pr.top < 36) {
+              if (dragSession.latestY - pr.top < 26 && poolCardsListEl.scrollTop > 0) {
                 const prev = poolCardsListEl.scrollTop;
-                poolCardsListEl.scrollTop -= 8;
+                poolCardsListEl.scrollTop -= 3;
                 if (poolCardsListEl.scrollTop !== prev) scrolled = true;
-              } else if (pr.bottom - dragSession.latestY < 36) {
+              } else if (pr.bottom - dragSession.latestY < 26) {
                 const prev = poolCardsListEl.scrollTop;
-                poolCardsListEl.scrollTop += 8;
+                poolCardsListEl.scrollTop += 3;
                 if (poolCardsListEl.scrollTop !== prev) scrolled = true;
               }
             }
@@ -6222,19 +6170,29 @@
           if (scrolled) {
             dragSession.colCache = buildDragRectCache();
           }
-          return scrolled || scrollDelta !== 0;
+          return scrolled;
         };
 
         const paintFrame = () => {
           dragSession.rafId = 0;
           if (!dragSession.active || !dragSession.clone) return;
           const needMoreScroll = runEdgeAutoScroll();
-          const targetX = dragSession.latestX - dragSession.offsetX;
-          const targetY = dragSession.latestY - dragSession.offsetY;
-          const vx = dragSession.latestX - dragSession.lastX;
-          dragSession.lastX = dragSession.latestX;
-          const tilt = Math.max(-4, Math.min(4, vx * 0.2));
-          dragSession.clone.style.transform = `translate3d(${targetX}px, ${targetY}px, 0) scale(1.04) rotate(${tilt}deg)`;
+          const clampedTarget = clampCloneToViewport(
+            dragSession.latestX - dragSession.offsetX,
+            dragSession.latestY - dragSession.offsetY,
+            dragSession.rect.width,
+            dragSession.rect.height
+          );
+          // Seguimiento suavizado con peso controlado y contenido dentro de la ventana web
+          const dx = clampedTarget.x - dragSession.renderX;
+          const dy = clampedTarget.y - dragSession.renderY;
+          const lerpFactor = 0.24;
+          dragSession.renderX = Math.abs(dx) < 0.4 ? clampedTarget.x : dragSession.renderX + dx * lerpFactor;
+          dragSession.renderY = Math.abs(dy) < 0.4 ? clampedTarget.y : dragSession.renderY + dy * lerpFactor;
+          const vx = dragSession.renderX - dragSession.lastX;
+          dragSession.lastX = dragSession.renderX;
+          const tilt = Math.max(-1.5, Math.min(1.5, vx * 0.08));
+          dragSession.clone.style.transform = `translate3d(${dragSession.renderX.toFixed(1)}px, ${dragSession.renderY.toFixed(1)}px, 0) scale(1.02) rotate(${tilt.toFixed(2)}deg)`;
 
           const dropTarget = detectDropTarget(dragSession.latestX, dragSession.latestY, dragSession.colCache);
           dragSession.currentTarget = dropTarget;
@@ -6263,7 +6221,8 @@
               }
             }
           }
-          if (needMoreScroll && !dragSession.rafId) {
+          const stillMoving = Math.abs(clampedTarget.x - dragSession.renderX) > 0.35 || Math.abs(clampedTarget.y - dragSession.renderY) > 0.35;
+          if ((needMoreScroll || stillMoving) && !dragSession.rafId) {
             dragSession.rafId = window.requestAnimationFrame(paintFrame);
           }
         };
@@ -6272,6 +6231,12 @@
           if (dragSession.active) {
             touchEv.preventDefault();
           }
+        };
+
+        const onWindowBlur = () => {
+          dragSession.cancelled = true;
+          cleanupListeners();
+          finishDragCleanup();
         };
 
         const cleanupListeners = () => {
@@ -6287,15 +6252,17 @@
           window.removeEventListener('pointermove', onPointerMove);
           window.removeEventListener('pointerup', onPointerEnd);
           window.removeEventListener('pointercancel', onPointerCancel);
+          window.removeEventListener('blur', onWindowBlur);
           window.removeEventListener('touchmove', onTouchMoveLock);
         };
 
         const onPointerMove = (moveEvent) => {
           if (moveEvent.pointerId !== dragSession.pointerId) return;
-          dragSession.latestX = moveEvent.clientX;
-          dragSession.latestY = moveEvent.clientY;
+          const clampedPt = clampPointerToViewport(moveEvent.clientX, moveEvent.clientY);
+          dragSession.latestX = clampedPt.x;
+          dragSession.latestY = clampedPt.y;
           if (!dragSession.active) {
-            const dist = Math.hypot(moveEvent.clientX - dragSession.startX, moveEvent.clientY - dragSession.startY);
+            const dist = Math.hypot(clampedPt.x - dragSession.startX, clampedPt.y - dragSession.startY);
             if (isTouchLike) {
               if (dist > 10) {
                 dragSession.cancelled = true;
@@ -6304,7 +6271,7 @@
               }
               return;
             }
-            if (dist < 8) return;
+            if (dist < 10) return;
             activateDrag();
           }
 
@@ -6344,7 +6311,8 @@
             appState.drag = null;
             return;
           }
-          const target = dragSession.currentTarget || detectDropTarget(ev.clientX, ev.clientY, dragSession.colCache);
+          const endPt = clampPointerToViewport(ev.clientX, ev.clientY);
+          const target = dragSession.currentTarget || detectDropTarget(endPt.x, endPt.y, dragSession.colCache);
           const found = findOperador(dragSession.opId);
           if (target && target.isStatusDrop && found) {
             finishDragCleanup();
@@ -6392,6 +6360,7 @@
         window.addEventListener('pointermove', onPointerMove, { passive: isTouchLike });
         window.addEventListener('pointerup', onPointerEnd);
         window.addEventListener('pointercancel', onPointerCancel);
+        window.addEventListener('blur', onWindowBlur);
       }
 
       boardWorkspaceEl.addEventListener('pointerdown', (e) => {
