@@ -1136,8 +1136,14 @@ def _inject_official_drawings(raw_xlsx_bytes: bytes, sheet_metas: List[Dict[str,
             data = in_zf.read(fn)
             if fn.startswith("xl/worksheets/sheet") and fn.endswith(".xml"):
                 s_txt = data.decode("utf-8")
+                if 'xmlns:r=' not in s_txt.split(">", 1)[0]:
+                    s_txt = s_txt.replace(
+                        "<worksheet ",
+                        '<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ',
+                        1,
+                    )
                 s_txt = re.sub(r"<drawing\b[^>]*/>", "", s_txt)
-                drawing_tag = '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDrawing1"/>'
+                drawing_tag = '<drawing r:id="rIdDrawing1"/>'
                 m_tail = re.search(r"<(?:legacyDrawing|legacyDrawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b", s_txt)
                 if m_tail:
                     s_txt = s_txt[: m_tail.start()] + drawing_tag + s_txt[m_tail.start() :]
@@ -1367,10 +1373,23 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
         ws.cell(foot_r1, c_start, analista_val if hoja["turno"] == t_key else "").font = f_val
         ws.cell(foot_r2, c_start, facilitador_val if hoja["turno"] == t_key else "").font = f_val
 
-    # Configurar área de impresión limpia y estable para evitar errores/cuelgues al imprimir desde Excel
+    # Configurar vista, márgenes y área de impresión válidos (evita errores de paginación/cierre en Excel 2016)
+    if ws.views and ws.views.sheetView:
+        sv = ws.views.sheetView[0]
+        sv.topLeftCell = "A1"
+        if sv.selection:
+            sv.selection[0].activeCell = "A1"
+            sv.selection[0].sqref = "A1"
     ws.print_area = f"A1:AV{foot_r2 + 1}"
+    ws.page_margins.left = 0.35
+    ws.page_margins.right = 0.35
+    ws.page_margins.top = 0.5
+    ws.page_margins.bottom = 0.45
+    ws.page_margins.header = 0.2
+    ws.page_margins.footer = 0.25
     ws.page_setup.orientation = ws.ORIENTATION_PORTRAIT
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.scale = None
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 1
     ws.sheet_properties.pageSetUpPr.fitToPage = True
@@ -1386,6 +1405,9 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
 
 def generate_cuaderno_excel_bytes(conn: Any, fecha: str, linea: str, turno: str, scope: str = "hoja") -> Tuple[bytes, str]:
     wb = load_workbook(_OFFICIAL_TEMPLATE_PATH)
+    if wb.views:
+        wb.views[0].firstSheet = 0
+        wb.views[0].activeTab = 0
     base_ws = wb.active
     sheet_metas: List[Dict[str, Any]] = []
 
