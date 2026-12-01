@@ -296,6 +296,34 @@ def supplier_initials(proveedor_envase: Any = "AMCOR", proveedor_otro: Any = "")
     return letters[:3]
 
 
+def format_fecha_prod_dmy(fecha_prod: Any) -> str:
+    """Formatea Fecha Prod. para mostrar en Cuaderno/Excel como DD/MM/AA (ej. 11/23/26 -> 23/11/26) sin alterar Lote SAP."""
+    s = _clean_str(fecha_prod, 24)
+    if not s:
+        return ""
+    m_ymd = _DATE_YMD_PARTS_RE.match(s)
+    if m_ymd:
+        yy = m_ymd.group(1)[-2:]
+        mm = int(m_ymd.group(2))
+        dd = int(m_ymd.group(3))
+        if 1 <= mm <= 12 and 1 <= dd <= 31:
+            return f"{dd:02d}/{mm:02d}/{yy}"
+        return s
+    m_mdy = _DATE_MDY_PARTS_RE.match(s)
+    if m_mdy:
+        p1 = int(m_mdy.group(1))
+        p2 = int(m_mdy.group(2))
+        yy = m_mdy.group(3)[-2:]
+        if p1 > 12 and 1 <= p2 <= 12:
+            dd, mm = p1, p2
+        elif 1 <= p1 <= 12 and 1 <= p2 <= 31:
+            mm, dd = p1, p2
+        else:
+            return s
+        return f"{dd:02d}/{mm:02d}/{yy}"
+    return s
+
+
 def build_lote_sap(fecha_prod: Any, proveedor_envase: Any = "AMCOR", proveedor_otro: Any = "") -> str:
     """Genera Lote SAP en formato AAMMDD + siglas del proveedor (ej. 11/23/26 + AMCOR -> 261123AMR)."""
     s = _clean_str(fecha_prod, 24)
@@ -1375,7 +1403,7 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
             c_digit.font = f_mono
             c_digit.alignment = Alignment(horizontal="center", vertical="center")
 
-        ws.cell(excel_row, 23, _excel_safe_text(reg["fecha_prod"]) if reg else "")
+        ws.cell(excel_row, 23, _excel_safe_text(format_fecha_prod_dmy(reg["fecha_prod"])) if reg else "")
         ws.cell(excel_row, 29, _excel_safe_text(reg["hora_prod"]) if reg else "")
         ws.cell(excel_row, 33, _excel_safe_text(reg["observacion"]) if reg else "")
 

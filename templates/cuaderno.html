@@ -1880,6 +1880,37 @@
         return clean ? clean.slice(0, 3) : 'AMR';
       }
 
+      function formatFechaProdDMY(fechaProd) {
+        const s = String(fechaProd || '').trim();
+        if (!s) return '';
+        const mYmd = s.match(/^(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})$/);
+        if (mYmd) {
+          const yy = mYmd[1].slice(-2);
+          const mm = parseInt(mYmd[2], 10);
+          const dd = parseInt(mYmd[3], 10);
+          if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31) {
+            return `${String(dd).padStart(2, '0')}/${String(mm).padStart(2, '0')}/${yy}`;
+          }
+          return s;
+        }
+        const mMdy = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/);
+        if (mMdy) {
+          const p1 = parseInt(mMdy[1], 10);
+          const p2 = parseInt(mMdy[2], 10);
+          const yy = mMdy[3].slice(-2);
+          let dd = p2;
+          let mm = p1;
+          if (p1 > 12 && p2 >= 1 && p2 <= 12) {
+            dd = p1;
+            mm = p2;
+          } else if (!(p1 >= 1 && p1 <= 12 && p2 >= 1 && p2 <= 31)) {
+            return s;
+          }
+          return `${String(dd).padStart(2, '0')}/${String(mm).padStart(2, '0')}/${yy}`;
+        }
+        return s;
+      }
+
       function buildLoteSapClient(fechaProd, proveedor, proveedorOtro = '') {
         const s = String(fechaProd || '').trim();
         if (!s) return '';
@@ -2266,7 +2297,7 @@
               <td data-label="Hora Desp"><strong>${escapeHtml(reg.hora_desp)}</strong></td>
               <td data-label="Prefijo"><strong>${escapeHtml(reg.prefijo_proveedor)}</strong></td>
               ${digitCells}
-              <td data-label="Fecha Prod">${escapeHtml(reg.fecha_prod || '—')}</td>
+              <td data-label="Fecha Prod">${escapeHtml(formatFechaProdDMY(reg.fecha_prod) || '—')}</td>
               <td data-label="Hora P">${escapeHtml(reg.hora_prod || '—')}</td>
               <td class="obs-cell" data-label="Observación">${escapeHtml(reg.observacion || '—')}${origenChip}${(reg.cantidad || reg.operador_proveedor || reg.material_sap) ? `<div style="font-size:10px;color:#64748b;margin-top:2px;">${[reg.cantidad ? `Cant. ${escapeHtml(reg.cantidad)}` : '', reg.operador_proveedor ? `Op. ${escapeHtml(reg.operador_proveedor)}` : '', reg.material_sap ? `Mat. ${escapeHtml(reg.material_sap)}` : ''].filter(Boolean).join(' · ')}</div>` : ''}${fotoBadge}</td>
               <td class="no-print" data-label="Acción">${actBtns}</td>
@@ -3545,7 +3576,7 @@
         $('photo-dialog-open-raw').href = reg.foto_url;
         const items = [
           ['Origen', origen],
-          ['Fecha Prod.', reg.fecha_prod || '—'],
+          ['Fecha Prod.', formatFechaProdDMY(reg.fecha_prod) || '—'],
           ['Hora Prod.', reg.hora_prod || '—'],
           ['Hora Desp.', reg.hora_desp || '—'],
           ['Cantidad', reg.cantidad || '—'],
