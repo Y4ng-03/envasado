@@ -1363,7 +1363,7 @@
         <div class="field-grid">
           <div>
             <label for="inp-lote-sap" class="form-lbl">Lote SAP (Auto: AAMMDD+Prov)</label>
-            <input id="inp-lote-sap" type="text" placeholder="Auto ej. 261201AM" class="form-inp" />
+            <input id="inp-lote-sap" type="text" placeholder="Auto ej. 261201AMR" class="form-inp" />
           </div>
           <div>
             <label for="inp-hora-desp" class="form-lbl">Hora Desp. (Auto)</label>
@@ -1872,9 +1872,12 @@
       function supplierInitialsClient(proveedor, proveedorOtro = '') {
         const prov = String(proveedor || '').trim().toUpperCase();
         const otro = String(proveedorOtro || '').trim().toUpperCase();
-        const src = prov === 'OTRO' ? (otro || 'OT') : (prov || 'AMCOR');
+        const src = prov === 'OTRO' ? otro : (prov || 'AMCOR');
+        if (src.includes('AMCOR') || src === 'AMR') return 'AMR';
+        if (src.includes('PROPET') || src === 'PRY') return 'PRY';
+        if (src.includes('ENVASES INDUSTRIALES') || src.includes('INDUSTRIALES DEL CENTRO') || src === 'EIC') return 'EIC';
         const clean = src.replace(/[^A-Z0-9]/g, '');
-        return clean ? clean.slice(0, 2) : 'AM';
+        return clean ? clean.slice(0, 3) : 'AMR';
       }
 
       function buildLoteSapClient(fechaProd, proveedor, proveedorOtro = '') {
@@ -1966,10 +1969,10 @@
           out.linea = 'L4';
           if (!out.presentacion) out.presentacion = '500 ml';
         }
-        if (/\bAMCOR\b/i.test(s)) {
+        if (/\b(?:AMCOR|AMR)\b/i.test(s)) {
           out.proveedor = 'AMCOR';
         } else {
-          const mSupOtro = s.match(/\b(VENVIDRIO|PLASTIPAK|ENVASES(?:\s+\w+)?|SMURFIT|ALPLA|CROWN|OWENS)\b/i);
+          const mSupOtro = s.match(/\b(PROPET|PRY|ENVASES\s+INDUSTRIALES(?:\s+DEL\s+CENTRO)?|EIC|VENVIDRIO|PLASTIPAK|ENVASES(?:\s+\w+)?|SMURFIT|ALPLA|CROWN|OWENS)\b/i);
           if (mSupOtro) {
             out.proveedor = 'OTRO';
             out.proveedorOtro = mSupOtro[1].toUpperCase();

@@ -58,7 +58,7 @@ LINEA_DEFAULTS: Dict[str, Dict[str, Any]] = {
         ],
         "default_pres": "355 ml",
         "tiene_sabor": False,
-        "guia": {"lote": "181216AM", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "83505072", "fecha_prod": "12/16/18", "hora_p": "05:37:00"},
+        "guia": {"lote": "181216AMR", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "83505072", "fecha_prod": "12/16/18", "hora_p": "05:37:00"},
     },
     "L2": {
         "nombre": "Línea 2",
@@ -69,7 +69,7 @@ LINEA_DEFAULTS: Dict[str, Dict[str, Any]] = {
         ],
         "default_pres": "600 ml",
         "tiene_sabor": False,
-        "guia": {"lote": "181216AM", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "83505072", "fecha_prod": "12/16/18", "hora_p": "05:37:00"},
+        "guia": {"lote": "181216AMR", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "83505072", "fecha_prod": "12/16/18", "hora_p": "05:37:00"},
     },
     "L3": {
         "nombre": "Línea 3",
@@ -79,7 +79,7 @@ LINEA_DEFAULTS: Dict[str, Dict[str, Any]] = {
         ],
         "default_pres": "5 Litros (5L)",
         "tiene_sabor": False,
-        "guia": {"lote": "261118AM", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "G3228973", "fecha_prod": "11/18/26", "hora_p": "09:23:00"},
+        "guia": {"lote": "261118AMR", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "G3228973", "fecha_prod": "11/18/26", "hora_p": "09:23:00"},
     },
     "L4": {
         "nombre": "Línea 4",
@@ -90,7 +90,7 @@ LINEA_DEFAULTS: Dict[str, Dict[str, Any]] = {
         ],
         "default_pres": "500 ml",
         "tiene_sabor": True,
-        "guia": {"lote": "191017AM", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "91916156", "fecha_prod": "2019-10-17", "hora_p": "07:49:00"},
+        "guia": {"lote": "191017AMR", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "91916156", "fecha_prod": "2019-10-17", "hora_p": "07:49:00"},
     },
 }
 
@@ -141,8 +141,11 @@ _PRES_DETECT_RULES: Tuple[Tuple[re.Pattern, str, str], ...] = (
     (re.compile(r"(?:^|[^0-9.,]|[^0-9][.,])(?:500\s*ML|0[.,]5\s*(?:LTS?|LT|L))(?=$|[^A-Z])", re.IGNORECASE), "L4", "500 ml"),
     (re.compile(r"(?:^|[^0-9.,]|[^0-9][.,])(?:355\s*ML|0[.,]355\s*(?:LTS?|LT|L))(?=$|[^A-Z])", re.IGNORECASE), "L1", "355 ml"),
 )
-_SUPPLIER_AMCOR_RE = re.compile(r"\bAMCOR\b", re.IGNORECASE)
-_SUPPLIER_OTRO_RE = re.compile(r"\b(VENVIDRIO|PLASTIPAK|ENVASES(?:\s+\w+)?|SMURFIT|ALPLA|CROWN|OWENS)\b", re.IGNORECASE)
+_SUPPLIER_AMCOR_RE = re.compile(r"\b(?:AMCOR|AMR)\b", re.IGNORECASE)
+_SUPPLIER_OTRO_RE = re.compile(
+    r"\b(PROPET|PRY|ENVASES\s+INDUSTRIALES(?:\s+DEL\s+CENTRO)?|EIC|VENVIDRIO|PLASTIPAK|ENVASES(?:\s+\w+)?|SMURFIT|ALPLA|CROWN|OWENS)\b",
+    re.IGNORECASE,
+)
 
 _tag_photo_lock = threading.Lock()
 _tag_photo_cache: Dict[str, Tuple[str, str, bytes, str]] = {}
@@ -273,21 +276,28 @@ _DATE_MDY_PARTS_RE = re.compile(r"^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$")
 
 
 def supplier_initials(proveedor_envase: Any = "AMCOR", proveedor_otro: Any = "") -> str:
-    """Devuelve las siglas de 2 letras del proveedor para el Lote SAP (ej. AMCOR -> AM, VENVIDRIO -> VE)."""
+    """Devuelve las siglas oficiales del proveedor de botellas para el Lote SAP:
+    - AMCOR -> AMR
+    - PROPET -> PRY
+    - ENVASES INDUSTRIALES DEL CENTRO -> EIC
+    """
     prov = _clean_str(proveedor_envase, 40).upper()
-    otro = _clean_str(proveedor_otro, 60).upper()
-    if prov == "OTRO":
-        src = otro or "OT"
-    else:
-        src = prov or "AMCOR"
+    otro = _clean_str(proveedor_otro, 80).upper()
+    src = otro if prov == "OTRO" else (prov or "AMCOR")
+    if "AMCOR" in src or src == "AMR":
+        return "AMR"
+    if "PROPET" in src or src == "PRY":
+        return "PRY"
+    if "ENVASES INDUSTRIALES" in src or "INDUSTRIALES DEL CENTRO" in src or src == "EIC":
+        return "EIC"
     letters = re.sub(r"[^A-Z0-9]", "", src)
     if not letters:
-        return "AM"
-    return letters[:2]
+        return "AMR"
+    return letters[:3]
 
 
 def build_lote_sap(fecha_prod: Any, proveedor_envase: Any = "AMCOR", proveedor_otro: Any = "") -> str:
-    """Genera Lote SAP en formato AAMMDD + siglas del proveedor (ej. 11/23/26 + AMCOR -> 261123AM)."""
+    """Genera Lote SAP en formato AAMMDD + siglas del proveedor (ej. 11/23/26 + AMCOR -> 261123AMR)."""
     s = _clean_str(fecha_prod, 24)
     if not s:
         return ""
