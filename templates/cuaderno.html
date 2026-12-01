@@ -1558,15 +1558,15 @@
         </table>
       </div>
 
-      <!-- Pie del Formato: Analista de Calidad y Facilitador -->
+      <!-- Pie del Formato: Analista y Facilitador -->
       <div class="fo003-footer">
         <div class="meta-line" style="margin:0;">
-          <label for="hdr-analista">Analista de Calidad (<span id="lbl-foot-t-a">T1</span>):</label>
+          <label for="hdr-analista">Analista (<span id="lbl-foot-t-a">T1</span>):</label>
           <input id="hdr-analista" type="text" placeholder="Nombre Analista" class="inline-line-inp" style="flex:1 1 150px;" />
         </div>
         <div class="meta-line" style="margin:0;">
-          <label for="hdr-facilitador">Facilitador / Quien escanea (<span id="lbl-foot-t-f">T1</span>):</label>
-          <input id="hdr-facilitador" type="text" placeholder="Automático al escanear" class="inline-line-inp" style="flex:1 1 150px;" />
+          <label for="hdr-facilitador">Facilitador (<span id="lbl-foot-t-f">T1</span>):</label>
+          <input id="hdr-facilitador" type="text" placeholder="Automático (Pizarra)" class="inline-line-inp" style="flex:1 1 150px;" />
         </div>
       </div>
     </section>
@@ -2169,9 +2169,8 @@
         setInputValueIfIdle('hdr-relevo', h.relevo || '');
         setInputValueIfIdle('hdr-sabor', h.sabor || '');
         setInputValueIfIdle('hdr-material-sap', h.material_sap || '');
-        const rolNow = String((state.user && state.user.rol) || '').toLowerCase();
         setInputValueIfIdle('hdr-analista', h.analista_calidad || '');
-        setInputValueIfIdle('hdr-facilitador', h.facilitador || (rolNow === 'escaner' ? state.actorName : '') || '');
+        setInputValueIfIdle('hdr-facilitador', h.facilitador || (state.pizarra && state.pizarra.facilitador_sugerido) || '');
         $('lbl-foot-t-a').textContent = h.turno;
         $('lbl-foot-t-f').textContent = h.turno;
 

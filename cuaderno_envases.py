@@ -642,11 +642,14 @@ def resolve_pizarra_link(conn: Any, linea: str, grupo_pref: str = "") -> Dict[st
     - En L3 y L4: Despaletizador (slots 0 y 1).
     También obtiene el Relevo del grupo activo.
     """
+    op_cols = conn.table_columns("operadores") if hasattr(conn, "table_columns") else set()
+    has_lineas_cargo = "lineas_cargo" in op_cols
     rows = conn.execute(
-        """
+        f"""
         SELECT id, nombre, columna, puesto, grupo, estado, cambio_grupo, posicion
+               {', lineas_cargo' if has_lineas_cargo else ''}
         FROM operadores
-        WHERE columna IN ('L1', 'L2', 'L3', 'L4', 'RELEVO')
+        WHERE columna IN ('L1', 'L2', 'L3', 'L4', 'RELEVO', 'SUPERVISION')
           AND estado NOT IN ('vacaciones', 'ausente', 'licencia')
         ORDER BY posicion ASC, nombre ASC
         """
@@ -702,6 +705,7 @@ def resolve_pizarra_link(conn: Any, linea: str, grupo_pref: str = "") -> Dict[st
     despaletizadores: List[Dict[str, Any]] = []
     pela_paletas: List[Dict[str, Any]] = []
     relevos: List[Dict[str, Any]] = []
+    supervision_all: List[Dict[str, Any]] = []
 
     for r in rows:
         if not _matches_grp(r):
@@ -709,12 +713,14 @@ def resolve_pizarra_link(conn: Any, linea: str, grupo_pref: str = "") -> Dict[st
         col = r["columna"]
         pos = int(r["posicion"] or 0)
         eg = _effective_group(r)
+        lc_raw = (r["lineas_cargo"] if has_lineas_cargo and "lineas_cargo" in r.keys() else "") or ""
         item = {
             "id": r["id"],
             "nombre": r["nombre"],
             "puesto": r["puesto"] or "",
             "grupo": eg,
             "posicion": pos,
+            "lineas_cargo": lc_raw,
         }
         if uses_pela_paletas and _is_pela_paletas_row(r):
             pela_paletas.append(item)
@@ -724,6 +730,23 @@ def resolve_pizarra_link(conn: Any, linea: str, grupo_pref: str = "") -> Dict[st
                 despaletizadores.append(item)
         elif col == "RELEVO":
             relevos.append(item)
+        elif col == "SUPERVISION":
+            supervision_all.append(item)
+
+    def _sup_matches_linea(it: Dict[str, Any]) -> bool:
+        tokens = [t.strip().upper() for t in str(it.get("lineas_cargo") or "").split(",") if t.strip()]
+        return (linea in tokens) or ("TODAS" in tokens)
+
+    def _sup_is_fac_or_sup(it: Dict[str, Any]) -> bool:
+        pl = str(it.get("puesto") or "").lower()
+        return ("facilitador" in pl) or ("supervisor" in pl)
+
+    facilitadores = (
+        [x for x in supervision_all if _sup_matches_linea(x) and _sup_is_fac_or_sup(x)]
+        or [x for x in supervision_all if _sup_matches_linea(x)]
+        or [x for x in supervision_all if _sup_is_fac_or_sup(x)]
+        or supervision_all
+    )
 
     sugerido_op = ""
     sugerido_rol = ""
@@ -736,6 +759,7 @@ def resolve_pizarra_link(conn: Any, linea: str, grupo_pref: str = "") -> Dict[st
         sugerido_rol = "Despaletizador"
 
     sugerido_relevo = relevos[0]["nombre"] if relevos else ""
+    sugerido_facilitador = " / ".join(f["nombre"] for f in facilitadores[:2]) if facilitadores else ""
 
     return {
         "linea": linea,
@@ -746,9 +770,11 @@ def resolve_pizarra_link(conn: Any, linea: str, grupo_pref: str = "") -> Dict[st
         "puesto_sugerido": sugerido_rol,
         "puesto_vinculado": puesto_vinculado,
         "relevo_sugerido": sugerido_relevo,
+        "facilitador_sugerido": sugerido_facilitador,
         "despaletizadores": despaletizadores,
         "pela_paletas": pela_paletas,
         "relevos": relevos,
+        "facilitadores": facilitadores,
     }
 
 
@@ -770,6 +796,7 @@ def _ensure_or_load_hoja(
         grupo_ini = pizarra_info["grupo_activo"] or "Grupo A"
         op_ini = pizarra_info["operador_sugerido"] or ""
         rel_ini = pizarra_info["relevo_sugerido"] or ""
+        fac_ini = pizarra_info.get("facilitador_sugerido") or ""
         if not create_if_missing:
             virtual_hoja = {
                 "id": hoja_id,
@@ -787,7 +814,7 @@ def _ensure_or_load_hoja(
                 "sabor": "",
                 "material_sap": "",
                 "analista_calidad": "",
-                "facilitador": "",
+                "facilitador": fac_ini,
                 "updated_at": "",
                 "updated_by": "",
             }
@@ -799,7 +826,7 @@ def _ensure_or_load_hoja(
                 proveedor_envase, proveedor_otro, presentacion, sabor, material_sap,
                 analista_calidad, facilitador, updated_at, updated_by
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 'AMCOR', '', ?, '', '', '', '', ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 'AMCOR', '', ?, '', '', '', ?, ?, ?)
             ON CONFLICT (id) DO NOTHING
             """,
             (
@@ -812,6 +839,7 @@ def _ensure_or_load_hoja(
                 op_ini,
                 rel_ini,
                 cfg["default_pres"],
+                fac_ini,
                 now_s,
                 actor,
             ),
@@ -819,25 +847,28 @@ def _ensure_or_load_hoja(
         row = conn.execute("SELECT * FROM cuaderno_hojas WHERE id = ?", (hoja_id,)).fetchone()
     else:
         is_auto = int(row["operador_auto"] if "operador_auto" in row.keys() and row["operador_auto"] is not None else 1) == 1
-        # Si es hoja del día y está casada automáticamente (operador_auto=1), reflejar siempre al Despaletizador actual de la Pizarra
+        # Si es hoja del día y está casada automáticamente (operador_auto=1), reflejar Operador y Facilitador actual de la Pizarra
         if fecha == _today_ymd() and is_auto:
             live_op = pizarra_info["operador_sugerido"]
+            live_fac = pizarra_info.get("facilitador_sugerido") or (row["facilitador"] if "facilitador" in row.keys() else "") or ""
             new_grp = row["grupo"] or pizarra_info["grupo_activo"] or "Grupo A"
-            if live_op != (row["operador"] or "") or new_grp != (row["grupo"] or ""):
+            cur_fac = (row["facilitador"] if "facilitador" in row.keys() else "") or ""
+            if live_op != (row["operador"] or "") or new_grp != (row["grupo"] or "") or live_fac != cur_fac:
                 if create_if_missing:
                     conn.execute(
                         """
                         UPDATE cuaderno_hojas
-                        SET operador = ?, grupo = ?, updated_at = ?
+                        SET operador = ?, grupo = ?, facilitador = ?, updated_at = ?
                         WHERE id = ?
                         """,
-                        (live_op, new_grp, _now_iso(), hoja_id),
+                        (live_op, new_grp, live_fac, _now_iso(), hoja_id),
                     )
                     row = conn.execute("SELECT * FROM cuaderno_hojas WHERE id = ?", (hoja_id,)).fetchone()
                 else:
                     d_row = dict(row)
                     d_row["operador"] = live_op
                     d_row["grupo"] = new_grp
+                    d_row["facilitador"] = live_fac
                     return d_row, pizarra_info
 
     return dict(row), pizarra_info
@@ -855,7 +886,7 @@ def sync_cuaderno_with_pizarra(db_lock: threading.RLock, broadcast_fn: Callable[
         with db_lock:
             with get_db() as conn:
                 hojas_hoy = conn.execute(
-                    "SELECT id, fecha, linea, turno, grupo, operador, operador_auto FROM cuaderno_hojas WHERE fecha = ?",
+                    "SELECT id, fecha, linea, turno, grupo, operador, operador_auto, facilitador FROM cuaderno_hojas WHERE fecha = ?",
                     (today,),
                 ).fetchall()
                 for h in hojas_hoy:
@@ -864,11 +895,12 @@ def sync_cuaderno_with_pizarra(db_lock: threading.RLock, broadcast_fn: Callable[
                         continue
                     piz = resolve_pizarra_link(conn, h["linea"], h["grupo"] or "")
                     nuevo_op = piz["operador_sugerido"]
+                    nuevo_fac = piz.get("facilitador_sugerido") or (h["facilitador"] or "")
                     nuevo_grp = h["grupo"] or piz["grupo_activo"] or "Grupo A"
-                    if nuevo_op != (h["operador"] or "") or nuevo_grp != (h["grupo"] or ""):
+                    if nuevo_op != (h["operador"] or "") or nuevo_grp != (h["grupo"] or "") or nuevo_fac != (h["facilitador"] or ""):
                         conn.execute(
-                            "UPDATE cuaderno_hojas SET operador = ?, grupo = ?, updated_at = ? WHERE id = ?",
-                            (nuevo_op, nuevo_grp, _now_iso(), h["id"]),
+                            "UPDATE cuaderno_hojas SET operador = ?, grupo = ?, facilitador = ?, updated_at = ? WHERE id = ?",
+                            (nuevo_op, nuevo_grp, nuevo_fac, _now_iso(), h["id"]),
                         )
                         updated_payloads.append(build_cuaderno_payload(conn, h["fecha"], h["linea"], h["turno"], "Pizarra"))
         for p in updated_payloads:
@@ -1347,11 +1379,12 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
         ws.cell(excel_row, 29, _excel_safe_text(reg["hora_prod"]) if reg else "")
         ws.cell(excel_row, 33, _excel_safe_text(reg["observacion"]) if reg else "")
 
-    # Pie oficial: Analista de Calidad y Facilitador (T1 / T2 / T3)
+    # Pie oficial: Analista y Facilitador (T1 / T2 / T3)
     foot_r1 = 57 + extra_rows
     foot_r2 = 59 + extra_rows
+    ws.cell(foot_r1, 1, "Analista").font = f_val
     if extra_rows > 0:
-        for fr, label in ((foot_r1, "Analista de Calidad"), (foot_r2, "Facilitador")):
+        for fr, label in ((foot_r1, "Analista"), (foot_r2, "Facilitador")):
             ws.cell(fr, 1, label).font = f_val
             ws.cell(fr, 10, "T 1").font = f_lbl
             _ensure_merged_range(ws, f"J{fr}:K{fr}")
@@ -1391,7 +1424,7 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.page_setup.scale = None
     ws.page_setup.fitToWidth = 1
-    ws.page_setup.fitToHeight = 1
+    ws.page_setup.fitToHeight = 0 if extra_rows > 0 else 1
     ws.sheet_properties.pageSetUpPr.fitToPage = True
 
     return {
@@ -1799,10 +1832,18 @@ def create_cuaderno_blueprint(
                 material_sap = _clean_str(data.get("material_sap", hoja["material_sap"]), 30)
                 if rol in ROLES_CUADERNO_ADMIN:
                     analista_calidad = _clean_str(data.get("analista_calidad", hoja.get("analista_calidad", "")), 80)
-                    facilitador = _clean_str(data.get("facilitador", hoja.get("facilitador", "")), 80)
+                    facilitador = (
+                        pizarra_info.get("facilitador_sugerido") or _clean_str(data.get("facilitador", hoja.get("facilitador", "")), 80)
+                        if (sync_from_pizarra or grupo_changed)
+                        else _clean_str(data.get("facilitador", hoja.get("facilitador", "")), 80)
+                    )
                 else:
                     analista_calidad = hoja.get("analista_calidad", "") or ""
-                    facilitador = hoja.get("facilitador", "") or ""
+                    facilitador = (
+                        pizarra_info.get("facilitador_sugerido") or (hoja.get("facilitador", "") or "")
+                        if (sync_from_pizarra or grupo_changed)
+                        else (hoja.get("facilitador", "") or "")
+                    )
 
                 conn.execute(
                     """
