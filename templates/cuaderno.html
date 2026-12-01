@@ -1362,8 +1362,8 @@
       <form id="form-scan-paleta" autocomplete="off">
         <div class="field-grid">
           <div>
-            <label for="inp-lote-sap" class="form-lbl">Lote SAP (Auto: AAMMDD+Siglas)</label>
-            <input id="inp-lote-sap" type="text" placeholder="Auto ej. 261201LT" class="form-inp" />
+            <label for="inp-lote-sap" class="form-lbl">Lote SAP (Auto: AAMMDD+Prov)</label>
+            <input id="inp-lote-sap" type="text" placeholder="Auto ej. 261201AM" class="form-inp" />
           </div>
           <div>
             <label for="inp-hora-desp" class="form-lbl">Hora Desp. (Auto)</label>
@@ -1869,7 +1869,15 @@
         return state.hoja?.proveedor_envase === 'OTRO' ? 'VL' : 'LT';
       }
 
-      function buildLoteSapClient(fechaProd, prefijo) {
+      function supplierInitialsClient(proveedor, proveedorOtro = '') {
+        const prov = String(proveedor || '').trim().toUpperCase();
+        const otro = String(proveedorOtro || '').trim().toUpperCase();
+        const src = prov === 'OTRO' ? (otro || 'OT') : (prov || 'AMCOR');
+        const clean = src.replace(/[^A-Z0-9]/g, '');
+        return clean ? clean.slice(0, 2) : 'AM';
+      }
+
+      function buildLoteSapClient(fechaProd, proveedor, proveedorOtro = '') {
         const s = String(fechaProd || '').trim();
         if (!s) return '';
         let yy = '';
@@ -1895,14 +1903,19 @@
           }
         }
         if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return '';
-        const pref = String(prefijo || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
-        return `${yy}${String(mm).padStart(2, '0')}${String(dd).padStart(2, '0')}${pref}`;
+        const siglas = supplierInitialsClient(proveedor || state.hoja?.proveedor_envase || 'AMCOR', proveedorOtro || state.hoja?.proveedor_otro || '');
+        return `${yy}${String(mm).padStart(2, '0')}${String(dd).padStart(2, '0')}${siglas}`;
       }
 
       function syncAutoLoteSapInput() {
         const loteEl = $('inp-lote-sap');
         if (!loteEl) return;
-        const autoVal = buildLoteSapClient($('inp-fecha-prod').value, $('sel-prefijo-bull').value);
+        const meta = state.lastDetectedMeta || {};
+        const autoVal = buildLoteSapClient(
+          $('inp-fecha-prod').value,
+          meta.proveedor || state.hoja?.proveedor_envase || 'AMCOR',
+          meta.proveedorOtro || state.hoja?.proveedor_otro || ''
+        );
         if (autoVal) loteEl.value = autoVal;
       }
 
@@ -2011,7 +2024,7 @@
         if (mTime) out.horaProd = `${mTime[1].padStart(2, '0')}:${mTime[2]}`;
         const mDate = rest.match(/\b(\d{2}[/-]\d{2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})\b/);
         if (mDate) out.fechaProd = mDate[1];
-        if (out.fechaProd) out.loteSap = buildLoteSapClient(out.fechaProd, out.prefijo);
+        if (out.fechaProd) out.loteSap = buildLoteSapClient(out.fechaProd, out.proveedor || state.hoja?.proveedor_envase || 'AMCOR', out.proveedorOtro || state.hoja?.proveedor_otro || '');
         return out;
       }
 
@@ -2459,7 +2472,11 @@
         const prevLinea = state.hoja.linea;
         const fechaProdVal = $('inp-fecha-prod').value.trim();
         const prefVal = $('sel-prefijo-bull').value;
-        const autoLoteVal = buildLoteSapClient(fechaProdVal, prefVal) || meta.loteSap || '';
+        const autoLoteVal = buildLoteSapClient(
+          fechaProdVal,
+          meta.proveedor || state.hoja?.proveedor_envase || 'AMCOR',
+          meta.proveedorOtro || state.hoja?.proveedor_otro || ''
+        ) || meta.loteSap || '';
         const loteSapVal = $('inp-lote-sap').value.trim() || autoLoteVal;
         const payloadBody = {
           fecha: state.hoja.fecha,
@@ -2666,8 +2683,8 @@
       function prepareCanvasForOcr(src, opts = {}) {
         const box = opts.cropBox || detectWhiteLabelCropBox(src) || { sx: 0, sy: 0, sw: src.width, sh: src.height };
         const stretchX = opts.stretchX || 1.24;
-        const maxSide = opts.maxSide || 1600;
-        const sc = Math.min(opts.maxScale || 1.8, maxSide / Math.max(box.sw * stretchX, box.sh));
+        const maxSide = opts.maxSide || 1024;
+        const sc = Math.min(opts.maxScale || 1.5, maxSide / Math.max(box.sw * stretchX, box.sh));
         const c = document.createElement('canvas');
         c.width = Math.max(1, Math.round(box.sw * stretchX * sc));
         c.height = Math.max(1, Math.round(box.sh * sc));
@@ -2876,43 +2893,45 @@
         el.classList.toggle('hidden', !msg);
       }
       async function startLabelOcr(canvas) {
-        const { canvas: prepMain, cropBox } = prepareCanvasForOcr(canvas, { stretchX: 1.24 });
-        setOcrStatus('🔎 Leyendo etiqueta blanca completa (línea, origen, SAP, fecha/hora prod., cantidad, operador)…');
+        const { canvas: prepMain, cropBox } = prepareCanvasForOcr(canvas, { stretchX: 1.24, maxSide: 1024 });
+        setOcrStatus('🔎 Leyendo etiqueta blanca...');
         try {
           const w = await getOcrWorker();
           await w.setParameters({ tessedit_pageseg_mode: '6' });
           const r1 = await w.recognize(prepMain);
           let res = parseLabelOcrText((r1 && r1.data && r1.data.text) || '');
 
-          // Pasada 2 rápida si falta fecha, línea o SAP: probar PSM 11 + banda de fecha/hora/cantidad ampliada
-          if (!res.fechaProd || !res.linea || !res.sap) {
-            await w.setParameters({ tessedit_pageseg_mode: '11' });
-            const r2 = await w.recognize(prepMain);
-            res = mergeOcrResults(res, parseLabelOcrText((r2 && r2.data && r2.data.text) || ''));
+          // Si ya tenemos fecha y línea (o SAP), terminar en 1 sola pasada para máxima velocidad
+          if (res.fechaProd && (res.linea || res.sap)) {
+            return res;
           }
           if (!res.fechaProd) {
             const bandBox = {
               sx: cropBox.sx,
               sy: cropBox.sy + Math.floor(cropBox.sh * 0.50),
               sw: cropBox.sw,
-              sh: Math.max(1, Math.round(cropBox.sh * 0.30)),
+              sh: Math.max(1, Math.round(cropBox.sh * 0.28)),
             };
-            const { canvas: prepBand } = prepareCanvasForOcr(canvas, { cropBox: bandBox, stretchX: 1.30, maxScale: 2.4 });
-            await w.setParameters({ tessedit_pageseg_mode: '6' });
+            const { canvas: prepBand } = prepareCanvasForOcr(canvas, { cropBox: bandBox, stretchX: 1.28, maxSide: 840, maxScale: 2.0 });
             const r3 = await w.recognize(prepBand);
             res = mergeOcrResults(res, parseLabelOcrText((r3 && r3.data && r3.data.text) || ''));
           }
-          if (!res.linea || !res.sap) {
+          if (!res.linea && !res.sap) {
             const topBox = {
               sx: cropBox.sx,
               sy: cropBox.sy,
               sw: cropBox.sw,
-              sh: Math.max(1, Math.round(cropBox.sh * 0.42)),
+              sh: Math.max(1, Math.round(cropBox.sh * 0.40)),
             };
-            const { canvas: prepTop } = prepareCanvasForOcr(canvas, { cropBox: topBox, stretchX: 1.26, maxScale: 2.2 });
-            await w.setParameters({ tessedit_pageseg_mode: '6' });
+            const { canvas: prepTop } = prepareCanvasForOcr(canvas, { cropBox: topBox, stretchX: 1.24, maxSide: 840, maxScale: 1.8 });
             const r4 = await w.recognize(prepTop);
             res = mergeOcrResults(res, parseLabelOcrText((r4 && r4.data && r4.data.text) || ''));
+          }
+          if (!res.fechaProd && !res.linea) {
+            await w.setParameters({ tessedit_pageseg_mode: '11' });
+            const r2 = await w.recognize(prepMain);
+            res = mergeOcrResults(res, parseLabelOcrText((r2 && r2.data && r2.data.text) || ''));
+            await w.setParameters({ tessedit_pageseg_mode: '6' });
           }
           return res;
         } catch (_) {
@@ -2953,7 +2972,11 @@
           proveedorOtro: (o && o.proveedorOtro) || (barParsed && barParsed.proveedorOtro) || '',
           sabor: (o && o.sabor) || (barParsed && barParsed.sabor) || '',
         };
-        merged.loteSap = buildLoteSapClient(merged.fechaProd, merged.prefijo);
+        merged.loteSap = buildLoteSapClient(
+          merged.fechaProd,
+          merged.proveedor || state.hoja?.proveedor_envase || 'AMCOR',
+          merged.proveedorOtro || state.hoja?.proveedor_otro || ''
+        );
         state.lastDetectedMeta = merged;
 
         if (merged.prefijo) ensurePrefixOption($('sel-prefijo-bull'), merged.prefijo);
@@ -3205,6 +3228,8 @@
           box.classList.remove('hidden');
 
           const canScanLive = ('BarcodeDetector' in window) || Boolean(window.ZXing);
+          // Pre-cargar el motor OCR mientras se encuadra la etiqueta para que la subida sea casi instantánea
+          getOcrWorker().catch(() => {});
           if (canScanLive) {
             $('camera-status-txt').textContent = 'Encuadra toda la etiqueta blanca (auto-captura al detectar barra)...';
             const scanCanvas = document.createElement('canvas');
@@ -3213,27 +3238,27 @@
               if (busy || video.readyState < 2 || !video.videoWidth) return;
               busy = true;
               try {
-                const maxW = 1080;
+                const maxW = 800;
                 const sc = Math.min(1, maxW / video.videoWidth);
                 scanCanvas.width = Math.max(1, Math.round(video.videoWidth * sc));
                 scanCanvas.height = Math.max(1, Math.round(video.videoHeight * sc));
                 scanCanvas.getContext('2d', { willReadFrequently: true }).drawImage(video, 0, 0, scanCanvas.width, scanCanvas.height);
                 const rawValues = await decodeBarcodesFromCanvas(scanCanvas, false);
                 if (rawValues.length > 0) {
-                  // Capturar el cuadro completo de alta resolución para OCR + foto comprimida web
+                  // Capturar el cuadro completo para OCR rápido + foto comprimida web
                   const hiCanvas = document.createElement('canvas');
-                  const hiScale = Math.min(1, 1600 / Math.max(video.videoWidth, video.videoHeight));
+                  const hiScale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
                   hiCanvas.width = Math.max(1, Math.round(video.videoWidth * hiScale));
                   hiCanvas.height = Math.max(1, Math.round(video.videoHeight * hiScale));
                   hiCanvas.getContext('2d', { willReadFrequently: true }).drawImage(video, 0, 0, hiCanvas.width, hiCanvas.height);
                   setBullPhoto(compressLabelPhotoForWeb(hiCanvas));
                   stopCameraScanner();
-                  showToast('Etiqueta detectada — leyendo datos y subiendo automáticamente...', '#0284c7');
+                  showToast('Etiqueta detectada — subiendo automáticamente...', '#0284c7');
                   await processLabelCanvas(hiCanvas, 'Etiqueta capturada.', { preDecodedCodes: rawValues });
                 }
               } catch (_) {}
               busy = false;
-            }, 320);
+            }, 180);
           } else {
             $('camera-status-txt').textContent = 'Cámara lista: encuadra la etiqueta blanca y pulsa Capturar Etiqueta.';
           }

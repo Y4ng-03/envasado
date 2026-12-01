@@ -1393,14 +1393,14 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             self.assertEqual(parsed_vl["codigo_bull"], "G2853755")
             self.assertEqual(parsed_vl["origen_planta"], "Valencia")
 
-            # Escaneo 2: Etiqueta VL numérica, genera automáticamente Lote SAP desde fecha_prod + prefijo ('260904VL')
+            # Escaneo 2: Etiqueta VL numérica (AMCOR), genera automáticamente Lote SAP desde fecha_prod + siglas proveedor ('260904AM')
             r_s2 = self.client.post(
                 "/api/cuaderno/registros",
                 json={"fecha": today_str, "linea": "L4", "turno": cur_turno, "raw_barcode": "VL62477488 09/04/26 23:19"},
                 headers={"X-CSRF-Token": csrf_scan},
             )
             self.assertEqual(r_s2.status_code, 201)
-            self.assertEqual(r_s2.get_json()["registros"][1]["lote_sap"], "260904VL")
+            self.assertEqual(r_s2.get_json()["registros"][1]["lote_sap"], "260904AM")
 
             # Escaneo en Línea 2 (1500 ml) con proveedor OTRO y etiqueta real 50033037 / LTG2976017 y prefijo de otro proveedor
             r_l2_hdr = self.client.patch(
@@ -1931,14 +1931,14 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
     def test_cuaderno_lote_sap_yymmdd_prefijo_and_auto_redirect_all_lines(self):
         import cuaderno_envases as _ce
 
-        # 1) Formato Lote SAP: AAMMDD + siglas del proveedor (ej. 12/01/26 + LT -> 261201LT)
-        self.assertEqual(_ce.build_lote_sap("12/01/26", "LT"), "261201LT")
-        self.assertEqual(_ce.build_lote_sap("11/18/26", "LT"), "261118LT")
-        self.assertEqual(_ce.build_lote_sap("12/16/18", "LT"), "181216LT")
-        self.assertEqual(_ce.build_lote_sap("10/12/26", "VL"), "261012VL")
-        self.assertEqual(_ce.build_lote_sap("2026-12-01", "LT"), "261201LT")
-        self.assertEqual(_ce.build_lote_sap("18/11/26", "VL"), "261118VL")
-        self.assertEqual(_ce.build_lote_sap("", "LT"), "")
+        # 1) Formato Lote SAP: AAMMDD + siglas del proveedor (ej. 11/23/26 + AMCOR -> 261123AM, VENVIDRIO -> 261123VE)
+        self.assertEqual(_ce.build_lote_sap("12/01/26", "AMCOR"), "261201AM")
+        self.assertEqual(_ce.build_lote_sap("11/23/26", "AMCOR"), "261123AM")
+        self.assertEqual(_ce.build_lote_sap("12/16/18", "AMCOR"), "181216AM")
+        self.assertEqual(_ce.build_lote_sap("10/12/26", "OTRO", "VENVIDRIO"), "261012VE")
+        self.assertEqual(_ce.build_lote_sap("2026-12-01", "OTRO", "PLASTIPAK"), "261201PL")
+        self.assertEqual(_ce.build_lote_sap("18/11/26", "AMCOR"), "261118AM")
+        self.assertEqual(_ce.build_lote_sap("", "AMCOR"), "")
 
         with db_compat.get_db() as conn:
             db_compat.upsert_user(conn, "admin_lote", "AdminPass#2026", "Admin Lote", rol="admin")
@@ -1953,15 +1953,15 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
         today_str = app_module.today_iso()
         cur_turno = _ce._infer_current_turno()
 
-        # 2) Redirección automática por presentación/sabor y Lote SAP automático desde fecha de producción
+        # 2) Redirección automática por presentación/sabor y Lote SAP automático (AAMMDD + siglas proveedor)
         cases = [
             # (start_linea, raw_barcode, expected_linea, expected_lote_sap, expected_bull)
-            ("L1", "50039501 F,WT,500ML SPARKLING AMCOR 12/01/26 08:15 VLG8800001", "L4", "261201VL", "G8800001"),
-            ("L1", "50034396 F,WT,5L,390 AMCOR 12/01/26 08:20 LTG8800002", "L3", "261201LT", "G8800002"),
-            ("L1", "50028404 SERVSOPF,WT,600ML3040 AMCOR 12/16/18 05:37 LT88000003", "L2", "181216LT", "88000003"),
-            ("L1", "50034443 F,WT,600ML,3040,17G, MINALBATR,CL,29/25 3040 4515PK01 11/23/26 09:12 LTG3279556 BLANCOAN", "L2", "261123LT", "G3279556"),
-            ("L1", "50033037 F,WT,1.5L AMCOR 12/01/26 08:25 VLG8800004", "L2", "261201VL", "G8800004"),
-            ("L4", "F,WT,355ML MINALBA AMCOR 12/01/26 08:30 LTG8800005", "L1", "261201LT", "G8800005"),
+            ("L1", "50039501 F,WT,500ML SPARKLING AMCOR 12/01/26 08:15 VLG8800001", "L4", "261201AM", "G8800001"),
+            ("L1", "50034396 F,WT,5L,390 AMCOR 12/01/26 08:20 LTG8800002", "L3", "261201AM", "G8800002"),
+            ("L1", "50028404 SERVSOPF,WT,600ML3040 AMCOR 12/16/18 05:37 LT88000003", "L2", "181216AM", "88000003"),
+            ("L1", "50034443 F,WT,600ML,3040,17G, MINALBATR,CL,29/25 3040 4515PK01 11/23/26 09:12 LTG3279556 BLANCOAN", "L2", "261123AM", "G3279556"),
+            ("L1", "50033037 F,WT,1.5L AMCOR 12/01/26 08:25 VLG8800004", "L2", "261201AM", "G8800004"),
+            ("L4", "F,WT,355ML MINALBA VENVIDRIO 12/01/26 08:30 LTG8800005", "L1", "261201VE", "G8800005"),
         ]
         created_reg_ids = []
         created_hoja_ids = set()

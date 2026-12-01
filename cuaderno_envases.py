@@ -58,7 +58,7 @@ LINEA_DEFAULTS: Dict[str, Dict[str, Any]] = {
         ],
         "default_pres": "355 ml",
         "tiene_sabor": False,
-        "guia": {"lote": "181216LT", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "83505072", "fecha_prod": "12/16/18", "hora_p": "05:37:00"},
+        "guia": {"lote": "181216AM", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "83505072", "fecha_prod": "12/16/18", "hora_p": "05:37:00"},
     },
     "L2": {
         "nombre": "Línea 2",
@@ -69,7 +69,7 @@ LINEA_DEFAULTS: Dict[str, Dict[str, Any]] = {
         ],
         "default_pres": "600 ml",
         "tiene_sabor": False,
-        "guia": {"lote": "181216LT", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "83505072", "fecha_prod": "12/16/18", "hora_p": "05:37:00"},
+        "guia": {"lote": "181216AM", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "83505072", "fecha_prod": "12/16/18", "hora_p": "05:37:00"},
     },
     "L3": {
         "nombre": "Línea 3",
@@ -79,7 +79,7 @@ LINEA_DEFAULTS: Dict[str, Dict[str, Any]] = {
         ],
         "default_pres": "5 Litros (5L)",
         "tiene_sabor": False,
-        "guia": {"lote": "261118LT", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "G3228973", "fecha_prod": "11/18/26", "hora_p": "09:23:00"},
+        "guia": {"lote": "261118AM", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "G3228973", "fecha_prod": "11/18/26", "hora_p": "09:23:00"},
     },
     "L4": {
         "nombre": "Línea 4",
@@ -90,7 +90,7 @@ LINEA_DEFAULTS: Dict[str, Dict[str, Any]] = {
         ],
         "default_pres": "500 ml",
         "tiene_sabor": True,
-        "guia": {"lote": "191017VL", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "91916156", "fecha_prod": "2019-10-17", "hora_p": "07:49:00"},
+        "guia": {"lote": "191017AM", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "91916156", "fecha_prod": "2019-10-17", "hora_p": "07:49:00"},
     },
 }
 
@@ -272,8 +272,22 @@ _DATE_YMD_PARTS_RE = re.compile(r"^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})$")
 _DATE_MDY_PARTS_RE = re.compile(r"^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$")
 
 
-def build_lote_sap(fecha_prod: Any, prefijo_proveedor: Any = "LT") -> str:
-    """Genera Lote SAP en formato YYMMDD + siglas del proveedor (ej. 12/01/26 + LT -> 261201LT)."""
+def supplier_initials(proveedor_envase: Any = "AMCOR", proveedor_otro: Any = "") -> str:
+    """Devuelve las siglas de 2 letras del proveedor para el Lote SAP (ej. AMCOR -> AM, VENVIDRIO -> VE)."""
+    prov = _clean_str(proveedor_envase, 40).upper()
+    otro = _clean_str(proveedor_otro, 60).upper()
+    if prov == "OTRO":
+        src = otro or "OT"
+    else:
+        src = prov or "AMCOR"
+    letters = re.sub(r"[^A-Z0-9]", "", src)
+    if not letters:
+        return "AM"
+    return letters[:2]
+
+
+def build_lote_sap(fecha_prod: Any, proveedor_envase: Any = "AMCOR", proveedor_otro: Any = "") -> str:
+    """Genera Lote SAP en formato AAMMDD + siglas del proveedor (ej. 11/23/26 + AMCOR -> 261123AM)."""
     s = _clean_str(fecha_prod, 24)
     if not s:
         return ""
@@ -298,8 +312,8 @@ def build_lote_sap(fecha_prod: Any, prefijo_proveedor: Any = "LT") -> str:
             mm, dd = p1, p2
     if not (1 <= mm <= 12 and 1 <= dd <= 31):
         return ""
-    pref = _normalize_prefix(prefijo_proveedor, "")
-    return f"{yy}{mm:02d}{dd:02d}{pref}"
+    siglas = supplier_initials(proveedor_envase, proveedor_otro)
+    return f"{yy}{mm:02d}{dd:02d}{siglas}"
 
 
 def _effective_group(row: Any) -> str:
@@ -544,7 +558,7 @@ def parse_bull_barcode(raw_text: str, default_pref: str = "LT") -> Dict[str, str
         out["fecha_prod"] = m_date.group(1)
 
     if out["fecha_prod"]:
-        out["lote_sap"] = build_lote_sap(out["fecha_prod"], out["prefijo_proveedor"])
+        out["lote_sap"] = build_lote_sap(out["fecha_prod"], out["proveedor_detectado"] or "AMCOR", out["proveedor_otro_detectado"])
 
     return out
 
@@ -1906,7 +1920,11 @@ def create_cuaderno_blueprint(
                 next_num = int((max_row["m"] if max_row and max_row["m"] is not None else 0)) + 1
 
                 if not lote_sap:
-                    lote_sap = build_lote_sap(fecha_prod, pref)
+                    lote_sap = build_lote_sap(
+                        fecha_prod,
+                        parsed.get("proveedor_detectado") or hoja.get("proveedor_envase") or "AMCOR",
+                        parsed.get("proveedor_otro_detectado") or hoja.get("proveedor_otro") or "",
+                    )
 
                 if not lote_sap:
                     prev_lote_row = conn.execute(
@@ -1997,7 +2015,7 @@ def create_cuaderno_blueprint(
                 fecha_prod = _clean_str(data.get("fecha_prod", reg["fecha_prod"]), 20)
                 hora_prod = _clean_str(data.get("hora_prod", reg["hora_prod"]), 16)
                 if not lote_sap and fecha_prod:
-                    lote_sap = build_lote_sap(fecha_prod, pref)
+                    lote_sap = build_lote_sap(fecha_prod, hoja["proveedor_envase"] or "AMCOR", hoja["proveedor_otro"] or "")
                 observacion = _clean_str(data.get("observacion", reg["observacion"]), 180)
                 reg_keys = reg.keys() if hasattr(reg, "keys") else []
                 cantidad = _clean_str(data.get("cantidad", reg["cantidad"] if "cantidad" in reg_keys else ""), 12)
