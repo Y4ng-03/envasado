@@ -58,7 +58,7 @@ LINEA_DEFAULTS: Dict[str, Dict[str, Any]] = {
         ],
         "default_pres": "355 ml",
         "tiene_sabor": False,
-        "guia": {"lote": "26/10/18", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "83505072", "fecha_prod": "12/16/18", "hora_p": "05:37:00"},
+        "guia": {"lote": "181216LT", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "83505072", "fecha_prod": "12/16/18", "hora_p": "05:37:00"},
     },
     "L2": {
         "nombre": "Línea 2",
@@ -69,7 +69,7 @@ LINEA_DEFAULTS: Dict[str, Dict[str, Any]] = {
         ],
         "default_pres": "600 ml",
         "tiene_sabor": False,
-        "guia": {"lote": "26/10/18", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "83505072", "fecha_prod": "12/16/18", "hora_p": "05:37:00"},
+        "guia": {"lote": "181216LT", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "83505072", "fecha_prod": "12/16/18", "hora_p": "05:37:00"},
     },
     "L3": {
         "nombre": "Línea 3",
@@ -79,7 +79,7 @@ LINEA_DEFAULTS: Dict[str, Dict[str, Any]] = {
         ],
         "default_pres": "5 Litros (5L)",
         "tiene_sabor": False,
-        "guia": {"lote": "26/10/18", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "G3228973", "fecha_prod": "11/18/26", "hora_p": "09:23:00"},
+        "guia": {"lote": "261118LT", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "G3228973", "fecha_prod": "11/18/26", "hora_p": "09:23:00"},
     },
     "L4": {
         "nombre": "Línea 4",
@@ -90,7 +90,7 @@ LINEA_DEFAULTS: Dict[str, Dict[str, Any]] = {
         ],
         "default_pres": "500 ml",
         "tiene_sabor": True,
-        "guia": {"lote": "26/10/18", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "91916156", "fecha_prod": "2019-10-17", "hora_p": "07:49:00"},
+        "guia": {"lote": "191017VL", "hora_desp": "11:00:00", "pref": "LT/VL", "bull": "91916156", "fecha_prod": "2019-10-17", "hora_p": "07:49:00"},
     },
 }
 
@@ -120,7 +120,7 @@ _AMCOR_UPPER_BAR_RE = re.compile(r"\b0?(115|111)(\d)(\d{7})\b")
 _DIGITS_8_RE = re.compile(r"\b([A-Z]?\d{7,8})\b", re.IGNORECASE)
 _TIME_HHMM_RE = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?\b")
 _DATE_PRINT_RE = re.compile(r"\b(\d{2}[/-]\d{2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})\b")
-_SPARKLING_RE = re.compile(r"\bSPARKLING\b", re.IGNORECASE)
+_SPARKLING_RE = re.compile(r"\bSPARKL[I1L]NG\b", re.IGNORECASE)
 _CANT_PK_RE = re.compile(r"\b(\d{2,5})\s+\d{3,5}[A-Z]{2}\d{1,3}\b", re.IGNORECASE)
 _CANT_LBL_RE = re.compile(r"CANTIDAD\s*[:.]?\s*(\d{2,5})\b", re.IGNORECASE)
 _OP_LBL_RE = re.compile(r"OPERADOR\s*[:.]?\s*([A-Z]{4,14})\b", re.IGNORECASE)
@@ -133,12 +133,12 @@ SAP_MATERIAL_CATALOG: Dict[str, Dict[str, str]] = {
 }
 
 _PRES_DETECT_RULES: Tuple[Tuple[re.Pattern, str, str], ...] = (
-    (re.compile(r"(?:^|[^0-9])(?:1[.,]5\s*(?:LT|L)|1500\s*ML)(?=$|[^A-Z])", re.IGNORECASE), "L2", "1500 ml"),
-    (re.compile(r"(?:^|[^0-9])(?:5\s*(?:LT|L|LITROS?)|5000\s*ML)(?=$|[^A-Z])", re.IGNORECASE), "L3", "5 Litros (5L)"),
-    (re.compile(r"(?:^|[^0-9])(?:1(?:[.,]0)?\s*(?:LT|L|LITRO)|1000\s*ML)(?=$|[^A-Z])", re.IGNORECASE), "L4", "1000 ml"),
-    (re.compile(r"(?:^|[^0-9])(?:600\s*ML|0[.,]6\s*(?:LT|L))(?=$|[^A-Z])", re.IGNORECASE), "L2", "600 ml"),
-    (re.compile(r"(?:^|[^0-9])(?:500\s*ML|0[.,]5\s*(?:LT|L))(?=$|[^A-Z])", re.IGNORECASE), "L4", "500 ml"),
-    (re.compile(r"(?:^|[^0-9])(?:355\s*ML|0[.,]355\s*(?:LT|L))(?=$|[^A-Z])", re.IGNORECASE), "L1", "355 ml"),
+    (re.compile(r"(?:^|[^0-9.,]|[^0-9][.,])(?:1[.,]5\s*(?:LITROS?|LTS?|LT|L)|1500\s*ML)(?=$|[^A-Z])", re.IGNORECASE), "L2", "1500 ml"),
+    (re.compile(r"(?:^|[^0-9.,]|[^0-9][.,])(?:5\s*(?:LITROS?|LTS?|LT|L)|5000\s*ML)(?=$|[^A-Z])", re.IGNORECASE), "L3", "5 Litros (5L)"),
+    (re.compile(r"(?:^|[^0-9.,]|[^0-9][.,])(?:1(?:[.,]0)?\s*(?:LITRO|LT|L)|1000\s*ML)(?=$|[^A-Z])", re.IGNORECASE), "L4", "1000 ml"),
+    (re.compile(r"(?:^|[^0-9.,]|[^0-9][.,])(?:600\s*ML|0[.,]6\s*(?:LTS?|LT|L))(?=$|[^A-Z])", re.IGNORECASE), "L2", "600 ml"),
+    (re.compile(r"(?:^|[^0-9.,]|[^0-9][.,])(?:500\s*ML|0[.,]5\s*(?:LTS?|LT|L))(?=$|[^A-Z])", re.IGNORECASE), "L4", "500 ml"),
+    (re.compile(r"(?:^|[^0-9.,]|[^0-9][.,])(?:355\s*ML|0[.,]355\s*(?:LTS?|LT|L))(?=$|[^A-Z])", re.IGNORECASE), "L1", "355 ml"),
 )
 _SUPPLIER_AMCOR_RE = re.compile(r"\bAMCOR\b", re.IGNORECASE)
 _SUPPLIER_OTRO_RE = re.compile(r"\b(VENVIDRIO|PLASTIPAK|ENVASES(?:\s+\w+)?|SMURFIT|ALPLA|CROWN|OWENS)\b", re.IGNORECASE)
@@ -265,6 +265,40 @@ def _clean_bull_code(raw_bull: Any) -> str:
     if s.startswith(("VL", "LT", "OT")) and len(s) >= 8:
         s = s[2:]
     return s[:8] if len(s) > 8 else s
+
+
+_DATE_YMD_PARTS_RE = re.compile(r"^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})$")
+_DATE_MDY_PARTS_RE = re.compile(r"^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$")
+
+
+def build_lote_sap(fecha_prod: Any, prefijo_proveedor: Any = "LT") -> str:
+    """Genera Lote SAP en formato YYMMDD + siglas del proveedor (ej. 12/01/26 + LT -> 261201LT)."""
+    s = _clean_str(fecha_prod, 24)
+    if not s:
+        return ""
+    yy = ""
+    mm = 0
+    dd = 0
+    m_ymd = _DATE_YMD_PARTS_RE.match(s)
+    if m_ymd:
+        yy = m_ymd.group(1)[-2:]
+        mm = int(m_ymd.group(2))
+        dd = int(m_ymd.group(3))
+    else:
+        m_mdy = _DATE_MDY_PARTS_RE.match(s)
+        if not m_mdy:
+            return ""
+        p1 = int(m_mdy.group(1))
+        p2 = int(m_mdy.group(2))
+        yy = m_mdy.group(3)[-2:]
+        if p1 > 12 and 1 <= p2 <= 12:
+            dd, mm = p1, p2
+        else:
+            mm, dd = p1, p2
+    if not (1 <= mm <= 12 and 1 <= dd <= 31):
+        return ""
+    pref = _normalize_prefix(prefijo_proveedor, "")
+    return f"{yy}{mm:02d}{dd:02d}{pref}"
 
 
 def _effective_group(row: Any) -> str:
@@ -396,6 +430,7 @@ def parse_bull_barcode(raw_text: str, default_pref: str = "LT") -> Dict[str, str
         "codigo_bull": "",
         "fecha_prod": "",
         "hora_prod": "",
+        "lote_sap": "",
         "material_sap": "",
         "linea_detectada": "",
         "presentacion_detectada": "",
@@ -423,8 +458,8 @@ def parse_bull_barcode(raw_text: str, default_pref: str = "LT") -> Dict[str, str
 
     if _SPARKLING_RE.search(s):
         out["sabor_detectado"] = "Sparkling"
-        if not out["linea_detectada"]:
-            out["linea_detectada"] = "L4"
+        out["linea_detectada"] = "L4"
+        if not out["presentacion_detectada"]:
             out["presentacion_detectada"] = "500 ml"
 
     if _SUPPLIER_AMCOR_RE.search(s):
@@ -506,6 +541,9 @@ def parse_bull_barcode(raw_text: str, default_pref: str = "LT") -> Dict[str, str
     m_date = _DATE_PRINT_RE.search(rest)
     if m_date:
         out["fecha_prod"] = m_date.group(1)
+
+    if out["fecha_prod"]:
+        out["lote_sap"] = build_lote_sap(out["fecha_prod"], out["prefijo_proveedor"])
 
     return out
 
@@ -1853,6 +1891,9 @@ def create_cuaderno_blueprint(
                 next_num = int((max_row["m"] if max_row and max_row["m"] is not None else 0)) + 1
 
                 if not lote_sap:
+                    lote_sap = build_lote_sap(fecha_prod, pref)
+
+                if not lote_sap:
                     prev_lote_row = conn.execute(
                         "SELECT lote_sap FROM cuaderno_registros WHERE hoja_id = ? AND lote_sap != '' ORDER BY num_item DESC LIMIT 1",
                         (hoja_id,),
@@ -1940,6 +1981,8 @@ def create_cuaderno_blueprint(
                 hora_desp = _clean_str(data.get("hora_desp", reg["hora_desp"]), 16)
                 fecha_prod = _clean_str(data.get("fecha_prod", reg["fecha_prod"]), 20)
                 hora_prod = _clean_str(data.get("hora_prod", reg["hora_prod"]), 16)
+                if not lote_sap and fecha_prod:
+                    lote_sap = build_lote_sap(fecha_prod, pref)
                 observacion = _clean_str(data.get("observacion", reg["observacion"]), 180)
                 reg_keys = reg.keys() if hasattr(reg, "keys") else []
                 cantidad = _clean_str(data.get("cantidad", reg["cantidad"] if "cantidad" in reg_keys else ""), 12)

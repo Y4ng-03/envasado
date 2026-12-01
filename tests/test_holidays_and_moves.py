@@ -1393,14 +1393,14 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             self.assertEqual(parsed_vl["codigo_bull"], "G2853755")
             self.assertEqual(parsed_vl["origen_planta"], "Valencia")
 
-            # Escaneo 2: Etiqueta VL numérica, hereda automáticamente el último Lote SAP ('260904')
+            # Escaneo 2: Etiqueta VL numérica, genera automáticamente Lote SAP desde fecha_prod + prefijo ('260904VL')
             r_s2 = self.client.post(
                 "/api/cuaderno/registros",
                 json={"fecha": today_str, "linea": "L4", "turno": cur_turno, "raw_barcode": "VL62477488 09/04/26 23:19"},
                 headers={"X-CSRF-Token": csrf_scan},
             )
             self.assertEqual(r_s2.status_code, 201)
-            self.assertEqual(r_s2.get_json()["registros"][1]["lote_sap"], "260904")
+            self.assertEqual(r_s2.get_json()["registros"][1]["lote_sap"], "260904VL")
 
             # Escaneo en Línea 2 (1500 ml) con proveedor OTRO y etiqueta real 50033037 / LTG2976017 y prefijo de otro proveedor
             r_l2_hdr = self.client.patch(
@@ -1927,6 +1927,76 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
         self.assertIn('id="modal-calendario"', idx_html)
         self.assertIn('/api/historial/calendario', idx_html)
         self.assertIn('/api/historial/snapshot', idx_html)
+
+    def test_cuaderno_lote_sap_yymmdd_prefijo_and_auto_redirect_all_lines(self):
+        import cuaderno_envases as _ce
+
+        # 1) Formato Lote SAP: AAMMDD + siglas del proveedor (ej. 12/01/26 + LT -> 261201LT)
+        self.assertEqual(_ce.build_lote_sap("12/01/26", "LT"), "261201LT")
+        self.assertEqual(_ce.build_lote_sap("11/18/26", "LT"), "261118LT")
+        self.assertEqual(_ce.build_lote_sap("12/16/18", "LT"), "181216LT")
+        self.assertEqual(_ce.build_lote_sap("10/12/26", "VL"), "261012VL")
+        self.assertEqual(_ce.build_lote_sap("2026-12-01", "LT"), "261201LT")
+        self.assertEqual(_ce.build_lote_sap("18/11/26", "VL"), "261118VL")
+        self.assertEqual(_ce.build_lote_sap("", "LT"), "")
+
+        with db_compat.get_db() as conn:
+            db_compat.upsert_user(conn, "admin_lote", "AdminPass#2026", "Admin Lote", rol="admin")
+        with self.client.session_transaction() as _s:
+            _s.clear()
+        resp = self.client.get("/login")
+        m = __import__("re").search(r'name="csrf_token"\s+value="([^"]+)"', resp.get_data(as_text=True))
+        login_csrf = m.group(1) if m else ""
+        self.client.post("/login", data={"username": "admin_lote", "password": "AdminPass#2026", "csrf_token": login_csrf})
+        csrf = self.client.get("/api/auth/me").get_json()["csrf_token"]
+
+        today_str = app_module.today_iso()
+        cur_turno = _ce._infer_current_turno()
+
+        # 2) Redirección automática por presentación/sabor y Lote SAP automático desde fecha de producción
+        cases = [
+            # (start_linea, raw_barcode, expected_linea, expected_lote_sap, expected_bull)
+            ("L1", "50039501 F,WT,500ML SPARKLING AMCOR 12/01/26 08:15 VLG8800001", "L4", "261201VL", "G8800001"),
+            ("L1", "50034396 F,WT,5L,390 AMCOR 12/01/26 08:20 LTG8800002", "L3", "261201LT", "G8800002"),
+            ("L1", "50028404 SERVSOPF,WT,600ML3040 AMCOR 12/16/18 05:37 LT88000003", "L2", "181216LT", "88000003"),
+            ("L1", "50033037 F,WT,1.5L AMCOR 12/01/26 08:25 VLG8800004", "L2", "261201VL", "G8800004"),
+            ("L4", "F,WT,355ML MINALBA AMCOR 12/01/26 08:30 LTG8800005", "L1", "261201LT", "G8800005"),
+        ]
+        created_reg_ids = []
+        created_hoja_ids = set()
+        try:
+            for start_ln, raw_bc, exp_ln, exp_lote, exp_bull in cases:
+                r = self.client.post(
+                    "/api/cuaderno/registros",
+                    json={
+                        "fecha": today_str,
+                        "linea": start_ln,
+                        "turno": cur_turno,
+                        "auto_detect_linea": True,
+                        "raw_barcode": raw_bc,
+                    },
+                    headers={"X-CSRF-Token": csrf},
+                )
+                self.assertEqual(r.status_code, 201, msg=f"Falló caso {exp_bull}: {r.get_data(as_text=True)}")
+                body = r.get_json()
+                self.assertEqual(body["hoja"]["linea"], exp_ln)
+                self.assertEqual(body.get("redirigido_desde_linea"), start_ln)
+                reg = next(x for x in body["registros"] if x["codigo_bull"] == exp_bull)
+                self.assertEqual(reg["lote_sap"], exp_lote)
+                created_reg_ids.append(reg["id"])
+                created_hoja_ids.add(body["hoja"]["id"])
+        finally:
+            for rid in created_reg_ids:
+                self.client.delete(f"/api/cuaderno/registros/{rid}", headers={"X-CSRF-Token": csrf})
+            with db_compat.get_db() as conn:
+                for hid in created_hoja_ids:
+                    conn.execute("DELETE FROM cuaderno_hojas WHERE id = ?", (hid,))
+
+        # 3) Verificar helpers de Lote SAP automático y auto-envío en cuaderno.html
+        cuad_html = (ROOT / "templates" / "cuaderno.html").read_text(encoding="utf-8")
+        self.assertIn("buildLoteSapClient", cuad_html)
+        self.assertIn("syncAutoLoteSapInput", cuad_html)
+        self.assertIn("quickAutoSubmitTimer", cuad_html)
 
 
 if __name__ == "__main__":

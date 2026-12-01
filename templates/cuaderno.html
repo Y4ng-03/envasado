@@ -1362,8 +1362,8 @@
       <form id="form-scan-paleta" autocomplete="off">
         <div class="field-grid">
           <div>
-            <label for="inp-lote-sap" class="form-lbl">Lote SAP (opcional)</label>
-            <input id="inp-lote-sap" type="text" placeholder="Opcional (Polar)" class="form-inp" />
+            <label for="inp-lote-sap" class="form-lbl">Lote SAP (Auto: AAMMDD+Siglas)</label>
+            <input id="inp-lote-sap" type="text" placeholder="Auto ej. 261201LT" class="form-inp" />
           </div>
           <div>
             <label for="inp-hora-desp" class="form-lbl">Hora Desp. (Auto)</label>
@@ -1869,6 +1869,43 @@
         return state.hoja?.proveedor_envase === 'OTRO' ? 'VL' : 'LT';
       }
 
+      function buildLoteSapClient(fechaProd, prefijo) {
+        const s = String(fechaProd || '').trim();
+        if (!s) return '';
+        let yy = '';
+        let mm = 0;
+        let dd = 0;
+        const mYmd = s.match(/^(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})$/);
+        if (mYmd) {
+          yy = mYmd[1].slice(-2);
+          mm = parseInt(mYmd[2], 10);
+          dd = parseInt(mYmd[3], 10);
+        } else {
+          const mMdy = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/);
+          if (!mMdy) return '';
+          const p1 = parseInt(mMdy[1], 10);
+          const p2 = parseInt(mMdy[2], 10);
+          yy = mMdy[3].slice(-2);
+          if (p1 > 12 && p2 >= 1 && p2 <= 12) {
+            dd = p1;
+            mm = p2;
+          } else {
+            mm = p1;
+            dd = p2;
+          }
+        }
+        if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return '';
+        const pref = String(prefijo || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+        return `${yy}${String(mm).padStart(2, '0')}${String(dd).padStart(2, '0')}${pref}`;
+      }
+
+      function syncAutoLoteSapInput() {
+        const loteEl = $('inp-lote-sap');
+        if (!loteEl) return;
+        const autoVal = buildLoteSapClient($('inp-fecha-prod').value, $('sel-prefijo-bull').value);
+        if (autoVal) loteEl.value = autoVal;
+      }
+
       function parseSmartBarcodeClient(raw) {
         const s = String(raw || '').trim();
         const fallbackPref = defaultPrefixForSupplier();
@@ -1877,6 +1914,7 @@
           bull: '',
           fechaProd: '',
           horaProd: '',
+          loteSap: '',
           sap: '',
           linea: '',
           presentacion: '',
@@ -1896,12 +1934,12 @@
         }
 
         const presRules = [
-          [/(?:^|[^0-9])(?:1[.,]5\s*(?:LT|L)|1500\s*ML)(?=$|[^A-Z])/i, 'L2', '1500 ml'],
-          [/(?:^|[^0-9])(?:5\s*(?:LT|L|LITROS?)|5000\s*ML)(?=$|[^A-Z])/i, 'L3', '5 Litros (5L)'],
-          [/(?:^|[^0-9])(?:1(?:[.,]0)?\s*(?:LT|L|LITRO)|1000\s*ML)(?=$|[^A-Z])/i, 'L4', '1000 ml'],
-          [/(?:^|[^0-9])(?:600\s*ML|0[.,]6\s*(?:LT|L))(?=$|[^A-Z])/i, 'L2', '600 ml'],
-          [/(?:^|[^0-9])(?:500\s*ML|0[.,]5\s*(?:LT|L))(?=$|[^A-Z])/i, 'L4', '500 ml'],
-          [/(?:^|[^0-9])(?:355\s*ML|0[.,]355\s*(?:LT|L))(?=$|[^A-Z])/i, 'L1', '355 ml'],
+          [/(?:^|[^0-9.,]|[^0-9][.,])(?:1[.,]5\s*(?:LITROS?|LTS?|LT|L)|1500\s*ML)(?=$|[^A-Z])/i, 'L2', '1500 ml'],
+          [/(?:^|[^0-9.,]|[^0-9][.,])(?:5\s*(?:LITROS?|LTS?|LT|L)|5000\s*ML)(?=$|[^A-Z])/i, 'L3', '5 Litros (5L)'],
+          [/(?:^|[^0-9.,]|[^0-9][.,])(?:1(?:[.,]0)?\s*(?:LITRO|LT|L)|1000\s*ML)(?=$|[^A-Z])/i, 'L4', '1000 ml'],
+          [/(?:^|[^0-9.,]|[^0-9][.,])(?:600\s*ML|0[.,]6\s*(?:LTS?|LT|L))(?=$|[^A-Z])/i, 'L2', '600 ml'],
+          [/(?:^|[^0-9.,]|[^0-9][.,])(?:500\s*ML|0[.,]5\s*(?:LTS?|LT|L))(?=$|[^A-Z])/i, 'L4', '500 ml'],
+          [/(?:^|[^0-9.,]|[^0-9][.,])(?:355\s*ML|0[.,]355\s*(?:LTS?|LT|L))(?=$|[^A-Z])/i, 'L1', '355 ml'],
         ];
         for (const [rx, ln, pres] of presRules) {
           if (rx.test(s)) {
@@ -1910,12 +1948,10 @@
             break;
           }
         }
-        if (/\bSPARKLING\b/i.test(s)) {
+        if (/\bSPARKL[I1L]NG\b/i.test(s)) {
           out.sabor = 'Sparkling';
-          if (!out.linea) {
-            out.linea = 'L4';
-            out.presentacion = '500 ml';
-          }
+          out.linea = 'L4';
+          if (!out.presentacion) out.presentacion = '500 ml';
         }
         if (/\bAMCOR\b/i.test(s)) {
           out.proveedor = 'AMCOR';
@@ -1975,6 +2011,7 @@
         if (mTime) out.horaProd = `${mTime[1].padStart(2, '0')}:${mTime[2]}`;
         const mDate = rest.match(/\b(\d{2}[/-]\d{2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})\b/);
         if (mDate) out.fechaProd = mDate[1];
+        if (out.fechaProd) out.loteSap = buildLoteSapClient(out.fechaProd, out.prefijo);
         return out;
       }
 
@@ -2154,11 +2191,6 @@
           pizEl.textContent = `Sin Despaletizador asignado en ${cfg.nombre || h.linea} (${curGrupo}) en la Pizarra — al asignarlo allá aparecerá aquí al instante.`;
         }
 
-        const inpLote = $('inp-lote-sap');
-        if (inpLote && !inpLote.value && state.resumen?.ultimo_lote_sap) {
-          inpLote.value = state.resumen.ultimo_lote_sap;
-        }
-
         $('stat-total-paletas').textContent = String(state.registros.length);
 
         const hintEl = $('mobile-rows-hint');
@@ -2289,6 +2321,7 @@
         applyActiveSelectionVisual(targetFecha, targetLinea, targetTurno);
         if (!opts.keepScanInputs) {
           $('barcode-quick-input').value = '';
+          $('inp-lote-sap').value = '';
           $('inp-codigo-bull').value = '';
           $('inp-fecha-prod').value = '';
           $('inp-cantidad').value = '';
@@ -2313,7 +2346,7 @@
           });
           const data = await apiReq(`/api/cuaderno/hoja?${q.toString()}`, { signal: switchAbortCtrl.signal });
           if (reqId !== switchReqId) return;
-          $('inp-lote-sap').value = data.resumen?.ultimo_lote_sap || '';
+          if (!opts.keepScanInputs) $('inp-lote-sap').value = '';
           applyPayload(data);
         } catch (err) {
           if (err && err.name === 'AbortError') return;
@@ -2378,15 +2411,19 @@
           showToast(`Turno ${state.hoja.turno} bloqueado. Cambia al turno activo (${curT}) para escanear.`, '#dc2626');
           return null;
         }
-        const meta = detectedMeta || state.lastDetectedMeta || {};
         const rawCode = rawBarcodeOverride || $('barcode-quick-input').value.trim();
-        if (rawCode && !$('inp-codigo-bull').value.trim()) {
-          const parsed = parseSmartBarcodeClient(rawCode);
-          if (parsed.prefijo) ensurePrefixOption($('sel-prefijo-bull'), parsed.prefijo);
-          if (parsed.bull) $('inp-codigo-bull').value = parsed.bull;
-          if (parsed.fechaProd && !$('inp-fecha-prod').value) $('inp-fecha-prod').value = parsed.fechaProd;
-          if (parsed.horaProd && !$('inp-hora-prod').value) $('inp-hora-prod').value = parsed.horaProd;
-          if (parsed.sap && !$('hdr-material-sap').value) $('hdr-material-sap').value = parsed.sap;
+        const rawParsed = rawCode ? parseSmartBarcodeClient(rawCode) : null;
+        const baseMeta = detectedMeta || state.lastDetectedMeta || {};
+        const meta = {
+          ...(rawParsed || {}),
+          ...Object.fromEntries(Object.entries(baseMeta).filter(([, v]) => v !== '' && v != null)),
+        };
+        if (rawParsed && !$('inp-codigo-bull').value.trim()) {
+          if (rawParsed.prefijo) ensurePrefixOption($('sel-prefijo-bull'), rawParsed.prefijo);
+          if (rawParsed.bull) $('inp-codigo-bull').value = rawParsed.bull;
+          if (rawParsed.fechaProd && !$('inp-fecha-prod').value) $('inp-fecha-prod').value = rawParsed.fechaProd;
+          if (rawParsed.horaProd && !$('inp-hora-prod').value) $('inp-hora-prod').value = rawParsed.horaProd;
+          if (rawParsed.sap && !$('hdr-material-sap').value) $('hdr-material-sap').value = rawParsed.sap;
         }
 
         let bullVal = $('inp-codigo-bull').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -2409,6 +2446,7 @@
         if (localDup) {
           playScanBeep(false);
           $('barcode-quick-input').value = '';
+          $('inp-lote-sap').value = '';
           $('inp-codigo-bull').value = '';
           showToast(`La paleta ${localDup.prefijo_proveedor}-${bullVal} ya fue escaneada en la fila N° ${localDup.num_item} (${localDup.hora_desp}).`, '#dc2626');
           if (fromKeyboard) $('barcode-quick-input').focus();
@@ -2416,15 +2454,19 @@
         }
 
         const prevLinea = state.hoja.linea;
+        const fechaProdVal = $('inp-fecha-prod').value.trim();
+        const prefVal = $('sel-prefijo-bull').value;
+        const autoLoteVal = buildLoteSapClient(fechaProdVal, prefVal) || meta.loteSap || '';
+        const loteSapVal = $('inp-lote-sap').value.trim() || autoLoteVal;
         const payloadBody = {
           fecha: state.hoja.fecha,
           linea: state.hoja.linea,
           turno: state.hoja.turno,
-          lote_sap: $('inp-lote-sap').value.trim(),
+          lote_sap: loteSapVal,
           hora_desp: $('inp-hora-desp').value.trim(),
-          prefijo_proveedor: $('sel-prefijo-bull').value,
+          prefijo_proveedor: prefVal,
           codigo_bull: bullVal,
-          fecha_prod: $('inp-fecha-prod').value.trim(),
+          fecha_prod: fechaProdVal,
           hora_prod: $('inp-hora-prod').value.trim(),
           cantidad: $('inp-cantidad').value.trim(),
           operador_proveedor: $('inp-operador-prov').value.trim().toUpperCase(),
@@ -2455,6 +2497,7 @@
           });
           playScanBeep(true);
           $('barcode-quick-input').value = '';
+          $('inp-lote-sap').value = '';
           $('inp-codigo-bull').value = '';
           $('inp-hora-desp').value = '';
           $('inp-observacion').value = '';
@@ -2698,6 +2741,7 @@
           bull: (barParsed && barParsed.bull) || (o && o.bull) || '',
           fechaProd: (o && o.fechaProd) || (barParsed && barParsed.fechaProd) || '',
           horaProd: (o && o.horaProd) || (barParsed && barParsed.horaProd) || '',
+          loteSap: '',
           cantidad: (o && o.cantidad) || '',
           operador: (o && o.operador) || '',
           sap: (o && o.sap) || (barParsed && barParsed.sap) || '',
@@ -2707,12 +2751,14 @@
           proveedorOtro: (o && o.proveedorOtro) || (barParsed && barParsed.proveedorOtro) || '',
           sabor: (o && o.sabor) || (barParsed && barParsed.sabor) || '',
         };
+        merged.loteSap = buildLoteSapClient(merged.fechaProd, merged.prefijo);
         state.lastDetectedMeta = merged;
 
         if (merged.prefijo) ensurePrefixOption($('sel-prefijo-bull'), merged.prefijo);
         if (merged.bull) $('inp-codigo-bull').value = merged.bull;
         if (!$('inp-hora-desp').value.trim()) $('inp-hora-desp').value = nowHHMMSS();
         fillInputsFromOcr(merged);
+        if (merged.loteSap) $('inp-lote-sap').value = merged.loteSap;
         if (codes.length > 0) {
           const prefCode = codes.find((v) => /\b(LT|VL|OT)[A-Z0-9]{6,}/i.test(v)) || codes[0];
           $('barcode-quick-input').value = prefCode;
@@ -2864,6 +2910,7 @@
         if (!$('inp-hora-desp').value.trim()) $('inp-hora-desp').value = nowHHMMSS();
         if (p.fechaProd) $('inp-fecha-prod').value = p.fechaProd;
         if (p.horaProd) $('inp-hora-prod').value = p.horaProd;
+        if (p.loteSap) $('inp-lote-sap').value = p.loteSap;
         if (p.sap && !$('hdr-material-sap').value) $('hdr-material-sap').value = p.sap;
 
         if (p.bull) {
@@ -2979,6 +3026,7 @@
                   hiCanvas.getContext('2d', { willReadFrequently: true }).drawImage(video, 0, 0, hiCanvas.width, hiCanvas.height);
                   setBullPhoto(compressLabelPhotoForWeb(hiCanvas));
                   stopCameraScanner();
+                  showToast('Etiqueta detectada — leyendo datos y subiendo automáticamente...', '#0284c7');
                   await processLabelCanvas(hiCanvas, 'Etiqueta capturada.', { preDecodedCodes: rawValues });
                 }
               } catch (_) {}
@@ -3110,24 +3158,43 @@
         }, { busyText: 'Sincronizando...' });
       });
 
+      let quickAutoSubmitTimer = null;
       $('barcode-quick-input').addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
+        if (e.key === 'Enter' || e.key === 'Tab') {
           const val = e.target.value.trim();
-          if (val) handleDecodedRawValues([val], true);
+          if (val) {
+            e.preventDefault();
+            clearTimeout(quickAutoSubmitTimer);
+            handleDecodedRawValues([val], true);
+          }
         }
       });
       $('barcode-quick-input').addEventListener('input', (e) => {
-        const p = parseSmartBarcodeClient(e.target.value);
+        clearTimeout(quickAutoSubmitTimer);
+        const rawVal = e.target.value.trim();
+        const p = parseSmartBarcodeClient(rawVal);
         if (p.bull) {
+          state.lastDetectedMeta = p;
           ensurePrefixOption($('sel-prefijo-bull'), p.prefijo);
           $('inp-codigo-bull').value = p.bull;
           if (!$('inp-hora-desp').value.trim()) $('inp-hora-desp').value = nowHHMMSS();
-          if (p.fechaProd && !$('inp-fecha-prod').value) $('inp-fecha-prod').value = p.fechaProd;
-          if (p.horaProd && !$('inp-hora-prod').value) $('inp-hora-prod').value = p.horaProd;
+          if (p.fechaProd) $('inp-fecha-prod').value = p.fechaProd;
+          if (p.horaProd) $('inp-hora-prod').value = p.horaProd;
+          if (p.loteSap) $('inp-lote-sap').value = p.loteSap;
           if (p.sap && !$('hdr-material-sap').value) $('hdr-material-sap').value = p.sap;
+          if (p.bull.length >= 7 && state.turnoAbierto && !state.isReadOnly && !state.submittingScan) {
+            quickAutoSubmitTimer = setTimeout(() => {
+              const curVal = $('barcode-quick-input').value.trim();
+              if (curVal && !state.submittingScan) {
+                handleDecodedRawValues([curVal], true);
+              }
+            }, 320);
+          }
         }
       });
+      $('inp-fecha-prod').addEventListener('input', syncAutoLoteSapInput);
+      $('inp-fecha-prod').addEventListener('change', syncAutoLoteSapInput);
+      $('sel-prefijo-bull').addEventListener('change', syncAutoLoteSapInput);
 
       $('form-scan-paleta').addEventListener('submit', (e) => {
         e.preventDefault();
