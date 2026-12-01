@@ -1959,6 +1959,7 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             ("L1", "50039501 F,WT,500ML SPARKLING AMCOR 12/01/26 08:15 VLG8800001", "L4", "261201VL", "G8800001"),
             ("L1", "50034396 F,WT,5L,390 AMCOR 12/01/26 08:20 LTG8800002", "L3", "261201LT", "G8800002"),
             ("L1", "50028404 SERVSOPF,WT,600ML3040 AMCOR 12/16/18 05:37 LT88000003", "L2", "181216LT", "88000003"),
+            ("L1", "50034443 F,WT,600ML,3040,17G, MINALBATR,CL,29/25 3040 4515PK01 11/23/26 09:12 LTG3279556 BLANCOAN", "L2", "261123LT", "G3279556"),
             ("L1", "50033037 F,WT,1.5L AMCOR 12/01/26 08:25 VLG8800004", "L2", "261201VL", "G8800004"),
             ("L4", "F,WT,355ML MINALBA AMCOR 12/01/26 08:30 LTG8800005", "L1", "261201LT", "G8800005"),
         ]
@@ -1992,11 +1993,60 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
                 for hid in created_hoja_ids:
                     conn.execute("DELETE FROM cuaderno_hojas WHERE id = ?", (hid,))
 
-        # 3) Verificar helpers de Lote SAP automático y auto-envío en cuaderno.html
+        # 3) Verificar helpers de Lote SAP automático, recorte OCR y auto-envío en cuaderno.html
         cuad_html = (ROOT / "templates" / "cuaderno.html").read_text(encoding="utf-8")
         self.assertIn("buildLoteSapClient", cuad_html)
         self.assertIn("syncAutoLoteSapInput", cuad_html)
         self.assertIn("quickAutoSubmitTimer", cuad_html)
+        self.assertIn("detectWhiteLabelCropBox", cuad_html)
+        self.assertIn("fixOcrDateDigits", cuad_html)
+
+        # 4) Verificar que L1 y L2 vinculan al cargo Pela paletas y L3/L4 al Despaletizador
+        op_ids_pela = []
+        try:
+            r_pp = self.client.post(
+                "/api/operadores",
+                json={"nombre": "Luis Pela", "puesto": "Pela paletas", "grupo": "Grupo A", "columna": "L1", "posicion": 0},
+                headers={"X-CSRF-Token": csrf},
+            )
+            r_d1 = self.client.post(
+                "/api/operadores",
+                json={"nombre": "Mario Desp1", "puesto": "Despaletizador", "grupo": "Grupo A", "columna": "L1", "posicion": 1},
+                headers={"X-CSRF-Token": csrf},
+            )
+            r_d2 = self.client.post(
+                "/api/operadores",
+                json={"nombre": "Jose Desp2", "puesto": "Despaletizador", "grupo": "Grupo A", "columna": "L2", "posicion": 1},
+                headers={"X-CSRF-Token": csrf},
+            )
+            r_d3 = self.client.post(
+                "/api/operadores",
+                json={"nombre": "Raul Desp3", "puesto": "Despaletizador 1", "grupo": "Grupo A", "columna": "L3", "posicion": 0},
+                headers={"X-CSRF-Token": csrf},
+            )
+            self.assertEqual(r_pp.status_code, 201)
+            self.assertEqual(r_d1.status_code, 201)
+            self.assertEqual(r_d2.status_code, 201)
+            self.assertEqual(r_d3.status_code, 201)
+            tab = r_d3.get_json()["tablero"]
+            for col_k, nm in (("L1", "Luis Pela"), ("L1", "Mario Desp1"), ("L2", "Jose Desp2"), ("L3", "Raul Desp3")):
+                found = next((o["id"] for o in tab[col_k] if o["nombre"] == nm), None)
+                if found:
+                    op_ids_pela.append(found)
+
+            with db_compat.get_db() as conn:
+                piz_l1 = _ce.resolve_pizarra_link(conn, "L1", "Grupo A")
+                piz_l2 = _ce.resolve_pizarra_link(conn, "L2", "Grupo A")
+                piz_l3 = _ce.resolve_pizarra_link(conn, "L3", "Grupo A")
+                self.assertEqual(piz_l1["operador_sugerido"], "Luis Pela")
+                self.assertEqual(piz_l1["puesto_vinculado"], "Pela paletas")
+                self.assertEqual(piz_l2["operador_sugerido"], "Luis Pela")
+                self.assertEqual(piz_l2["puesto_vinculado"], "Pela paletas")
+                self.assertEqual(piz_l3["operador_sugerido"], "Raul Desp3")
+                self.assertEqual(piz_l3["puesto_vinculado"], "Despaletizador")
+        finally:
+            for oid in op_ids_pela:
+                self.client.delete(f"/api/operadores/{oid}", headers={"X-CSRF-Token": csrf})
 
 
 if __name__ == "__main__":

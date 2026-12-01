@@ -1447,10 +1447,10 @@
         </div>
       </div>
 
-      <!-- Barra de Casamiento Automático en Vivo con el Puesto de Despaletizador -->
+      <!-- Barra de Casamiento Automático en Vivo con el Cargo de la Pizarra (Pela paletas en L1/L2, Despaletizador en L3/L4) -->
       <div class="pizarra-marriage-bar">
         <div>
-          <strong style="color:#065f46;">Vinculado en vivo con Despaletizador (Pizarra):</strong>
+          <strong id="pizarra-link-role-lbl" style="color:#065f46;">Vinculado en vivo con Despaletizador (Pizarra):</strong>
           <span id="pizarra-link-summary" style="color:var(--slate);font-weight:600;">Sincronizando con Pizarra...</span>
         </div>
         <button id="btn-sync-pizarra" type="button" class="btn" style="font-size:11.5px;border-color:#10b981;color:#065f46;">
@@ -2182,13 +2182,16 @@
         renderPresentaciones();
 
         const piz = state.pizarra || {};
+        const roleLbl = piz.puesto_vinculado || ((h.linea === 'L1' || h.linea === 'L2') ? 'Pela paletas' : 'Despaletizador');
+        const roleLblEl = $('pizarra-link-role-lbl');
+        if (roleLblEl) roleLblEl.textContent = `Vinculado en vivo con ${roleLbl} (Pizarra):`;
         const pizEl = $('pizarra-link-summary');
         const despMap = piz.despaletizador_por_grupo || {};
         const mapParts = Object.entries(despMap).map(([g, n]) => `${g}: ${n}`);
         if (piz.operador_sugerido) {
           pizEl.textContent = `${piz.operador_sugerido} (${curGrupo})${mapParts.length > 1 ? ' · En Pizarra [' + mapParts.join(' | ') + ']' : ''}`;
         } else {
-          pizEl.textContent = `Sin Despaletizador asignado en ${cfg.nombre || h.linea} (${curGrupo}) en la Pizarra — al asignarlo allá aparecerá aquí al instante.`;
+          pizEl.textContent = `Sin ${roleLbl} asignado en ${cfg.nombre || h.linea} (${curGrupo}) en la Pizarra — al asignarlo allá aparecerá aquí al instante.`;
         }
 
         $('stat-total-paletas').textContent = String(state.registros.length);
@@ -2595,7 +2598,7 @@
               workerBlobURL: false,
             });
             await w.setParameters({
-              tessedit_pageseg_mode: '11',
+              tessedit_pageseg_mode: '6',
               tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/:.,-# ',
             });
             return w;
@@ -2606,41 +2609,119 @@
         }
         return ocrWorkerPromise;
       }
-      function prepareCanvasForOcr(src) {
-        const maxSide = 1600;
-        const sc = Math.min(1, maxSide / Math.max(src.width, src.height));
+      function detectWhiteLabelCropBox(src) {
+        const pw = Math.min(240, src.width || 1);
+        const ph = Math.max(1, Math.round((src.height || 1) * (pw / Math.max(1, src.width || 1))));
+        const probe = document.createElement('canvas');
+        probe.width = pw;
+        probe.height = ph;
+        const pctx = probe.getContext('2d', { willReadFrequently: true });
+        pctx.drawImage(src, 0, 0, pw, ph);
+        const d = pctx.getImageData(0, 0, pw, ph).data;
+        const rowCnt = new Uint32Array(ph);
+        const colCnt = new Uint32Array(pw);
+        for (let y = 0; y < ph; y += 1) {
+          for (let x = 0; x < pw; x += 1) {
+            const i = (y * pw + x) * 4;
+            const r = d[i];
+            const g = d[i + 1];
+            const b = d[i + 2];
+            const mx = Math.max(r, g, b);
+            const mn = Math.min(r, g, b);
+            if (mn > 135 && (mx - mn) < 55) {
+              rowCnt[y] += 1;
+              colCnt[x] += 1;
+            }
+          }
+        }
+        const maxR = Math.max(...rowCnt);
+        const maxC = Math.max(...colCnt);
+        if (maxR < pw * 0.2 || maxC < ph * 0.2) return null;
+        const rThr = maxR * 0.28;
+        const cThr = maxC * 0.28;
+        let x0 = 0;
+        let x1 = pw - 1;
+        let y0 = 0;
+        let y1 = ph - 1;
+        while (x0 < pw - 1 && colCnt[x0] < cThr) x0 += 1;
+        while (x1 > x0 && colCnt[x1] < cThr) x1 -= 1;
+        while (y0 < ph - 1 && rowCnt[y0] < rThr) y0 += 1;
+        while (y1 > y0 && rowCnt[y1] < rThr) y1 -= 1;
+        const bw = (x1 - x0 + 1) / pw;
+        const bh = (y1 - y0 + 1) / ph;
+        if (bw < 0.22 || bh < 0.22 || (bw > 0.94 && bh > 0.94)) return null;
+        const padX = Math.round((x1 - x0) * 0.03);
+        const padY = Math.round((y1 - y0) * 0.03);
+        const rx = Math.max(0, x0 - padX) / pw;
+        const ry = Math.max(0, y0 - padY) / ph;
+        const rw = Math.min(1 - rx, (x1 - x0 + 1 + padX * 2) / pw);
+        const rh = Math.min(1 - ry, (y1 - y0 + 1 + padY * 2) / ph);
+        return {
+          sx: Math.floor(rx * src.width),
+          sy: Math.floor(ry * src.height),
+          sw: Math.max(1, Math.round(rw * src.width)),
+          sh: Math.max(1, Math.round(rh * src.height)),
+        };
+      }
+      function prepareCanvasForOcr(src, opts = {}) {
+        const box = opts.cropBox || detectWhiteLabelCropBox(src) || { sx: 0, sy: 0, sw: src.width, sh: src.height };
+        const stretchX = opts.stretchX || 1.24;
+        const maxSide = opts.maxSide || 1600;
+        const sc = Math.min(opts.maxScale || 1.8, maxSide / Math.max(box.sw * stretchX, box.sh));
         const c = document.createElement('canvas');
-        c.width = Math.max(1, Math.round(src.width * sc));
-        c.height = Math.max(1, Math.round(src.height * sc));
+        c.width = Math.max(1, Math.round(box.sw * stretchX * sc));
+        c.height = Math.max(1, Math.round(box.sh * sc));
         const ctx = c.getContext('2d', { willReadFrequently: true });
-        ctx.drawImage(src, 0, 0, c.width, c.height);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(src, box.sx, box.sy, box.sw, box.sh, 0, 0, c.width, c.height);
         const img = ctx.getImageData(0, 0, c.width, c.height);
         const d = img.data;
-        let minG = 255;
-        let maxG = 0;
+        const hist = new Uint32Array(256);
+        const total = c.width * c.height;
         for (let i = 0; i < d.length; i += 4) {
-          const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-          if (g < minG) minG = g;
-          if (g > maxG) maxG = g;
+          const g = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+          hist[g] += 1;
         }
-        const span = Math.max(30, maxG - minG);
+        let acc = 0;
+        let pLow = 0;
+        let pHigh = 255;
+        for (let v = 0; v < 256; v += 1) {
+          acc += hist[v];
+          if (acc >= total * 0.03) {
+            pLow = v;
+            break;
+          }
+        }
+        acc = 0;
+        for (let v = 255; v >= 0; v -= 1) {
+          acc += hist[v];
+          if (acc >= total * 0.08) {
+            pHigh = v;
+            break;
+          }
+        }
+        const span = Math.max(35, pHigh - pLow);
         for (let i = 0; i < d.length; i += 4) {
           const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-          const norm = ((g - minG) / span) * 255;
-          const v = Math.max(0, Math.min(255, (norm - 128) * 1.55 + 128));
+          const norm = Math.max(0, Math.min(255, ((g - pLow) / span) * 255));
+          const v = Math.max(0, Math.min(255, (norm - 128) * 1.45 + 128));
           d[i] = d[i + 1] = d[i + 2] = v;
         }
         ctx.putImageData(img, 0, 0);
-        return c;
+        return { canvas: c, cropBox: box };
       }
       const OCR_STOP_WORDS = new Set([
         'MATERIAL', 'NUMBER', 'CANTIDAD', 'LINEA', 'FECHA', 'HORA', 'PROD', 'LOTE', 'OPERADOR',
         'AMCOR', 'RIGID', 'PACKAGING', 'PLASTICS', 'CUSTOMER', 'DESCRIPCION', 'ETIQUETA', 'MINALBA',
         'POLAR', 'MIRANDA', 'TEQUES', 'CARRETERA', 'VALENCIA', 'CARABOBO', 'VENEZUELA', 'SPARKLING',
-        'CALLE', 'ESTE', 'OESTE', 'NORTE', 'ZONA', 'GMINALB', 'SERVSOPF',
+        'CALLE', 'ESTE', 'OESTE', 'NORTE', 'ZONA', 'GMINALB', 'SERVSOPF', 'MINALBATR',
       ]);
       function fixOcrDigits(s) {
         return String(s || '').replace(/[OQD]/g, '0').replace(/[IL|]/g, '1').replace(/S/g, '5').replace(/B/g, '8').replace(/Z/g, '2');
+      }
+      function fixOcrDateDigits(s) {
+        return fixOcrDigits(s).replace(/G/g, '6').replace(/T/g, '7');
       }
       function parseLabelOcrText(txt) {
         const T = String(txt || '').toUpperCase().replace(/[|]/g, ' ');
@@ -2661,14 +2742,87 @@
         out.sabor = smart.sabor || '';
         out.origenPlanta = smart.origenPlanta || '';
 
-        const mDate = T.match(/\b(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{2,4})\b/);
-        let T2 = T;
-        if (mDate) {
-          out.fechaProd = `${mDate[1].padStart(2, '0')}/${mDate[2].padStart(2, '0')}/${mDate[3]}`;
-          T2 = T.replace(mDate[0], ' ');
+        // 1) Material SAP tolerante a confusiones OCR (5OO34443 -> 50034443)
+        if (!out.sap) {
+          const mSapF = T.match(/(?:^|[^0-9A-Z])([5S][0OQD]{2}\s*[0-9OQDILSBZ]{5})(?=$|[^0-9A-Z])/);
+          if (mSapF) {
+            const candSap = fixOcrDigits(mSapF[1].replace(/\s+/g, ''));
+            if (/^500\d{5}$/.test(candSap)) out.sap = candSap;
+          }
         }
-        const mTime = T2.match(/\b([01]?\d|2[0-3])\s*:\s*([0-5]\d)\b/);
-        if (mTime) out.horaProd = `${mTime[1].padStart(2, '0')}:${mTime[2]}`;
+
+        // 2) Presentación / Línea tolerante a confusiones OCR (6OOML, 600M1, 3S5ML, 1.SL, 5OOML...)
+        if (!out.linea) {
+          const ocrPresRules = [
+            [/\bSPARKL[I1L]NG\b/, 'L4', '500 ml', 'Sparkling'],
+            [/(?:^|[^0-9.,]|[^0-9][.,])(?:[1IL][.,][5S]\s*(?:LITROS?|LTS?|LT|L)|[1IL][5S][0OQD]{2}\s*M[L1I])(?=$|[^A-Z])/, 'L2', '1500 ml', ''],
+            [/(?:^|[^0-9.,]|[^0-9][.,])(?:5\s*(?:LITROS?|LTS?|LT|L)|5[0OQD]{3}\s*M[L1I])(?=$|[^A-Z])/, 'L3', '5 Litros (5L)', ''],
+            [/(?:^|[^0-9.,]|[^0-9][.,])(?:[6G][0OQD]{2}\s*M[L1I]|0[.,][6G]\s*(?:LTS?|LT|L))(?=$|[^A-Z])/, 'L2', '600 ml', ''],
+            [/(?:^|[^0-9.,]|[^0-9][.,])(?:[5S][0OQD]{2}\s*M[L1I]|0[.,][5S]\s*(?:LTS?|LT|L))(?=$|[^A-Z])/, 'L4', '500 ml', ''],
+            [/(?:^|[^0-9.,]|[^0-9][.,])(?:3[5S]{2}\s*M[L1I]|0[.,]3[5S]{2}\s*(?:LTS?|LT|L))(?=$|[^A-Z])/, 'L1', '355 ml', ''],
+            [/(?:^|[^0-9.,]|[^0-9][.,])(?:[1IL][0OQD]{3}\s*M[L1I])(?=$|[^A-Z])/, 'L4', '1000 ml', ''],
+          ];
+          for (const [rx, ln, pres, sab] of ocrPresRules) {
+            if (rx.test(T)) {
+              out.linea = ln;
+              out.presentacion = pres;
+              if (sab && !out.sabor) out.sabor = sab;
+              break;
+            }
+          }
+        }
+        if (out.sap && state.sapCatalogo && state.sapCatalogo[out.sap]) {
+          const cat = state.sapCatalogo[out.sap];
+          if (!out.linea && cat.linea) out.linea = cat.linea;
+          if (!out.presentacion && cat.presentacion) out.presentacion = cat.presentacion;
+          if (!out.proveedor && cat.proveedor_envase) {
+            out.proveedor = cat.proveedor_envase;
+            out.proveedorOtro = cat.proveedor_otro || '';
+          }
+          if (!out.sabor && cat.sabor) out.sabor = cat.sabor;
+        }
+
+        // 3) Fecha Prod tolerante a confusiones OCR (I1/23/26, 11/23/2G, bordes |11/23/26|)
+        let T2 = T;
+        let matchedDateRaw = '';
+        const dateRx = /(?:^|[^0-9A-Z])([0-9OQDILSBZ]{1,2})\s*[\/\-.]\s*([0-9OQDILSBZ]{1,2})\s*[\/\-.]\s*([0-9OQDILSBZG]{2,4})(?=$|[^0-9A-Z])/g;
+        let md;
+        while ((md = dateRx.exec(T)) !== null) {
+          const d1 = parseInt(fixOcrDateDigits(md[1]), 10);
+          const d2 = parseInt(fixOcrDateDigits(md[2]), 10);
+          const yRaw = fixOcrDateDigits(md[3]);
+          const yNum = parseInt(yRaw.slice(-2), 10);
+          const okParts = (d1 >= 1 && d1 <= 31 && d2 >= 1 && d2 <= 31 && (d1 <= 12 || d2 <= 12));
+          const okYear = (yRaw.length === 2 && yNum >= 18 && yNum <= 35) || (yRaw.length === 4 && parseInt(yRaw, 10) >= 2018 && parseInt(yRaw, 10) <= 2035);
+          if (okParts && okYear) {
+            out.fechaProd = `${String(d1).padStart(2, '0')}/${String(d2).padStart(2, '0')}/${yRaw}`;
+            matchedDateRaw = md[0];
+            T2 = T.replace(md[0], ' ');
+            break;
+          }
+        }
+        // 4) Hora Prod tolerante a OCR (O9:12 -> 09:12)
+        const mTime = T2.match(/(?:^|[^0-9])([0-2O][0-9OQDILSBZ]?)\s*:\s*([0-5O][0-9OQDILSBZ])(?=$|[^0-9])/);
+        if (mTime) {
+          const hh = parseInt(fixOcrDigits(mTime[1]), 10);
+          const mm = parseInt(fixOcrDigits(mTime[2]), 10);
+          if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+            out.horaProd = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+          }
+        }
+        // Fallback de fecha pegada antes de la hora (ej. "11 23 26 09:12" si OCR perdió las barras)
+        if (!out.fechaProd && mTime) {
+          const beforeTime = T.slice(Math.max(0, T.indexOf(mTime[0]) - 22), T.indexOf(mTime[0]));
+          const mSpDate = beforeTime.match(/([0-9OQDILSBZ]{2})\s+([0-9OQDILSBZ]{2})\s+([0-9OQDILSBZG]{2})\s*$/);
+          if (mSpDate) {
+            const d1 = parseInt(fixOcrDateDigits(mSpDate[1]), 10);
+            const d2 = parseInt(fixOcrDateDigits(mSpDate[2]), 10);
+            const y2 = fixOcrDateDigits(mSpDate[3]);
+            if (d1 >= 1 && d1 <= 31 && d2 >= 1 && d2 <= 31 && (d1 <= 12 || d2 <= 12) && parseInt(y2, 10) >= 18 && parseInt(y2, 10) <= 35) {
+              out.fechaProd = `${String(d1).padStart(2, '0')}/${String(d2).padStart(2, '0')}/${y2}`;
+            }
+          }
+        }
 
         const mBull = T.match(/\b(LT|VL|OT)\s*([A-Z0-9]{8})\b/);
         if (mBull) {
@@ -2684,24 +2838,35 @@
         if (out.prefijo === 'VL' || /VALENCIA/i.test(T)) out.origenPlanta = 'Valencia';
         else if (out.prefijo === 'LT' || /TEQUES/i.test(T)) out.origenPlanta = 'Los Teques';
 
-        const mCant = T.match(/\b(\d{2,5})\s+\d{3,5}[A-Z]{2}\d{1,3}\b/)
-          || T.match(/CANTIDAD\s*[:.]?\s*(\d{2,5})\b/)
-          || T.match(/,(?:500ML|600ML|355ML|1500ML|1\.5LT|5L|1000ML)\s*,\s*(\d{2,5})\b/);
+        const mCant = T.match(/\b([0-9OQDILSBZ]{2,5})\s+[0-9OQDILSBZ]{3,5}[A-Z]{2}[0-9OQDILSBZ]{1,3}\b/)
+          || T.match(/CANTIDAD\s*[:.]?\s*\n?\s*([0-9OQDILSBZ]{2,5})\b/)
+          || T.match(/,(?:[5S][0OQD]{2}M[L1I]|[6G][0OQD]{2}M[L1I]|3[5S]{2}M[L1I]|[1IL][5S][0OQD]{2}M[L1I]|[1IL][.,][5S]L[T]?|5L|[1IL][0OQD]{3}M[L1I])\s*,\s*([0-9OQDILSBZ]{2,5})\b/);
         if (mCant) {
-          out.cantidad = mCant[1];
-        } else if (mDate) {
-          const line = T.split(/\n/).find((l) => l.includes(mDate[0])) || '';
-          const tok = line.replace(mDate[0], ' ').match(/\b(\d{2,5})\b/);
+          const cFix = fixOcrDigits(mCant[1]);
+          if (/^\d{2,5}$/.test(cFix)) out.cantidad = cFix;
+        } else if (matchedDateRaw) {
+          const line = T.split(/\n/).find((l) => l.includes(matchedDateRaw.trim())) || '';
+          const tok = line.replace(matchedDateRaw, ' ').match(/\b(\d{2,5})\b/);
           if (tok && tok[1] !== (mTime && mTime[1])) out.cantidad = tok[1];
         }
 
         const okOp = (w) => w && w.length >= 4 && !OCR_STOP_WORDS.has(w) && !/^(LT|VL|OT)\d/.test(w);
-        const mOp = T.match(/OPERADOR\s*[:.]?\s*([A-Z]{4,14})\b/);
+        const mOp = T.match(/OPERADOR\s*[:.]?\s*\n?\s*([A-Z]{4,14})\b/);
         if (mOp && okOp(mOp[1])) out.operador = mOp[1];
         if (!out.operador && mBull) {
           const after = T.slice(T.indexOf(mBull[0]) + mBull[0].length).match(/^[ \t\n]*[:.]?[ \t]*([A-Z]{4,14})\b/);
           if (after && okOp(after[1])) out.operador = after[1];
         }
+        return out;
+      }
+      function mergeOcrResults(a, b) {
+        if (!a) return b;
+        if (!b) return a;
+        const out = { ...a };
+        for (const k of ['sap', 'fechaProd', 'horaProd', 'cantidad', 'operador', 'prefijo', 'bull', 'linea', 'presentacion', 'proveedor', 'proveedorOtro', 'sabor', 'origenPlanta']) {
+          if (!out[k] && b[k]) out[k] = b[k];
+        }
+        out.rawText = [a.rawText || '', b.rawText || ''].filter(Boolean).join('\n');
         return out;
       }
       function setOcrStatus(msg) {
@@ -2710,14 +2875,51 @@
         el.textContent = msg || '';
         el.classList.toggle('hidden', !msg);
       }
-      function startLabelOcr(canvas) {
-        const prepared = prepareCanvasForOcr(canvas);
+      async function startLabelOcr(canvas) {
+        const { canvas: prepMain, cropBox } = prepareCanvasForOcr(canvas, { stretchX: 1.24 });
         setOcrStatus('🔎 Leyendo etiqueta blanca completa (línea, origen, SAP, fecha/hora prod., cantidad, operador)…');
-        return getOcrWorker()
-          .then((w) => w.recognize(prepared))
-          .then((r) => parseLabelOcrText((r && r.data && r.data.text) || ''))
-          .catch(() => null)
-          .finally(() => setOcrStatus(''));
+        try {
+          const w = await getOcrWorker();
+          await w.setParameters({ tessedit_pageseg_mode: '6' });
+          const r1 = await w.recognize(prepMain);
+          let res = parseLabelOcrText((r1 && r1.data && r1.data.text) || '');
+
+          // Pasada 2 rápida si falta fecha, línea o SAP: probar PSM 11 + banda de fecha/hora/cantidad ampliada
+          if (!res.fechaProd || !res.linea || !res.sap) {
+            await w.setParameters({ tessedit_pageseg_mode: '11' });
+            const r2 = await w.recognize(prepMain);
+            res = mergeOcrResults(res, parseLabelOcrText((r2 && r2.data && r2.data.text) || ''));
+          }
+          if (!res.fechaProd) {
+            const bandBox = {
+              sx: cropBox.sx,
+              sy: cropBox.sy + Math.floor(cropBox.sh * 0.50),
+              sw: cropBox.sw,
+              sh: Math.max(1, Math.round(cropBox.sh * 0.30)),
+            };
+            const { canvas: prepBand } = prepareCanvasForOcr(canvas, { cropBox: bandBox, stretchX: 1.30, maxScale: 2.4 });
+            await w.setParameters({ tessedit_pageseg_mode: '6' });
+            const r3 = await w.recognize(prepBand);
+            res = mergeOcrResults(res, parseLabelOcrText((r3 && r3.data && r3.data.text) || ''));
+          }
+          if (!res.linea || !res.sap) {
+            const topBox = {
+              sx: cropBox.sx,
+              sy: cropBox.sy,
+              sw: cropBox.sw,
+              sh: Math.max(1, Math.round(cropBox.sh * 0.42)),
+            };
+            const { canvas: prepTop } = prepareCanvasForOcr(canvas, { cropBox: topBox, stretchX: 1.26, maxScale: 2.2 });
+            await w.setParameters({ tessedit_pageseg_mode: '6' });
+            const r4 = await w.recognize(prepTop);
+            res = mergeOcrResults(res, parseLabelOcrText((r4 && r4.data && r4.data.text) || ''));
+          }
+          return res;
+        } catch (_) {
+          return null;
+        } finally {
+          setOcrStatus('');
+        }
       }
       function fillInputsFromOcr(o) {
         if (!o) return;
@@ -3086,7 +3288,8 @@
                 }),
               });
               applyPayload(payload, true);
-              showToast(`Vinculado con Despaletizador de ${nextGrupo}`, '#059669');
+              const rLbl = (payload.pizarra && payload.pizarra.puesto_vinculado) || ((state.hoja.linea === 'L1' || state.hoja.linea === 'L2') ? 'Pela paletas' : 'Despaletizador');
+              showToast(`Vinculado con ${rLbl} de ${nextGrupo}`, '#059669');
             } catch (err) {
               showToast(err.message || 'Error al cambiar grupo.', '#dc2626');
             }
@@ -3151,7 +3354,8 @@
               }),
             });
             applyPayload(payload, true);
-            showToast('Despaletizador sincronizado en vivo con Pizarra', '#059669');
+            const rLbl = (payload.pizarra && payload.pizarra.puesto_vinculado) || ((state.hoja.linea === 'L1' || state.hoja.linea === 'L2') ? 'Pela paletas' : 'Despaletizador');
+            showToast(`${rLbl} sincronizado en vivo con Pizarra`, '#059669');
           } catch (err) {
             showToast(err.message || 'No se pudo sincronizar.', '#dc2626');
           }

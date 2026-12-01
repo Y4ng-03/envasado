@@ -127,6 +127,7 @@ _OP_LBL_RE = re.compile(r"OPERADOR\s*[:.]?\s*([A-Z]{4,14})\b", re.IGNORECASE)
 
 SAP_MATERIAL_CATALOG: Dict[str, Dict[str, str]] = {
     "50028404": {"linea": "L2", "presentacion": "600 ml", "proveedor_envase": "AMCOR", "proveedor_otro": ""},
+    "50034443": {"linea": "L2", "presentacion": "600 ml", "proveedor_envase": "AMCOR", "proveedor_otro": ""},
     "50033037": {"linea": "L2", "presentacion": "1500 ml", "proveedor_envase": "AMCOR", "proveedor_otro": ""},
     "50034396": {"linea": "L3", "presentacion": "5 Litros (5L)", "proveedor_envase": "AMCOR", "proveedor_otro": ""},
     "50039501": {"linea": "L4", "presentacion": "500 ml", "proveedor_envase": "AMCOR", "proveedor_otro": "", "sabor": "Sparkling"},
@@ -612,8 +613,10 @@ def _cache_tag_photo(reg_id: str, data_url: str) -> str:
 
 def resolve_pizarra_link(conn: Any, linea: str, grupo_pref: str = "") -> Dict[str, Any]:
     """
-    Obtiene en tiempo real desde la Pizarra quién está en el puesto de Despaletizador
-    (por Grupo A, Grupo B, etc.) y quién está en Relevo / Pela paletas.
+    Obtiene en tiempo real desde la Pizarra quién está en el cargo vinculado al Cuaderno:
+    - En L1 y L2: Pela paletas (compartido en slot 0 de L1/L2).
+    - En L3 y L4: Despaletizador (slots 0 y 1).
+    También obtiene el Relevo del grupo activo.
     """
     rows = conn.execute(
         """
@@ -625,6 +628,8 @@ def resolve_pizarra_link(conn: Any, linea: str, grupo_pref: str = "") -> Dict[st
         """
     ).fetchall()
 
+    uses_pela_paletas = linea in ("L1", "L2")
+    puesto_vinculado = "Pela paletas" if uses_pela_paletas else "Despaletizador"
     desp_slots = {
         "L1": {1},
         "L2": {1},
@@ -632,19 +637,27 @@ def resolve_pizarra_link(conn: Any, linea: str, grupo_pref: str = "") -> Dict[st
         "L4": {0, 1},
     }.get(linea, {0, 1})
 
+    def _is_pela_paletas_row(r: Any) -> bool:
+        if r["columna"] not in ("L1", "L2"):
+            return False
+        pos = int(r["posicion"] or 0)
+        p_low = (r["puesto"] or "").lower()
+        return (r["columna"] == "L1" and pos == 0) or (pos == 0 and r["columna"] == "L2") or ("pela paleta" in p_low) or ("preparador" in p_low)
+
     grupos_set: Set[str] = {"Grupo A", "Grupo B"}
     por_grupo_desp: Dict[str, List[str]] = {}
     for r in rows:
         eg = _effective_group(r)
         if eg:
             grupos_set.add(eg)
-        if r["columna"] == linea:
+        if uses_pela_paletas:
+            if _is_pela_paletas_row(r):
+                por_grupo_desp.setdefault(eg or "General", []).append(r["nombre"])
+        elif r["columna"] == linea:
             pos = int(r["posicion"] or 0)
             p_low = (r["puesto"] or "").lower()
             if pos in desp_slots or "despaletiz" in p_low:
                 por_grupo_desp.setdefault(eg or "General", []).append(r["nombre"])
-        elif r["columna"] == "L1" and int(r["posicion"] or 0) == 0 and linea in ("L1", "L2"):
-            por_grupo_desp.setdefault(eg or "General", [])
 
     target_group = _clean_str(grupo_pref, 40)
     if not target_group:
@@ -679,7 +692,7 @@ def resolve_pizarra_link(conn: Any, linea: str, grupo_pref: str = "") -> Dict[st
             "grupo": eg,
             "posicion": pos,
         }
-        if col == "L1" and pos == 0 and linea in ("L1", "L2"):
+        if uses_pela_paletas and _is_pela_paletas_row(r):
             pela_paletas.append(item)
         elif col == linea:
             p_low = (r["puesto"] or "").lower()
@@ -690,12 +703,13 @@ def resolve_pizarra_link(conn: Any, linea: str, grupo_pref: str = "") -> Dict[st
 
     sugerido_op = ""
     sugerido_rol = ""
-    if despaletizadores:
+    if uses_pela_paletas:
+        if pela_paletas:
+            sugerido_op = " / ".join(p["nombre"] for p in pela_paletas[:2])
+            sugerido_rol = "Pela paletas"
+    elif despaletizadores:
         sugerido_op = " / ".join(d["nombre"] for d in despaletizadores[:2])
         sugerido_rol = "Despaletizador"
-    elif pela_paletas:
-        sugerido_op = pela_paletas[0]["nombre"]
-        sugerido_rol = "Pela paletas"
 
     sugerido_relevo = relevos[0]["nombre"] if relevos else ""
 
@@ -706,6 +720,7 @@ def resolve_pizarra_link(conn: Any, linea: str, grupo_pref: str = "") -> Dict[st
         "despaletizador_por_grupo": {k: " / ".join(v[:2]) for k, v in por_grupo_desp.items() if v},
         "operador_sugerido": sugerido_op,
         "puesto_sugerido": sugerido_rol,
+        "puesto_vinculado": puesto_vinculado,
         "relevo_sugerido": sugerido_relevo,
         "despaletizadores": despaletizadores,
         "pela_paletas": pela_paletas,
