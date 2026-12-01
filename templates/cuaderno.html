@@ -2316,11 +2316,9 @@
         if (payload.sap_catalogo) state.sapCatalogo = payload.sap_catalogo;
         if (payload.registro_creado_id) state.lastScannedId = payload.registro_creado_id;
         sheetCache.set(`${state.hoja.fecha}|${state.hoja.linea}|${state.hoja.turno}`, payload);
-        const url = new URL(window.location.href);
-        url.searchParams.set('fecha', state.hoja.fecha);
-        url.searchParams.set('linea', state.hoja.linea);
-        url.searchParams.set('turno', state.hoja.turno);
-        window.history.replaceState({}, '', url.toString());
+        if (window.location.search) {
+          window.history.replaceState({}, '', window.location.pathname);
+        }
         renderAll(flashOp || (prevOp !== state.hoja.operador));
       }
 
