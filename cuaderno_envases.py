@@ -1137,10 +1137,12 @@ def _inject_official_drawings(raw_xlsx_bytes: bytes, sheet_metas: List[Dict[str,
             if fn.startswith("xl/worksheets/sheet") and fn.endswith(".xml"):
                 s_txt = data.decode("utf-8")
                 s_txt = re.sub(r"<drawing\b[^>]*/>", "", s_txt)
-                s_txt = s_txt.replace(
-                    "</worksheet>",
-                    '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDrawing1"/></worksheet>',
-                )
+                drawing_tag = '<drawing xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdDrawing1"/>'
+                m_tail = re.search(r"<(?:legacyDrawing|legacyDrawingHF|picture|oleObjects|controls|webPublishItems|tableParts|extLst)\b", s_txt)
+                if m_tail:
+                    s_txt = s_txt[: m_tail.start()] + drawing_tag + s_txt[m_tail.start() :]
+                else:
+                    s_txt = s_txt.replace("</worksheet>", f"{drawing_tag}</worksheet>")
                 data = s_txt.encode("utf-8")
             elif fn == "[Content_Types].xml":
                 ct = data.decode("utf-8")
@@ -1200,7 +1202,20 @@ def _copy_row_style(ws: Any, src_row: int, dst_row: int, max_col: int = 48) -> N
 
 
 def _ensure_merged_range(ws: Any, cell_range: str) -> None:
-    if cell_range not in {str(r) for r in ws.merged_cells.ranges}:
+    from openpyxl.utils import range_boundaries
+
+    min_c, min_r, max_c, max_r = range_boundaries(cell_range)
+    existing_exact = False
+    to_unmerge: List[str] = []
+    for rng in list(ws.merged_cells.ranges):
+        if (rng.min_col, rng.min_row, rng.max_col, rng.max_row) == (min_c, min_r, max_c, max_r):
+            existing_exact = True
+            continue
+        if not (rng.max_col < min_c or rng.min_col > max_c or rng.max_row < min_r or rng.min_row > max_r):
+            to_unmerge.append(str(rng))
+    for old_rng in to_unmerge:
+        ws.unmerge_cells(old_rng)
+    if not existing_exact:
         ws.merge_cells(cell_range)
 
 
@@ -1264,7 +1279,7 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
         _ensure_merged_range(ws, "AN10:AP10")
         ws["AN10"] = "Sabor:"
         ws["AN10"].font = Font(name="Calibri", size=10, bold=True, color="0F172A")
-        _ensure_merged_range(ws, "AR10:AT10")
+        _ensure_merged_range(ws, "AR10:AV10")
         ws["AR10"] = _excel_safe_text(hoja.get("sabor") or "")
         ws["AR10"].font = Font(name="Calibri", size=10, bold=False, color="0F172A")
     else:
@@ -1275,7 +1290,7 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
         _ensure_merged_range(ws, "AN11:AP11")
         ws["AN11"] = "SAP:"
         ws["AN11"].font = Font(name="Calibri", size=10, bold=True, color="0F172A")
-        _ensure_merged_range(ws, "AR11:AT11")
+        _ensure_merged_range(ws, "AR11:AV11")
         ws["AR11"] = _excel_safe_text(hoja.get("material_sap") or "")
         ws["AR11"].font = Font(name="Calibri", size=10, bold=False, color="0F172A")
     else:
@@ -1351,6 +1366,14 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
         _ensure_merged_range(ws, f"{c1_ltr}{foot_r2}:{c2_ltr}{foot_r2}")
         ws.cell(foot_r1, c_start, analista_val if hoja["turno"] == t_key else "").font = f_val
         ws.cell(foot_r2, c_start, facilitador_val if hoja["turno"] == t_key else "").font = f_val
+
+    # Configurar área de impresión limpia y estable para evitar errores/cuelgues al imprimir desde Excel
+    ws.print_area = f"A1:AV{foot_r2 + 1}"
+    ws.page_setup.orientation = ws.ORIENTATION_PORTRAIT
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 1
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
 
     return {
         "proveedor_envase": prov_env,

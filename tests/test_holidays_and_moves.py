@@ -1740,14 +1740,26 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
         self.assertLess(len(r_foto.data), orig_len)
 
         # Verificar que el Excel FO003 exportado NO incluye fotos escaneadas (solo las 4 imágenes estáticas del encabezado oficial)
-        r_xlsx = self.client.get(f"/api/cuaderno/exportar?fecha={today_str}&linea=L4&turno={cur_turno}")
-        self.assertEqual(r_xlsx.status_code, 200)
-        with _zf.ZipFile(_io.BytesIO(r_xlsx.data), "r") as zchk:
-            media_files = sorted(n for n in zchk.namelist() if n.startswith("xl/media/"))
-            self.assertEqual(
-                media_files,
-                ["xl/media/image1.png", "xl/media/image2.jpeg", "xl/media/image3.png", "xl/media/image4.png"],
-            )
+        # y que NO tiene celdas combinadas solapadas (causa de error/reparación y cierre al imprimir en Excel)
+        import openpyxl as _oxl
+        for _scope in ("hoja", "dia"):
+            r_xlsx = self.client.get(f"/api/cuaderno/exportar?fecha={today_str}&linea=L4&turno={cur_turno}&scope={_scope}")
+            self.assertEqual(r_xlsx.status_code, 200)
+            with _zf.ZipFile(_io.BytesIO(r_xlsx.data), "r") as zchk:
+                media_files = sorted(n for n in zchk.namelist() if n.startswith("xl/media/"))
+                self.assertEqual(
+                    media_files,
+                    ["xl/media/image1.png", "xl/media/image2.jpeg", "xl/media/image3.png", "xl/media/image4.png"],
+                )
+            _wb_chk = _oxl.load_workbook(_io.BytesIO(r_xlsx.data))
+            for _ws_chk in _wb_chk.worksheets:
+                _seen_cells = {}
+                for _rng in _ws_chk.merged_cells.ranges:
+                    for _rr in range(_rng.min_row, _rng.max_row + 1):
+                        for _cc in range(_rng.min_col, _rng.max_col + 1):
+                            self.assertNotIn((_rr, _cc), _seen_cells, msg=f"Celdas combinadas solapadas en {_ws_chk.title}: {_rng} vs {_seen_cells.get((_rr, _cc))}")
+                            _seen_cells[(_rr, _cc)] = str(_rng)
+                self.assertTrue(_ws_chk.print_area)
 
         # Verificar ETag / 304 en /api/cuaderno/hoja para sincronización en vivo ultra-ligera
         r_h1 = self.client.get(f"/api/cuaderno/hoja?fecha={today_str}&linea=L4&turno={cur_turno}")
