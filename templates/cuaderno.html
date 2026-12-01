@@ -2948,6 +2948,19 @@
         if (o.operador) $('inp-operador-prov').value = o.operador;
         if (o.sap && $('hdr-material-sap')) $('hdr-material-sap').value = o.sap;
       }
+      function notifyMissingProdDateTime(fechaVal, horaVal) {
+        const missing = [];
+        if (!fechaVal) missing.push('Fecha Prod.');
+        if (!horaVal) missing.push('Hora Prod.');
+        playScanBeep(false);
+        const focusEl = !fechaVal ? $('inp-fecha-prod') : $('inp-hora-prod');
+        if (focusEl) {
+          focusEl.focus();
+          focusEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        showToast(`Falta ${missing.join(' y ')} — complétala y pulsa Subir Paleta.`, '#d97706');
+      }
+
       // Flujo unificado de etiqueta completa: lee barra + texto OCR ANTES de subir para redirigir a la línea exacta en 1 solo paso.
       async function processLabelCanvas(hiCanvas, noBarMsg, opts = {}) {
         const ocrPromise = startLabelOcr(hiCanvas);
@@ -3000,8 +3013,15 @@
           merged.bull ? `${merged.prefijo}${merged.bull}` : '',
         ].filter(Boolean).join(' ').slice(0, 580);
 
-        if (merged.bull && state.turnoAbierto && !state.isReadOnly) {
+        const fechaOk = Boolean($('inp-fecha-prod').value.trim());
+        const horaOk = Boolean($('inp-hora-prod').value.trim());
+        if (merged.bull && fechaOk && horaOk && state.turnoAbierto && !state.isReadOnly) {
           await submitScan(rawCombined, false, merged);
+          return;
+        }
+        if (merged.bull && (!fechaOk || !horaOk)) {
+          await applyDetectedMetadataToUI(merged);
+          notifyMissingProdDateTime(fechaOk, horaOk);
           return;
         }
         if (merged.bull || merged.fechaProd || merged.horaProd) {
@@ -3138,8 +3158,13 @@
         if (p.loteSap) $('inp-lote-sap').value = p.loteSap;
         if (p.sap && !$('hdr-material-sap').value) $('hdr-material-sap').value = p.sap;
 
-        if (p.bull) {
+        const fechaOk = Boolean($('inp-fecha-prod').value.trim());
+        const horaOk = Boolean($('inp-hora-prod').value.trim());
+        if (p.bull && fechaOk && horaOk) {
           return await submitScan(combined, fromKeyboard, p);
+        } else if (p.bull) {
+          await applyDetectedMetadataToUI(p);
+          notifyMissingProdDateTime(fechaOk, horaOk);
         } else {
           await applyDetectedMetadataToUI(p);
           playScanBeep(true);
@@ -3411,7 +3436,7 @@
           if (p.horaProd) $('inp-hora-prod').value = p.horaProd;
           if (p.loteSap) $('inp-lote-sap').value = p.loteSap;
           if (p.sap && !$('hdr-material-sap').value) $('hdr-material-sap').value = p.sap;
-          if (p.bull.length >= 7 && state.turnoAbierto && !state.isReadOnly && !state.submittingScan) {
+          if (p.bull.length >= 7 && p.fechaProd && p.horaProd && state.turnoAbierto && !state.isReadOnly && !state.submittingScan) {
             quickAutoSubmitTimer = setTimeout(() => {
               const curVal = $('barcode-quick-input').value.trim();
               if (curVal && !state.submittingScan) {
