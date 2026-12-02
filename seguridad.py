@@ -82,6 +82,7 @@ DEDUP_IDEMPOTENCY_VENTANA_S = max(2.0, float(os.environ.get("DEDUP_IDEMPOTENCY_V
 TRUST_PROXY_COUNT = int(os.environ.get("TRUST_PROXY_COUNT", "1" if os.environ.get("RENDER") else "0"))
 TRUST_CLOUDFLARE = os.environ.get("TRUST_CLOUDFLARE", "").strip().lower() in ("1", "true", "yes")
 CLOUDFLARE_ORIGIN_SECRET = os.environ.get("CLOUDFLARE_ORIGIN_SECRET", "").strip()
+CANONICAL_PUBLIC_URL = os.environ.get("CANONICAL_PUBLIC_URL", "").strip().rstrip("/")
 
 JSON_MAX_BYTES = 512 * 1024
 JSON_MAX_BYTES_GRANDE = 10 * 1024 * 1024
@@ -212,6 +213,16 @@ def cargar_secret_key() -> str:
 
 def _get_cf_origin_secret() -> str:
     return (os.environ.get("CLOUDFLARE_ORIGIN_SECRET") or CLOUDFLARE_ORIGIN_SECRET or "").strip()
+
+
+def _get_canonical_public_url() -> str:
+    raw = (os.environ.get("CANONICAL_PUBLIC_URL") or CANONICAL_PUBLIC_URL or "").strip().rstrip("/")
+    if not raw:
+        return ""
+    parsed = urlsplit(raw)
+    if parsed.scheme != "https" or not parsed.netloc or parsed.path or parsed.query or parsed.fragment:
+        return ""
+    return f"https://{parsed.netloc}"
 
 
 def _has_valid_cf_origin_secret() -> bool:
@@ -692,6 +703,19 @@ def init_seguridad(app) -> None:
             if _get_cf_origin_secret() and p != "/healthz":
                 if not _has_valid_cf_origin_secret():
                     raw_ip = request.remote_addr or "0.0.0.0"
+                    canonical = _get_canonical_public_url()
+                    if canonical and metodo in ("GET", "HEAD") and not p.startswith("/api/"):
+                        safe_path = next_url_seguro(request.full_path.rstrip("?"))
+                        registrar_auditoria(
+                            "ORIGIN_DIRECTO_REDIRIGIDO",
+                            ip=raw_ip,
+                            ruta=p,
+                            metodo=metodo,
+                            detalle=f"Redirigido a {canonical}{safe_path}",
+                        )
+                        resp_redir = redirect(f"{canonical}{safe_path}", code=302)
+                        resp_redir.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+                        return resp_redir
                     registrar_auditoria(
                         "ORIGIN_DIRECTO_BLOQUEADO",
                         ip=raw_ip,
@@ -699,7 +723,10 @@ def init_seguridad(app) -> None:
                         metodo=metodo,
                         detalle="Falta o no coincide X-Origin-Secret de Cloudflare",
                     )
-                    return jsonify({"error": "Acceso directo al origen no permitido."}), 403
+                    payload_err = {"error": "Acceso directo al origen no permitido."}
+                    if canonical:
+                        payload_err["url_oficial"] = canonical
+                    return jsonify(payload_err), 403
 
             ip = ip_cliente()
 

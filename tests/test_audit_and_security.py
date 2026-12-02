@@ -569,18 +569,33 @@ class EnvasadoIntegralTestSuite(unittest.TestCase):
             )
             self.assertEqual(r_weak.status_code, 400, f"Debió rechazar clave débil '{bad_pwd}' para rol {rol}")
 
-        # 3) Protección de origen Cloudflare (CLOUDFLARE_ORIGIN_SECRET)
+        # 3) Protección de origen Cloudflare (CLOUDFLARE_ORIGIN_SECRET + redirección canónica)
         prev_secret = os.environ.get("CLOUDFLARE_ORIGIN_SECRET")
         prev_trust = os.environ.get("TRUST_CLOUDFLARE")
+        prev_canon = os.environ.get("CANONICAL_PUBLIC_URL")
         try:
             os.environ["CLOUDFLARE_ORIGIN_SECRET"] = "cf-secret-demo-token-2026"
             os.environ["TRUST_CLOUDFLARE"] = "true"
+            os.environ["CANONICAL_PUBLIC_URL"] = "https://pizarra-envasado-minalba.envasado-rp06.workers.dev"
 
             # /healthz sigue accesible para health checks de Render
             self.assertEqual(self.client.get("/healthz").status_code, 200)
-            # Acceso directo sin header secreto -> 403
-            self.assertEqual(self.client.get("/api/tablero").status_code, 403)
-            # Con header secreto incorrecto -> 403
+            # Navegación GET directa al origen sin secreto -> redirige 302 a la URL oficial de Cloudflare
+            r_dir_nav = self.client.get("/cuaderno", follow_redirects=False)
+            self.assertEqual(r_dir_nav.status_code, 302)
+            self.assertEqual(
+                r_dir_nav.headers.get("Location"),
+                "https://pizarra-envasado-minalba.envasado-rp06.workers.dev/cuaderno",
+            )
+            # Acceso directo a /api/* o mutaciones sin secreto -> bloqueado 403 con url_oficial
+            r_api_block = self.client.get("/api/tablero")
+            self.assertEqual(r_api_block.status_code, 403)
+            self.assertEqual(
+                r_api_block.get_json().get("url_oficial"),
+                "https://pizarra-envasado-minalba.envasado-rp06.workers.dev",
+            )
+            self.assertEqual(self.client.post("/login", data={"username": "a", "password": "b"}).status_code, 403)
+            # Con header secreto incorrecto -> 403 en API
             self.assertEqual(
                 self.client.get("/api/tablero", headers={"X-Origin-Secret": "wrong-secret"}).status_code,
                 403,
@@ -624,6 +639,10 @@ class EnvasadoIntegralTestSuite(unittest.TestCase):
                 os.environ.pop("TRUST_CLOUDFLARE", None)
             else:
                 os.environ["TRUST_CLOUDFLARE"] = prev_trust
+            if prev_canon is None:
+                os.environ.pop("CANONICAL_PUBLIC_URL", None)
+            else:
+                os.environ["CANONICAL_PUBLIC_URL"] = prev_canon
 
 
 if __name__ == "__main__":

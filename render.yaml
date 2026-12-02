@@ -19,5 +19,7 @@ services:
         value: "2"
       - key: TRUST_CLOUDFLARE
         value: "true"
+      - key: CANONICAL_PUBLIC_URL
+        value: "https://pizarra-envasado-minalba.envasado-rp06.workers.dev"
       - key: CLOUDFLARE_ORIGIN_SECRET
         sync: false
