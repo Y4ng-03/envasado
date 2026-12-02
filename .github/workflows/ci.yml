@@ -30,7 +30,7 @@ jobs:
           pip install -r requirements.txt
 
       - name: Compilación estricta Python
-        run: python -m py_compile app.py db_compat.py seguridad.py observabilidad.py admin_usuarios.py
+        run: python -m py_compile app.py cuaderno_envases.py db_compat.py seguridad.py observabilidad.py admin_usuarios.py
 
       - name: Auditoría AST anti-SQL dinámico
         run: |
@@ -51,6 +51,11 @@ jobs:
 
       - name: Validar integridad de dependencias
         run: pip check
+
+      - name: Auditoría de vulnerabilidades (pip-audit)
+        run: |
+          pip install --quiet pip-audit
+          pip-audit -r requirements.txt --progress-spinner off
 
       - name: Ejecutar suite completa de pruebas
         run: python -m unittest discover -s tests -v

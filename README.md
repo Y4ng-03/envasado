@@ -27,3 +27,11 @@ Tablero Kanban en tiempo real con **Flask**, **SSE (`/api/stream`)**, **SQLite /
    python admin_usuarios.py crear envasado admin "Envasado RP06"
    ```
 5. Entra a tu URL `https://tu-app.onrender.com`, inicia sesión y sube tu Excel en **📤 Excel**.
+
+## Cloudflare Edge Proxy (URL independiente)
+- Código del Worker: `cloudflare/worker.js` (desplegado en `https://pizarra-envasado-minalba.envasado-rp06.workers.dev`).
+- Sirve `/static/*` y `/favicon.ico` sin cookies de sesión con cabeceras de caché de 7 días (y soporte para Workers Static Assets / Cache API), hace bypass estricto en `/`, `/cuaderno`, `/login` y `/api/*`, y transmite SSE (`/api/stream`) en streaming sin buffering.
+- Variables recomendadas en Render cuando el tráfico entra por Cloudflare:
+  - `TRUST_PROXY_COUNT=2`
+  - `TRUST_CLOUDFLARE=true`
+  - `CLOUDFLARE_ORIGIN_SECRET` *(opcional: mismo valor que el secret `ORIGIN_SECRET` del Worker para bloquear accesos directos a `*.onrender.com`, dejando libre `/healthz`)*

@@ -672,16 +672,26 @@ def resolve_pizarra_link(conn: Any, linea: str, grupo_pref: str = "") -> Dict[st
     """
     op_cols = conn.table_columns("operadores") if hasattr(conn, "table_columns") else set()
     has_lineas_cargo = "lineas_cargo" in op_cols
-    rows = conn.execute(
-        f"""
-        SELECT id, nombre, columna, puesto, grupo, estado, cambio_grupo, posicion
-               {', lineas_cargo' if has_lineas_cargo else ''}
-        FROM operadores
-        WHERE columna IN ('L1', 'L2', 'L3', 'L4', 'RELEVO', 'SUPERVISION')
-          AND estado NOT IN ('vacaciones', 'ausente', 'licencia')
-        ORDER BY posicion ASC, nombre ASC
-        """
-    ).fetchall()
+    if has_lineas_cargo:
+        rows = conn.execute(
+            """
+            SELECT id, nombre, columna, puesto, grupo, estado, cambio_grupo, posicion, lineas_cargo
+            FROM operadores
+            WHERE columna IN ('L1', 'L2', 'L3', 'L4', 'RELEVO', 'SUPERVISION')
+              AND estado NOT IN ('vacaciones', 'ausente', 'licencia')
+            ORDER BY posicion ASC, nombre ASC
+            """
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            """
+            SELECT id, nombre, columna, puesto, grupo, estado, cambio_grupo, posicion
+            FROM operadores
+            WHERE columna IN ('L1', 'L2', 'L3', 'L4', 'RELEVO', 'SUPERVISION')
+              AND estado NOT IN ('vacaciones', 'ausente', 'licencia')
+            ORDER BY posicion ASC, nombre ASC
+            """
+        ).fetchall()
 
     uses_pela_paletas = linea in ("L1", "L2")
     puesto_vinculado = "Pela paletas" if uses_pela_paletas else "Despaletizador"
@@ -1775,7 +1785,7 @@ def create_cuaderno_blueprint(
         resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         resp.headers["Pragma"] = "no-cache"
         resp.headers["Permissions-Policy"] = (
-            "camera=(self), geolocation=(), microphone=(), payment=(), usb=(), interest-cohort=()"
+            "camera=(self), geolocation=(), microphone=(), payment=(), usb=()"
         )
         return resp
 

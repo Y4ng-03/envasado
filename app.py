@@ -70,6 +70,7 @@ from seguridad import (
     validar_archivo_importacion,
     validar_fecha_logica,
     validar_imagen_data_url,
+    validar_password_segura,
 )
 
 STATIC_DIR = os.path.join(BASE_DIR, "static")
@@ -2665,8 +2666,6 @@ def get_cached_state_payload() -> Tuple[Dict[str, Any], str]:
 def add_performance_cache_headers(response):
     if request.path.startswith("/static/") or request.path == "/favicon.ico":
         response.headers["Cache-Control"] = "public, max-age=604800, stale-while-revalidate=86400"
-    elif request.path == "/":
-        response.headers["Cache-Control"] = "private, no-cache, must-revalidate"
 
     ae = request.headers.get("Accept-Encoding", "").lower()
     if (
@@ -4689,8 +4688,9 @@ def api_guardar_usuario():
                 (uname,),
             ).fetchone()
             if password:
-                if len(password) < 8 or len(password) > 128:
-                    return jsonify({"error": "La contraseña debe tener entre 8 y 128 caracteres."}), 400
+                ok_pwd, err_pwd = validar_password_segura(password, username=uname, rol=rol)
+                if not ok_pwd:
+                    return jsonify({"error": err_pwd}), 400
                 upsert_user(
                     conn,
                     username=uname,

@@ -81,6 +81,7 @@ DEDUP_IDEMPOTENCY_VENTANA_S = max(2.0, float(os.environ.get("DEDUP_IDEMPOTENCY_V
 
 TRUST_PROXY_COUNT = int(os.environ.get("TRUST_PROXY_COUNT", "1" if os.environ.get("RENDER") else "0"))
 TRUST_CLOUDFLARE = os.environ.get("TRUST_CLOUDFLARE", "").strip().lower() in ("1", "true", "yes")
+CLOUDFLARE_ORIGIN_SECRET = os.environ.get("CLOUDFLARE_ORIGIN_SECRET", "").strip()
 
 JSON_MAX_BYTES = 512 * 1024
 JSON_MAX_BYTES_GRANDE = 10 * 1024 * 1024
@@ -209,10 +210,31 @@ def cargar_secret_key() -> str:
         return secrets.token_hex(32)
 
 
+def _get_cf_origin_secret() -> str:
+    return (os.environ.get("CLOUDFLARE_ORIGIN_SECRET") or CLOUDFLARE_ORIGIN_SECRET or "").strip()
+
+
+def _has_valid_cf_origin_secret() -> bool:
+    secret = _get_cf_origin_secret()
+    if not secret:
+        return False
+    supplied = (request.headers.get("X-Origin-Secret") or "").strip()
+    return bool(supplied) and secrets.compare_digest(supplied, secret)
+
+
+def _trust_cloudflare_enabled() -> bool:
+    env_val = os.environ.get("TRUST_CLOUDFLARE")
+    if env_val is not None:
+        return env_val.strip().lower() in ("1", "true", "yes")
+    return TRUST_CLOUDFLARE
+
+
 def ip_cliente() -> str:
     """Devuelve IP válida del cliente sin permitir spoofing de cabeceras cuando no hay proxy confiable."""
     remota = request.remote_addr or "0.0.0.0"
-    if TRUST_CLOUDFLARE and TRUST_PROXY_COUNT > 0 and request.headers.get("Cf-Ray"):
+    secret = _get_cf_origin_secret()
+    cf_verified = _has_valid_cf_origin_secret() if secret else (TRUST_PROXY_COUNT > 0)
+    if _trust_cloudflare_enabled() and cf_verified and request.headers.get("Cf-Ray"):
         cf = (request.headers.get("Cf-Connecting-Ip") or "").strip()
         if cf:
             try:
@@ -223,6 +245,43 @@ def ip_cliente() -> str:
         return str(ipaddress.ip_address(remota))
     except ValueError:
         return "0.0.0.0"
+
+
+_COMMON_WEAK_PASSWORDS = frozenset({
+    "12345678", "123456789", "1234567890", "00000000", "11111111", "87654321",
+    "password", "password1", "password123", "qwerty123", "qwertyuiop",
+    "admin123", "admin1234", "minalba123", "polar123", "envasado123",
+    "changeme", "letmein123", "welcome1", "abc12345",
+})
+
+
+def validar_password_segura(password: str, username: str = "", rol: str = "") -> Tuple[bool, Optional[str]]:
+    """Valida fortaleza mínima de contraseñas (OWASP ASVS / NIST 800-63B)."""
+    pwd = str(password or "")
+    rol_norm = str(rol or "").strip().lower()
+    min_len = 10 if rol_norm in ROLES_ADMIN else 8
+    if len(pwd) < min_len or len(pwd) > 128:
+        return False, f"La contraseña debe tener entre {min_len} y 128 caracteres."
+    low = pwd.lower()
+    if low in _COMMON_WEAK_PASSWORDS or len(set(low)) < 4:
+        return False, "Contraseña demasiado débil o común. Usa una combinación más segura."
+    uname = str(username or "").strip().lower()
+    if uname and (low == uname or (len(uname) >= 4 and uname in low and len(pwd) < 12)):
+        return False, "La contraseña no debe coincidir ni contener fácilmente el nombre de usuario."
+    classes = sum((
+        any(c.islower() for c in pwd),
+        any(c.isupper() for c in pwd),
+        any(c.isdigit() for c in pwd),
+        any(not c.isalnum() for c in pwd),
+    ))
+    min_classes = 3 if rol_norm in ROLES_ADMIN else 2
+    if classes < min_classes:
+        return False, (
+            "La contraseña debe combinar al menos 3 tipos de caracteres (mayúsculas, minúsculas, números o símbolos)."
+            if min_classes == 3
+            else "La contraseña debe combinar al menos 2 tipos de caracteres (ej. letras y números)."
+        )
+    return True, None
 
 
 def next_url_seguro(destino: str) -> str:
@@ -628,6 +687,20 @@ def init_seguridad(app) -> None:
         try:
             p = request.path
             metodo = request.method
+
+            # -1) Protección de origen detrás de Cloudflare (evita acceso directo a *.onrender.com)
+            if _get_cf_origin_secret() and p != "/healthz":
+                if not _has_valid_cf_origin_secret():
+                    raw_ip = request.remote_addr or "0.0.0.0"
+                    registrar_auditoria(
+                        "ORIGIN_DIRECTO_BLOQUEADO",
+                        ip=raw_ip,
+                        ruta=p,
+                        metodo=metodo,
+                        detalle="Falta o no coincide X-Origin-Secret de Cloudflare",
+                    )
+                    return jsonify({"error": "Acceso directo al origen no permitido."}), 403
+
             ip = ip_cliente()
 
             # 0) Fetch Metadata (Resource Isolation) antes de auth
@@ -820,7 +893,7 @@ def init_seguridad(app) -> None:
         response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
         response.headers.setdefault(
             "Permissions-Policy",
-            "camera=(), geolocation=(), microphone=(), payment=(), usb=(), interest-cohort=(), focus-without-user-activation=()",
+            "camera=(), geolocation=(), microphone=(), payment=(), usb=()",
         )
         response.vary.add("Sec-Fetch-Dest")
         response.vary.add("Sec-Fetch-Mode")
@@ -833,6 +906,7 @@ def init_seguridad(app) -> None:
                 response.headers["Content-Security-Policy"] = (
                     f"default-src 'self'; "
                     f"script-src 'self' 'nonce-{nonce}'; "
+                    f"worker-src 'self'; "
                     f"style-src 'self' 'unsafe-inline'; "
                     f"img-src 'self' data: blob:; "
                     f"font-src 'self'; "

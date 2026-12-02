@@ -15,3 +15,9 @@ services:
         value: "7200"
       - key: ORIGENES_PERMITIDOS
         value: ""
+      - key: TRUST_PROXY_COUNT
+        value: "2"
+      - key: TRUST_CLOUDFLARE
+        value: "true"
+      - key: CLOUDFLARE_ORIGIN_SECRET
+        sync: false

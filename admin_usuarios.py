@@ -13,6 +13,7 @@ import getpass
 import sys
 
 from db_compat import ROLES_VALIDOS_USER, get_db, init_auth_tables, upsert_user
+from seguridad import validar_password_segura
 
 
 def main() -> int:
@@ -54,8 +55,9 @@ def main() -> int:
             if p1 != p2:
                 print("Las contraseñas no coinciden.")
                 return 1
-            if len(p1) < 8:
-                print("Demasiado corta (mínimo 8 caracteres).")
+            ok_pwd, err_pwd = validar_password_segura(p1, username=uname, rol=rol)
+            if not ok_pwd:
+                print(err_pwd)
                 return 1
             upsert_user(conn, username=uname, password=p1, nombre=nombre, rol=rol)
             print(f"Usuario '{uname}' ({rol}) guardado e encriptado correctamente en la base de datos.")
@@ -79,13 +81,14 @@ def main() -> int:
             return 1
 
         if cmd == "clave":
-            p1 = getpass.getpass(f"Nueva contraseña para '{uname}' (mín. 8 caracteres): ")
+            p1 = getpass.getpass(f"Nueva contraseña para '{uname}' (mín. 8 caracteres, 10 para admin): ")
             p2 = getpass.getpass("Repite la contraseña: ")
             if p1 != p2:
                 print("Las contraseñas no coinciden.")
                 return 1
-            if len(p1) < 8:
-                print("Demasiado corta (mínimo 8 caracteres).")
+            ok_pwd, err_pwd = validar_password_segura(p1, username=uname, rol=row["rol"])
+            if not ok_pwd:
+                print(err_pwd)
                 return 1
             upsert_user(
                 conn,

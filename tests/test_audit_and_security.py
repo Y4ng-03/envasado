@@ -536,6 +536,95 @@ class EnvasadoIntegralTestSuite(unittest.TestCase):
         self.assertIn("&#39;", idx_html)
         self.assertIn("&#39;", cuad_html)
 
+    def test_2026_audit_hardening_and_cloudflare_origin_guard(self):
+        csrf = self._login("admin_test", "AdminPass#2026")
+
+        # 1) '/' mantiene no-store, CSP incluye worker-src 'self' y Permissions-Policy sin directivas obsoletas
+        r_idx = self.client.get("/")
+        self.assertEqual(r_idx.status_code, 200)
+        self.assertIn("no-store", r_idx.headers.get("Cache-Control", ""))
+        self.assertIn("worker-src 'self'", r_idx.headers.get("Content-Security-Policy", ""))
+        pp_idx = r_idx.headers.get("Permissions-Policy", "")
+        self.assertNotIn("interest-cohort", pp_idx)
+        self.assertNotIn("focus-without-user-activation", pp_idx)
+
+        r_cuad = self.client.get("/cuaderno")
+        self.assertEqual(r_cuad.status_code, 200)
+        self.assertIn("no-store", r_cuad.headers.get("Cache-Control", ""))
+        self.assertIn("camera=(self)", r_cuad.headers.get("Permissions-Policy", ""))
+        self.assertNotIn("interest-cohort", r_cuad.headers.get("Permissions-Policy", ""))
+
+        # 2) Política de contraseñas seguras en POST /api/usuarios
+        for bad_pwd, rol in (
+            ("12345678", "supervisor"),
+            ("aaaaaaaa", "supervisor"),
+            ("password123", "supervisor"),
+            ("Abc12345", "admin"),  # < 10 chars para admin
+            ("sololetters", "supervisor"),
+        ):
+            r_weak = self.client.post(
+                "/api/usuarios",
+                json={"username": "weak_user_test", "nombre": "Weak", "rol": rol, "password": bad_pwd},
+                headers={"X-CSRF-Token": csrf},
+            )
+            self.assertEqual(r_weak.status_code, 400, f"Debió rechazar clave débil '{bad_pwd}' para rol {rol}")
+
+        # 3) Protección de origen Cloudflare (CLOUDFLARE_ORIGIN_SECRET)
+        prev_secret = os.environ.get("CLOUDFLARE_ORIGIN_SECRET")
+        prev_trust = os.environ.get("TRUST_CLOUDFLARE")
+        try:
+            os.environ["CLOUDFLARE_ORIGIN_SECRET"] = "cf-secret-demo-token-2026"
+            os.environ["TRUST_CLOUDFLARE"] = "true"
+
+            # /healthz sigue accesible para health checks de Render
+            self.assertEqual(self.client.get("/healthz").status_code, 200)
+            # Acceso directo sin header secreto -> 403
+            self.assertEqual(self.client.get("/api/tablero").status_code, 403)
+            # Con header secreto incorrecto -> 403
+            self.assertEqual(
+                self.client.get("/api/tablero", headers={"X-Origin-Secret": "wrong-secret"}).status_code,
+                403,
+            )
+            # Con header secreto válido -> 200 y acepta Cf-Connecting-Ip
+            r_ok = self.client.get(
+                "/api/tablero",
+                headers={
+                    "X-Origin-Secret": "cf-secret-demo-token-2026",
+                    "Cf-Ray": "9876543210abcdef-MIA",
+                    "Cf-Connecting-Ip": "198.51.100.42",
+                },
+            )
+            self.assertEqual(r_ok.status_code, 200)
+            with app_module.app.test_request_context(
+                "/api/tablero",
+                headers={
+                    "X-Origin-Secret": "cf-secret-demo-token-2026",
+                    "Cf-Ray": "9876543210abcdef-MIA",
+                    "Cf-Connecting-Ip": "198.51.100.42",
+                },
+                environ_base={"REMOTE_ADDR": "10.0.0.1"},
+            ):
+                self.assertEqual(seguridad.ip_cliente(), "198.51.100.42")
+            with app_module.app.test_request_context(
+                "/api/tablero",
+                headers={
+                    "X-Origin-Secret": "invalid",
+                    "Cf-Ray": "9876543210abcdef-MIA",
+                    "Cf-Connecting-Ip": "198.51.100.42",
+                },
+                environ_base={"REMOTE_ADDR": "10.0.0.1"},
+            ):
+                self.assertEqual(seguridad.ip_cliente(), "10.0.0.1")
+        finally:
+            if prev_secret is None:
+                os.environ.pop("CLOUDFLARE_ORIGIN_SECRET", None)
+            else:
+                os.environ["CLOUDFLARE_ORIGIN_SECRET"] = prev_secret
+            if prev_trust is None:
+                os.environ.pop("TRUST_CLOUDFLARE", None)
+            else:
+                os.environ["TRUST_CLOUDFLARE"] = prev_trust
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
