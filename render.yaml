@@ -16,10 +16,12 @@ services:
       - key: ORIGENES_PERMITIDOS
         value: ""
       - key: TRUST_PROXY_COUNT
-        value: "2"
+        value: "1"
       - key: TRUST_CLOUDFLARE
         value: "true"
+      - key: ENFORCE_CLOUDFLARE_ORIGIN
+        value: "false"
       - key: CANONICAL_PUBLIC_URL
-        value: "https://pizarra-envasado-minalba.envasado-rp06.workers.dev"
+        value: ""
       - key: CLOUDFLARE_ORIGIN_SECRET
         sync: false

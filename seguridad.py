@@ -82,6 +82,7 @@ DEDUP_IDEMPOTENCY_VENTANA_S = max(2.0, float(os.environ.get("DEDUP_IDEMPOTENCY_V
 TRUST_PROXY_COUNT = int(os.environ.get("TRUST_PROXY_COUNT", "1" if os.environ.get("RENDER") else "0"))
 TRUST_CLOUDFLARE = os.environ.get("TRUST_CLOUDFLARE", "").strip().lower() in ("1", "true", "yes")
 CLOUDFLARE_ORIGIN_SECRET = os.environ.get("CLOUDFLARE_ORIGIN_SECRET", "").strip()
+ENFORCE_CLOUDFLARE_ORIGIN = os.environ.get("ENFORCE_CLOUDFLARE_ORIGIN", "").strip().lower() in ("1", "true", "yes")
 CANONICAL_PUBLIC_URL = os.environ.get("CANONICAL_PUBLIC_URL", "").strip().rstrip("/")
 
 JSON_MAX_BYTES = 512 * 1024
@@ -238,6 +239,13 @@ def _trust_cloudflare_enabled() -> bool:
     if env_val is not None:
         return env_val.strip().lower() in ("1", "true", "yes")
     return TRUST_CLOUDFLARE
+
+
+def _enforce_cloudflare_origin_enabled() -> bool:
+    env_val = os.environ.get("ENFORCE_CLOUDFLARE_ORIGIN")
+    if env_val is not None:
+        return env_val.strip().lower() in ("1", "true", "yes")
+    return ENFORCE_CLOUDFLARE_ORIGIN
 
 
 def ip_cliente() -> str:
@@ -699,8 +707,10 @@ def init_seguridad(app) -> None:
             p = request.path
             metodo = request.method
 
-            # -1) Protección de origen detrás de Cloudflare (evita acceso directo a *.onrender.com)
-            if _get_cf_origin_secret() and p != "/healthz":
+            # -1) Protección estricta de origen detrás de Cloudflare (solo cuando ENFORCE_CLOUDFLARE_ORIGIN=true)
+            # En modo híbrido (NetPolar + Cloudflare), CLOUDFLARE_ORIGIN_SECRET igual protege contra spoofing
+            # de Cf-Connecting-Ip sin bloquear a las PCs de planta cuyo proxy corporativo bloquea *.workers.dev.
+            if _enforce_cloudflare_origin_enabled() and _get_cf_origin_secret() and p != "/healthz":
                 if not _has_valid_cf_origin_secret():
                     raw_ip = request.remote_addr or "0.0.0.0"
                     canonical = _get_canonical_public_url()

@@ -569,14 +569,32 @@ class EnvasadoIntegralTestSuite(unittest.TestCase):
             )
             self.assertEqual(r_weak.status_code, 400, f"Debió rechazar clave débil '{bad_pwd}' para rol {rol}")
 
-        # 3) Protección de origen Cloudflare (CLOUDFLARE_ORIGIN_SECRET + redirección canónica)
+        # 3) Protección de origen Cloudflare (modo híbrido NetPolar + modo estricto con redirección)
         prev_secret = os.environ.get("CLOUDFLARE_ORIGIN_SECRET")
         prev_trust = os.environ.get("TRUST_CLOUDFLARE")
+        prev_enforce = os.environ.get("ENFORCE_CLOUDFLARE_ORIGIN")
         prev_canon = os.environ.get("CANONICAL_PUBLIC_URL")
         try:
             os.environ["CLOUDFLARE_ORIGIN_SECRET"] = "cf-secret-demo-token-2026"
             os.environ["TRUST_CLOUDFLARE"] = "true"
+            os.environ["ENFORCE_CLOUDFLARE_ORIGIN"] = "false"
             os.environ["CANONICAL_PUBLIC_URL"] = "https://pizarra-envasado-minalba.envasado-rp06.workers.dev"
+
+            # Modo híbrido (NetPolar): acceso directo permitido, pero Cf-Connecting-Ip falso es ignorado
+            self.assertEqual(self.client.get("/api/tablero").status_code, 200)
+            with app_module.app.test_request_context(
+                "/api/tablero",
+                headers={
+                    "X-Origin-Secret": "invalid",
+                    "Cf-Ray": "9876543210abcdef-MIA",
+                    "Cf-Connecting-Ip": "198.51.100.42",
+                },
+                environ_base={"REMOTE_ADDR": "10.0.0.1"},
+            ):
+                self.assertEqual(seguridad.ip_cliente(), "10.0.0.1")
+
+            # Modo estricto (cuando un dominio propio está permitido por NetPolar)
+            os.environ["ENFORCE_CLOUDFLARE_ORIGIN"] = "true"
 
             # /healthz sigue accesible para health checks de Render
             self.assertEqual(self.client.get("/healthz").status_code, 200)
@@ -620,16 +638,6 @@ class EnvasadoIntegralTestSuite(unittest.TestCase):
                 environ_base={"REMOTE_ADDR": "10.0.0.1"},
             ):
                 self.assertEqual(seguridad.ip_cliente(), "198.51.100.42")
-            with app_module.app.test_request_context(
-                "/api/tablero",
-                headers={
-                    "X-Origin-Secret": "invalid",
-                    "Cf-Ray": "9876543210abcdef-MIA",
-                    "Cf-Connecting-Ip": "198.51.100.42",
-                },
-                environ_base={"REMOTE_ADDR": "10.0.0.1"},
-            ):
-                self.assertEqual(seguridad.ip_cliente(), "10.0.0.1")
         finally:
             if prev_secret is None:
                 os.environ.pop("CLOUDFLARE_ORIGIN_SECRET", None)
@@ -639,6 +647,10 @@ class EnvasadoIntegralTestSuite(unittest.TestCase):
                 os.environ.pop("TRUST_CLOUDFLARE", None)
             else:
                 os.environ["TRUST_CLOUDFLARE"] = prev_trust
+            if prev_enforce is None:
+                os.environ.pop("ENFORCE_CLOUDFLARE_ORIGIN", None)
+            else:
+                os.environ["ENFORCE_CLOUDFLARE_ORIGIN"] = prev_enforce
             if prev_canon is None:
                 os.environ.pop("CANONICAL_PUBLIC_URL", None)
             else:
