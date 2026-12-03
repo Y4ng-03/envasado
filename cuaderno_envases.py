@@ -121,6 +121,8 @@ _DIGITS_8_RE = re.compile(r"\b([A-Z]?\d{7,8})\b", re.IGNORECASE)
 _TIME_HHMM_RE = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?\b")
 _DATE_PRINT_RE = re.compile(r"\b(\d{2}[/-]\d{2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})\b")
 _SPARKLING_RE = re.compile(r"\bSPARKL[I1L]NG\b", re.IGNORECASE)
+_L2_600_MARKER_RE = re.compile(r"\b(?:MINALBA\s*TR|MINALBATR|SERVSOPF|3040|29/25)\b", re.IGNORECASE)
+_L4_STRONG_MARKER_RE = re.compile(r"\b(?:SPARKL[I1L]NG|2660|C/G|LIMON|TORONJA|NARANJA|COCO)\b", re.IGNORECASE)
 _CANT_PK_RE = re.compile(r"\b(\d{2,5})\s+\d{3,5}[A-Z]{2}\d{1,3}\b", re.IGNORECASE)
 _CANT_LBL_RE = re.compile(r"CANTIDAD\s*[:.]?\s*(\d{2,5})\b", re.IGNORECASE)
 _OP_LBL_RE = re.compile(r"OPERADOR\s*[:.]?\s*([A-Z]{4,14})\b", re.IGNORECASE)
@@ -468,6 +470,20 @@ def make_hoja_id(fecha: str, linea: str, turno: str) -> str:
     return f"{fecha}_{linea}_{turno}"
 
 
+def _resolve_known_sap(cand: str, catalog: Dict[str, Dict[str, str]]) -> str:
+    """Resuelve Material SAP exacto o con tolerancia de 1 dígito OCR contra el catálogo conocido."""
+    c = re.sub(r"\D", "", str(cand or ""))
+    if not c:
+        return ""
+    if c in catalog:
+        return c
+    if len(c) == 8 and c.startswith("500"):
+        matches = [k for k in catalog if len(k) == 8 and sum(a != b for a, b in zip(c, k)) == 1]
+        if len(matches) == 1:
+            return matches[0]
+    return c
+
+
 def parse_bull_barcode(raw_text: str, default_pref: str = "LT") -> Dict[str, str]:
     """
     Extrae datos de etiquetas blancas AMCOR y de otros proveedores al escanear:
@@ -500,20 +516,35 @@ def parse_bull_barcode(raw_text: str, default_pref: str = "LT") -> Dict[str, str
     m_sap = _SAP_MATERIAL_RE.search(s)
     rest = s
     if m_sap:
-        out["material_sap"] = m_sap.group(1)
+        out["material_sap"] = _resolve_known_sap(m_sap.group(1), SAP_MATERIAL_CATALOG)
         rest = rest.replace(m_sap.group(1), " ", 1)
 
-    for rx_pres, ln_code, pres_lbl in _PRES_DETECT_RULES:
-        if rx_pres.search(s):
-            out["linea_detectada"] = ln_code
-            out["presentacion_detectada"] = pres_lbl
-            break
+    # Prioridad 1: Catálogo SAP conocido (evita que un error OCR 600ML->500ML desvíe L2 a L4)
+    if out["material_sap"] in SAP_MATERIAL_CATALOG:
+        cat = SAP_MATERIAL_CATALOG[out["material_sap"]]
+        out["linea_detectada"] = cat["linea"]
+        out["presentacion_detectada"] = cat["presentacion"]
+        if cat.get("sabor"):
+            out["sabor_detectado"] = cat["sabor"]
+
+    # Prioridad 2: Marcadores inequívocos de L2 600 ml (MINALBATR, SERVSOPF, 3040, 29/25) cuando no es Sparkling
+    if not out["linea_detectada"] and _L2_600_MARKER_RE.search(s) and not _SPARKLING_RE.search(s):
+        out["linea_detectada"] = "L2"
+        out["presentacion_detectada"] = "600 ml"
+
+    if not out["linea_detectada"]:
+        for rx_pres, ln_code, pres_lbl in _PRES_DETECT_RULES:
+            if rx_pres.search(s):
+                out["linea_detectada"] = ln_code
+                out["presentacion_detectada"] = pres_lbl
+                break
 
     if _SPARKLING_RE.search(s):
         out["sabor_detectado"] = "Sparkling"
-        out["linea_detectada"] = "L4"
-        if not out["presentacion_detectada"]:
-            out["presentacion_detectada"] = "500 ml"
+        if out["material_sap"] not in SAP_MATERIAL_CATALOG:
+            out["linea_detectada"] = "L4"
+            if not out["presentacion_detectada"]:
+                out["presentacion_detectada"] = "500 ml"
 
     if _SUPPLIER_AMCOR_RE.search(s):
         out["proveedor_detectado"] = "AMCOR"
@@ -523,16 +554,8 @@ def parse_bull_barcode(raw_text: str, default_pref: str = "LT") -> Dict[str, str
             out["proveedor_detectado"] = "OTRO"
             out["proveedor_otro_detectado"] = m_sup_otro.group(1).upper()
 
-    if out["material_sap"] in SAP_MATERIAL_CATALOG:
-        cat = SAP_MATERIAL_CATALOG[out["material_sap"]]
-        if not out["linea_detectada"]:
-            out["linea_detectada"] = cat["linea"]
-        if not out["presentacion_detectada"]:
-            out["presentacion_detectada"] = cat["presentacion"]
-        if not out["proveedor_detectado"]:
-            out["proveedor_detectado"] = cat["proveedor_envase"]
-        if not out["sabor_detectado"] and cat.get("sabor"):
-            out["sabor_detectado"] = cat["sabor"]
+    if out["material_sap"] in SAP_MATERIAL_CATALOG and not out["proveedor_detectado"]:
+        out["proveedor_detectado"] = SAP_MATERIAL_CATALOG[out["material_sap"]]["proveedor_envase"]
 
     m_cant = _CANT_PK_RE.search(s) or _CANT_LBL_RE.search(s)
     if m_cant:
@@ -1150,9 +1173,24 @@ def _set_shape_check_mark(anchor_el: ET.Element, checked: bool) -> None:
     end_pr.set("sz", "900")
 
 
+_REMOVED_DRAWING_NAMES = frozenset({
+    "Rectángulo redondeado 55",
+    "Rectángulo redondeado 56",
+    "Rectángulo redondeado 24",  # Checkbox de PROVEEDOR AMCOR (eliminado)
+    "Imagen 8",                  # Imagen guía de etiqueta (eliminada)
+    "Conector recto de flecha 12",
+    "Conector recto de flecha 13",
+    "Conector recto de flecha 28",
+    "Conector recto de flecha 29",
+    "Conector recto 30",
+    "Conector recto 35",
+    "Conector recto de flecha 36",
+    "Conector recto de flecha 37",
+})
+
+
 def _customize_drawing_xml(base_drawing_xml: bytes, meta: Dict[str, Any]) -> bytes:
     root = ET.fromstring(base_drawing_xml)
-    prov_env = str(meta.get("proveedor_envase") or "AMCOR").upper()
     turno = str(meta.get("turno") or "T1").upper()
     pres_idx = int(meta.get("pres_idx") if meta.get("pres_idx") is not None else -1)
     pres_count = int(meta.get("pres_count") or 1)
@@ -1162,15 +1200,13 @@ def _customize_drawing_xml(base_drawing_xml: bytes, meta: Dict[str, Any]) -> byt
     for anc in list(root):
         nv = anc.find(f".//{{{_XDR_NS}}}cNvPr")
         name = nv.attrib.get("name", "") if nv is not None else ""
-        if name in ("Rectángulo redondeado 55", "Rectángulo redondeado 56"):
+        if name in _REMOVED_DRAWING_NAMES:
             to_remove.append(anc)
             continue
         if name == "Rectángulo redondeado 15" and pres_count < 2:
             to_remove.append(anc)
             continue
-        if name == "Rectángulo redondeado 24":
-            _set_shape_check_mark(anc, prov_env == "AMCOR")
-        elif name == "Rectángulo redondeado 25":
+        if name == "Rectángulo redondeado 25":
             _set_shape_check_mark(anc, turno == "T1")
         elif name == "Rectángulo redondeado 26":
             _set_shape_check_mark(anc, turno == "T2")
@@ -1295,15 +1331,30 @@ def _ensure_merged_range(ws: Any, cell_range: str) -> None:
         ws.merge_cells(cell_range)
 
 
+def _apply_box_border(ws: Any, min_r: int, min_c: int, max_r: int, max_c: int, side: Side) -> None:
+    """Aplica borde exterior limpio a un bloque fusionado sin divisiones internas."""
+    for r in range(min_r, max_r + 1):
+        for c in range(min_c, max_c + 1):
+            ws.cell(r, c).border = Border(
+                left=side if c == min_c else None,
+                right=side if c == max_c else None,
+                top=side if r == min_r else None,
+                bottom=side if r == max_r else None,
+            )
+
+
 def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Rellena la plantilla oficial exacta FO003-RP06-PRO con logos, imágenes, flechas y casillas para cada línea."""
+    """Rellena la plantilla oficial FO003-RP06-PRO con columnas actualizadas y Lote de Proveedor unificado."""
     cfg = LINEA_DEFAULTS.get(hoja["linea"], LINEA_DEFAULTS["L1"])
     f_val = Font(name="Calibri", size=11, bold=False, color="0F172A")
     f_lbl = Font(name="Calibri", size=11, bold=True, color="0F172A")
+    f_hdr = Font(name="Calibri", size=10, bold=True, color="0F172A")
     f_mono = Font(name="Calibri", size=11, bold=True, color="0F172A")
-    b_bottom = Border(bottom=Side(border_style="thin", color="0F172A"))
+    s_thin = Side(border_style="thin", color="0F172A")
+    b_bottom = Border(bottom=s_thin)
+    fill_hdr = PatternFill(fill_type="solid", start_color="F1F5F9", end_color="F1F5F9")
 
-    # Encabezado: Fecha, Operador, Relevo, Proveedor, Turno (protegido contra inyección de fórmulas Excel)
+    # Encabezado: Fecha, Operador, Relevo, Turno (sin fila de PROVEEDOR AMCOR/OTRO ni imagen guía)
     ws["A7"] = f"FECHA:   {_format_dmy_short(hoja['fecha'])}"
 
     _ensure_merged_range(ws, "G9:K9")
@@ -1320,23 +1371,23 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
     for c_idx in range(17, 22):
         ws.cell(9, c_idx).border = b_bottom
 
-    prov_env = (hoja.get("proveedor_envase") or "AMCOR").upper()
-    prov_otro_val = (hoja.get("proveedor_otro") or "").strip()
-    ws["G11"] = "AMCOR"
-    ws["M11"] = "☑ OTRO" if prov_env == "OTRO" else "OTRO"
-    _ensure_merged_range(ws, "Q11:U11")
-    ws["Q11"] = _excel_safe_text(prov_otro_val) if prov_env == "OTRO" else ""
-    ws["Q11"].font = f_val
-    ws["Q11"].alignment = Alignment(horizontal="left", vertical="center")
-    for c_idx in range(17, 22):
-        ws.cell(11, c_idx).border = b_bottom
+    # Eliminar fila 11 de PROVEEDOR (AMCOR / OTRO / Especificar proveedor)
+    for rng in [str(m) for m in ws.merged_cells.ranges if m.min_row == 11 and m.max_row == 11 and m.max_col <= 24]:
+        ws.unmerge_cells(rng)
+    for c_idx in range(1, 25):
+        cell_11 = ws.cell(11, c_idx)
+        cell_11.value = None
+        cell_11.border = Border()
 
-    # Bloque derecho: Línea, Cod.B, Presentaciones y Sabor/SAP
+    prov_env = (hoja.get("proveedor_envase") or "AMCOR").upper()
+
+    # Bloque derecho: Línea y Presentaciones (sin código de barras Cod.B / números de código)
     linea_num = str(hoja["linea"]).replace("L", "")
     ws["AQ7"] = linea_num
     ws["AQ7"].font = f_lbl
-    ws["AR7"] = _excel_safe_text(hoja.get("codigo_linea") or cfg["codigo"])
-    ws["AR7"].font = f_lbl
+    for r_cod in (7, 8, 9):
+        ws.cell(r_cod, 44).value = None  # Columna AR (Cod.B y códigos numéricos eliminados)
+        ws.cell(r_cod, 44).border = Border()
 
     pres_actual = (hoja.get("presentacion") or "").strip()
     pres_items = list(cfg["presentaciones"])
@@ -1346,10 +1397,7 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
     pres_idx = next((idx for idx, p in enumerate(pres_items) if p["label"] == pres_actual), 0)
 
     ws["AN8"] = _excel_safe_text(pres_items[0]["label"]) if len(pres_items) >= 1 else ""
-    ws["AR8"] = int(pres_items[0]["cod"]) if (len(pres_items) >= 1 and str(pres_items[0]["cod"]).isdigit()) else (_excel_safe_text(pres_items[0]["cod"]) if len(pres_items) >= 1 else "")
-
     ws["AN9"] = _excel_safe_text(pres_items[1]["label"]) if len(pres_items) >= 2 else ""
-    ws["AR9"] = int(pres_items[1]["cod"]) if (len(pres_items) >= 2 and str(pres_items[1]["cod"]).isdigit()) else (_excel_safe_text(pres_items[1]["cod"]) if len(pres_items) >= 2 else "")
 
     if cfg.get("tiene_sabor") or hoja.get("sabor"):
         _ensure_merged_range(ws, "AN10:AP10")
@@ -1373,6 +1421,38 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
         ws["AN11"] = ""
         ws["AR11"] = ""
 
+    # Encabezado unificado de tabla en 2 líneas (filas 16:17), eliminando la fila guía "0" y casillas C1..C8
+    ws.row_dimensions[16].height = 16.5
+    ws.row_dimensions[17].height = 16.5
+    for rng in [str(m) for m in ws.merged_cells.ranges if m.min_row <= 17 and m.max_row >= 16]:
+        ws.unmerge_cells(rng)
+    for r_h in (16, 17):
+        for c_h in range(1, 49):
+            ws.cell(r_h, c_h).value = None
+    header_specs = [
+        ("A16:B17", 1, 2, "N°"),
+        ("C16:G17", 3, 7, "LOTE SAP"),
+        ("H16:L17", 8, 12, "HORA\nDESPALETIZADO"),
+        ("M16:V17", 13, 22, "LOTE DE\nPROVEEDOR"),
+        ("W16:AB17", 23, 28, "FECHA\nPRODUCCIÓN"),
+        ("AC16:AF17", 29, 32, "HORA\nPRODUCCIÓN"),
+        ("AG16:AR17", 33, 44, "OBSERVACIÓN"),
+    ]
+    for rng_str, c1, c2, title in header_specs:
+        _ensure_merged_range(ws, rng_str)
+        top_cell = ws.cell(16, c1, title)
+        top_cell.font = f_hdr
+        top_cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        for rr in (16, 17):
+            for cc in range(c1, c2 + 1):
+                ws.cell(rr, cc).fill = fill_hdr
+        _apply_box_border(ws, 16, c1, 17, c2, s_thin)
+    for rr in (16, 17):
+        for cc in range(45, 49):
+            ws.cell(rr, cc).value = None
+            ws.cell(rr, cc).border = Border()
+    _ensure_merged_range(ws, "AT16:AV17")
+
     # Tabla: filas 18..55 (1..38) o más si hay > 38 registros
     extra_rows = max(0, len(registros) - 38)
     if extra_rows > 0:
@@ -1389,7 +1469,7 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
                 f"A{new_r}:B{new_r}",
                 f"C{new_r}:G{new_r}",
                 f"H{new_r}:L{new_r}",
-                f"M{new_r}:N{new_r}",
+                f"M{new_r}:V{new_r}",
                 f"W{new_r}:AB{new_r}",
                 f"AC{new_r}:AF{new_r}",
                 f"AG{new_r}:AR{new_r}",
@@ -1404,14 +1484,26 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
         ws.cell(excel_row, 1, reg["num_item"] if reg else (idx + 1))
         ws.cell(excel_row, 3, _excel_safe_text(reg["lote_sap"]) if reg else "")
         ws.cell(excel_row, 8, _excel_safe_text(reg["hora_desp"]) if reg else "")
-        ws.cell(excel_row, 13, _excel_safe_text(reg["prefijo_proveedor"]) if reg else "")
 
-        bull_str = (reg["codigo_bull"] if reg else "") or ""
-        bull_padded = bull_str[:8].ljust(8)
-        for d_i in range(8):
-            c_digit = ws.cell(excel_row, 15 + d_i, _excel_safe_text(bull_padded[d_i].strip()))
-            c_digit.font = f_mono
-            c_digit.alignment = Alignment(horizontal="center", vertical="center")
+        # Lote de Proveedor en UNA sola celda unificada (M:V) sin cuadros seccionados
+        for rng_m in [
+            str(m)
+            for m in ws.merged_cells.ranges
+            if m.min_row <= excel_row <= m.max_row and m.max_col >= 13 and m.min_col <= 22
+        ]:
+            ws.unmerge_cells(rng_m)
+        for c_clr in range(13, 23):
+            ws.cell(excel_row, c_clr).value = None
+        _ensure_merged_range(ws, f"M{excel_row}:V{excel_row}")
+        lote_prov_str = (
+            f"{(reg.get('prefijo_proveedor') or '').strip()}{(reg.get('codigo_bull') or '').strip()}"
+            if reg
+            else ""
+        )
+        c_lp = ws.cell(excel_row, 13, _excel_safe_text(lote_prov_str))
+        c_lp.font = f_mono
+        c_lp.alignment = Alignment(horizontal="center", vertical="center")
+        _apply_box_border(ws, excel_row, 13, excel_row, 22, s_thin)
 
         ws.cell(excel_row, 23, _excel_safe_text(format_fecha_prod_dmy(reg["fecha_prod"])) if reg else "")
         ws.cell(excel_row, 29, _excel_safe_text(reg["hora_prod"]) if reg else "")
@@ -1587,16 +1679,16 @@ def parse_imported_cuaderno_rows(filename: str, raw_bytes: bytes, target_sheet: 
         ):
             header_idx = r_i
             for c_i, cell in enumerate(row):
-                cl = cell.lower()
-                if ("lote sap" in cl or ("lote" in cl and "bull" not in cl and "no." not in cl)) and "lote_sap" not in col_map:
+                cl = " ".join(cell.lower().split())
+                if ("lote sap" in cl or ("lote" in cl and "proveedor" not in cl and "bull" not in cl and "no." not in cl)) and "lote_sap" not in col_map:
                     col_map["lote_sap"] = c_i
-                elif ("hora desp" in cl or "desp" in cl) and "hora_desp" not in col_map:
+                elif ("hora desp" in cl or "despalet" in cl or "desp" in cl) and "hora_desp" not in col_map:
                     col_map["hora_desp"] = c_i
-                elif ("lt / vl" in cl or "lt/vl" in cl or "proveedor" in cl or "bull" in cl or "no. de lote" in cl) and "proveedor" not in col_map:
+                elif ("lt / vl" in cl or "lt/vl" in cl or "lote de proveedor" in cl or "proveedor" in cl or "bull" in cl or "no. de lote" in cl) and "proveedor" not in col_map:
                     col_map["proveedor"] = c_i
-                elif "fecha prod" in cl and "fecha_prod" not in col_map:
+                elif ("fecha prod" in cl or ("fecha" in cl and "prod" in cl)) and "fecha_prod" not in col_map:
                     col_map["fecha_prod"] = c_i
-                elif ("hora p" in cl or "hora prod" in cl) and "hora_prod" not in col_map:
+                elif ("hora p" in cl or ("hora" in cl and "prod" in cl)) and "hora_prod" not in col_map:
                     col_map["hora_prod"] = c_i
                 elif "observ" in cl and "observacion" not in col_map:
                     col_map["observacion"] = c_i
@@ -1638,8 +1730,14 @@ def parse_imported_cuaderno_rows(filename: str, raw_bytes: bytes, target_sheet: 
         if is_fo003_48col and len(row) >= 22:
             lote = row[2]
             h_desp = row[7]
-            pref = _normalize_prefix(row[12], "LT")
-            bull = "".join(ch for ch in "".join(row[14:22]).upper() if ch.isalnum())[:8]
+            seg_bull = "".join(ch for ch in "".join(row[14:22]).upper() if ch.isalnum())[:8]
+            if seg_bull:
+                pref = _normalize_prefix(row[12], "LT")
+                bull = seg_bull
+            else:
+                info_48 = parse_bull_barcode(row[12])
+                pref = info_48["prefijo_proveedor"]
+                bull = info_48["codigo_bull"] or _clean_bull_code(row[12])
             f_prod = row[22] if len(row) > 22 else ""
             h_prod = row[28] if len(row) > 28 else ""
             obs = row[32] if len(row) > 32 else ""
@@ -1957,15 +2055,28 @@ def create_cuaderno_blueprint(
             with get_db() as conn:
                 parsed_pre = parse_bull_barcode(raw_barcode) if raw_barcode else {}
                 sap_cat = _build_sap_catalogo(conn)
-                sap_code = _clean_str(data.get("material_sap") or parsed_pre.get("material_sap") or "", 30)
+                sap_code_raw = _clean_str(data.get("material_sap") or parsed_pre.get("material_sap") or "", 30)
+                sap_code = _resolve_known_sap(sap_code_raw, sap_cat) if sap_code_raw else ""
                 sap_entry = sap_cat.get(sap_code, {}) if sap_code else {}
                 explicit_det_ln = str(data.get("linea_detectada") or "").strip().upper()
                 if auto_detect_linea:
+                    # Priorizar catálogo SAP conocido sobre texto OCR ruidoso
                     det_ln = (
-                        parsed_pre.get("linea_detectada")
-                        or sap_entry.get("linea")
+                        sap_entry.get("linea")
+                        or parsed_pre.get("linea_detectada")
                         or (explicit_det_ln if explicit_det_ln in LINEAS_CUADERNO else "")
                     )
+                    # Guardia anti-confusión 600ml -> 500ml: desde L2 solo redirigir a L4 con evidencia fuerte
+                    if linea == "L2" and det_ln == "L4":
+                        has_strong_l4 = bool(
+                            sap_entry.get("linea") == "L4"
+                            or _L4_STRONG_MARKER_RE.search(raw_barcode)
+                            or _clean_str(data.get("sabor_detectado") or "", 40)
+                            or "1000" in raw_barcode.upper()
+                            or "1000" in str(data.get("presentacion_detectada") or "")
+                        )
+                        if not has_strong_l4:
+                            det_ln = "L2"
                     if det_ln in LINEAS_CUADERNO:
                         linea = det_ln
 
@@ -1998,7 +2109,9 @@ def create_cuaderno_blueprint(
                 }
 
                 if auto_detect_linea:
-                    det_pres = _clean_str(data.get("presentacion_detectada") or parsed.get("presentacion_detectada") or sap_entry.get("presentacion") or "", 30)
+                    det_pres = _clean_str(sap_entry.get("presentacion") or parsed.get("presentacion_detectada") or data.get("presentacion_detectada") or "", 30)
+                    if linea == "L2" and det_pres == "500 ml" and sap_entry.get("linea") != "L4":
+                        det_pres = "600 ml"
                     det_prov = _clean_str(data.get("proveedor_detectado") or parsed.get("proveedor_detectado") or sap_entry.get("proveedor_envase") or "", 20).upper()
                     det_prov_otro = _clean_str(data.get("proveedor_otro_detectado") or parsed.get("proveedor_otro_detectado") or sap_entry.get("proveedor_otro") or "", 60)
                     det_sabor = _clean_str(data.get("sabor_detectado") or parsed.get("sabor_detectado") or sap_entry.get("sabor") or "", 40)

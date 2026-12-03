@@ -1459,30 +1459,51 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             with _zf.ZipFile(_io.BytesIO(r_xlsx_dia.data), "r") as zchk:
                 names = zchk.namelist()
                 self.assertIn("xl/media/image1.png", names)
-                self.assertIn("xl/media/image2.jpeg", names)
                 self.assertIn("xl/media/image3.png", names)
                 self.assertIn("xl/media/image4.png", names)
                 d1_txt = zchk.read("xl/drawings/drawing1.xml").decode("utf-8")
-                self.assertIn("Conector recto de flecha", d1_txt)
-                self.assertIn("Rectángulo redondeado", d1_txt)
+                # Imagen guía, flechas guía y checkbox de proveedor AMCOR eliminados del Excel
+                self.assertNotIn("Imagen 8", d1_txt)
+                self.assertNotIn("Conector recto de flecha", d1_txt)
+                self.assertNotIn("Rectángulo redondeado 24", d1_txt)
+                self.assertIn("Rectángulo redondeado 25", d1_txt)
 
             from openpyxl import load_workbook as _load_wb
             wb_dia = _load_wb(_io.BytesIO(r_xlsx_dia.data), data_only=True)
             try:
                 self.assertEqual(wb_dia.sheetnames[:4], [f"L1_{cur_turno}", f"L2_{cur_turno}", f"L3_{cur_turno}", f"L4_{cur_turno}"])
-                self.assertEqual(str(wb_dia[f"L1_{cur_turno}"]["AN8"].value), "355 ml")
-                self.assertEqual(int(wb_dia[f"L1_{cur_turno}"]["AR8"].value), 32)
-                self.assertEqual(str(wb_dia[f"L1_{cur_turno}"]["AN9"].value or ""), "")
-                self.assertEqual(str(wb_dia[f"L2_{cur_turno}"]["AN8"].value), "600 ml")
-                self.assertEqual(str(wb_dia[f"L2_{cur_turno}"]["AN9"].value), "1500 ml")
-                self.assertEqual(int(wb_dia[f"L2_{cur_turno}"]["AR9"].value), 59)
-                self.assertEqual(str(wb_dia[f"L2_{cur_turno}"]["Q11"].value), "VENVIDRIO")
-                self.assertEqual(str(wb_dia[f"L3_{cur_turno}"]["AN8"].value), "5 Litros (5L)")
-                self.assertEqual(int(wb_dia[f"L3_{cur_turno}"]["AR8"].value), 390)
-                self.assertEqual(str(wb_dia[f"L4_{cur_turno}"]["AN8"].value), "500 ml")
-                self.assertEqual(str(wb_dia[f"L4_{cur_turno}"]["AR11"].value), "50034396")
-                self.assertEqual(int(wb_dia[f"L1_{cur_turno}"]["A18"].value), 1)
-                self.assertEqual(wb_dia[f"L1_{cur_turno}"]["C18"].value or "", "")
+                ws_l1 = wb_dia[f"L1_{cur_turno}"]
+                ws_l2 = wb_dia[f"L2_{cur_turno}"]
+                ws_l3 = wb_dia[f"L3_{cur_turno}"]
+                ws_l4 = wb_dia[f"L4_{cur_turno}"]
+                # Presentaciones conservadas, códigos de barras de cada línea eliminados
+                self.assertEqual(str(ws_l1["AN8"].value), "355 ml")
+                self.assertEqual(ws_l1["AR7"].value or "", "")
+                self.assertEqual(ws_l1["AR8"].value or "", "")
+                self.assertEqual(str(ws_l1["AN9"].value or ""), "")
+                self.assertEqual(str(ws_l2["AN8"].value), "600 ml")
+                self.assertEqual(str(ws_l2["AN9"].value), "1500 ml")
+                self.assertEqual(ws_l2["AR8"].value or "", "")
+                self.assertEqual(ws_l2["AR9"].value or "", "")
+                # Fila de PROVEEDOR (AMCOR/OTRO) eliminada del encabezado
+                self.assertEqual(ws_l2["A11"].value or "", "")
+                self.assertEqual(ws_l2["G11"].value or "", "")
+                self.assertEqual(ws_l2["M11"].value or "", "")
+                self.assertEqual(ws_l2["Q11"].value or "", "")
+                self.assertEqual(str(ws_l3["AN8"].value), "5 Litros (5L)")
+                self.assertEqual(ws_l3["AR8"].value or "", "")
+                self.assertEqual(str(ws_l4["AN8"].value), "500 ml")
+                self.assertEqual(str(ws_l4["AR11"].value), "50034396")
+                # Encabezados actualizados en 2 líneas y Lote de Proveedor en una sola celda (M18:V18)
+                self.assertEqual(str(ws_l1["A16"].value), "N°")
+                self.assertEqual(str(ws_l1["C16"].value), "LOTE SAP")
+                self.assertEqual(str(ws_l1["H16"].value), "HORA\nDESPALETIZADO")
+                self.assertEqual(str(ws_l1["M16"].value), "LOTE DE\nPROVEEDOR")
+                self.assertEqual(str(ws_l1["W16"].value), "FECHA\nPRODUCCIÓN")
+                self.assertEqual(str(ws_l1["AC16"].value), "HORA\nPRODUCCIÓN")
+                self.assertEqual(int(ws_l1["A18"].value), 1)
+                self.assertEqual(ws_l1["C18"].value or "", "")
+                self.assertEqual(str(ws_l2["M18"].value), "PL88776655")
             finally:
                 wb_dia.close()
 
@@ -2005,13 +2026,48 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
                 for hid in created_hoja_ids:
                     conn.execute("DELETE FROM cuaderno_hojas WHERE id = ?", (hid,))
 
-        # 3) Verificar helpers de Lote SAP automático, recorte OCR y auto-envío en cuaderno.html
+        # 2b) Anti-confusión 600ml -> 500ml: etiqueta L2 (50034443 / MINALBATR / 3040) con OCR '500ML' NO debe redirigir a L4
+        p_600_sap = _ce.parse_bull_barcode("50034443 F,WT,500ML,3040,17G, MINALBATR,CL,29/25 11/23/26 09:12 LTG3279557")
+        self.assertEqual(p_600_sap["linea_detectada"], "L2")
+        self.assertEqual(p_600_sap["presentacion_detectada"], "600 ml")
+        p_600_nosap = _ce.parse_bull_barcode("F,WT,500ML,3040,17G, MINALBATR,CL,29/25 11/23/26 09:12 LTG3279558")
+        self.assertEqual(p_600_nosap["linea_detectada"], "L2")
+        self.assertEqual(p_600_nosap["presentacion_detectada"], "600 ml")
+        # Escaneo desde L2 con '500ML' ambiguo (sin Sparkling ni SAP L4) se mantiene en L2
+        r_stay_l2 = self.client.post(
+            "/api/cuaderno/registros",
+            json={
+                "fecha": today_str,
+                "linea": "L2",
+                "turno": cur_turno,
+                "auto_detect_linea": True,
+                "raw_barcode": "F,WT,500ML AMCOR 11/23/26 09:12 LTG3279559",
+            },
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(r_stay_l2.status_code, 201)
+        b_stay = r_stay_l2.get_json()
+        self.assertEqual(b_stay["hoja"]["linea"], "L2")
+        reg_stay = next(x for x in b_stay["registros"] if x["codigo_bull"] == "G3279559")
+        self.client.delete(f"/api/cuaderno/registros/{reg_stay['id']}", headers={"X-CSRF-Token": csrf})
+
+        # 3) Verificar helpers de Lote SAP automático, recorte OCR, nuevo formato sin '#', anti-falsos cámara en cuaderno.html
         cuad_html = (ROOT / "templates" / "cuaderno.html").read_text(encoding="utf-8")
         self.assertIn("buildLoteSapClient", cuad_html)
         self.assertIn("syncAutoLoteSapInput", cuad_html)
         self.assertIn("quickAutoSubmitTimer", cuad_html)
         self.assertIn("detectWhiteLabelCropBox", cuad_html)
         self.assertIn("fixOcrDateDigits", cuad_html)
+        self.assertIn("isValidLabelBarcode", cuad_html)
+        self.assertIn("CAMERA_WARMUP_MS", cuad_html)
+        self.assertIn("LOTE DE<br />PROVEEDOR", cuad_html)
+        self.assertIn("HORA<br />DESPALETIZADO", cuad_html)
+        self.assertIn("FECHA<br />PRODUCCIÓN", cuad_html)
+        self.assertIn("HORA<br />PRODUCCIÓN", cuad_html)
+        self.assertNotIn("bull-ref-frame", cuad_html.split("</style>", 1)[1])
+        self.assertNotIn("chk-prov-amcor", cuad_html)
+        self.assertNotIn("hdr-codigo-linea", cuad_html)
+        self.assertNotIn("#${reg.num_item}", cuad_html)
 
         # 4) Verificar que L1 y L2 vinculan al cargo Pela paletas y L3/L4 al Despaletizador
         op_ids_pela = []

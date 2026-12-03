@@ -760,9 +760,9 @@
     }
     .fo003-meta-grid {
       display: grid;
-      grid-template-columns: 1.25fr 170px 1fr;
+      grid-template-columns: 1.15fr 1fr;
       gap: 14px;
-      align-items: center;
+      align-items: start;
       margin-bottom: 14px;
       padding-bottom: 12px;
       border-bottom: 1px solid #e2e8f0;
@@ -890,6 +890,9 @@
       font-size: 11px;
       font-weight: 800;
       letter-spacing: 0.02em;
+      line-height: 1.22;
+      padding: 6px 6px;
+      white-space: normal;
     }
     .fo003-table tbody td:first-child {
       position: sticky;
@@ -903,16 +906,15 @@
       font-size: 11px;
       font-style: italic;
     }
-    .fo003-table td.digit-cell {
-      width: 24px;
-      min-width: 24px;
-      max-width: 26px;
+    .fo003-table td.lote-prov-cell {
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-size: 13.5px;
       font-weight: 800;
+      letter-spacing: 0.04em;
       color: #0f172a;
       background: #ffffff;
-      padding: 4px 2px;
+      white-space: nowrap;
+      padding: 5px 8px;
     }
     .fo003-table td.obs-cell {
       text-align: left;
@@ -1106,8 +1108,8 @@
       .table-scroll:not(.force-sheet-view) tr.pallet-row,
       .table-scroll:not(.force-sheet-view) tr.guide-row {
         display: grid;
-        grid-template-columns: repeat(8, minmax(0, 1fr));
-        gap: 4px;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 2px;
         border: 1.5px solid #cbd5e1;
         border-radius: 10px;
         padding: 8px 10px;
@@ -1125,7 +1127,7 @@
         position: static;
         background: transparent;
       }
-      .table-scroll:not(.force-sheet-view) td:not(.digit-cell) {
+      .table-scroll:not(.force-sheet-view) td {
         grid-column: 1 / -1;
         display: flex;
         justify-content: space-between;
@@ -1136,7 +1138,7 @@
         border-bottom: 1px dashed #e2e8f0;
         min-width: 0;
       }
-      .table-scroll:not(.force-sheet-view) td:not(.digit-cell)::before {
+      .table-scroll:not(.force-sheet-view) td::before {
         content: attr(data-label);
         font-size: 11px;
         font-weight: 800;
@@ -1147,19 +1149,6 @@
       }
       .table-scroll:not(.force-sheet-view) td.obs-cell {
         min-width: 0;
-      }
-      .table-scroll:not(.force-sheet-view) td.digit-cell {
-        grid-column: span 1;
-        width: auto;
-        min-width: 0;
-        max-width: none;
-        border: 1px solid #94a3b8;
-        border-radius: 6px;
-        padding: 6px 2px;
-        background: #f8fafc;
-        text-align: center;
-        font-size: 14px;
-        margin-block: 4px;
       }
       .table-scroll:not(.force-sheet-view) td:last-child {
         border-bottom: none;
@@ -1306,7 +1295,6 @@
         </div>
         <span id="live-clock-pill" style="font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;font-family:ui-monospace,Consolas,monospace;color:var(--navy);background:#f1f5f9;border:1px solid var(--border);padding:2px 8px;border-radius:6px;">--:--:--</span>
       </div>
-      <div id="scanner-prov-badge" class="prov-badge">Proveedor activo: AMCOR</div>
 
       <div id="turno-lock-banner" class="turno-lock-banner hidden" role="status">
         <span id="turno-lock-text">Este turno está cerrado para escaneo.</span>
@@ -1367,13 +1355,13 @@
             <input id="inp-lote-sap" type="text" placeholder="Auto ej. 261201AMR" class="form-inp" />
           </div>
           <div>
-            <label for="inp-hora-desp" class="form-lbl">Hora Desp. (Auto)</label>
+            <label for="inp-hora-desp" class="form-lbl">Hora Despaletizado (Auto)</label>
             <input id="inp-hora-desp" type="text" placeholder="Auto HH:MM:SS" class="form-inp" />
           </div>
         </div>
 
         <div style="margin-bottom:8px;">
-          <label for="inp-codigo-bull" class="form-lbl">No. de Lote / Bull (Prefijo + 8 casillas)</label>
+          <label for="inp-codigo-bull" class="form-lbl">Lote de Proveedor (Prefijo + Código)</label>
           <div class="bull-compose">
             <select id="sel-prefijo-bull" aria-label="Prefijo proveedor LT, VL u Otro" class="form-inp bull-pref-sel">
               <option value="LT">LT</option>
@@ -1393,11 +1381,11 @@
 
         <div class="field-grid">
           <div>
-            <label for="inp-fecha-prod" class="form-lbl">Fecha Prod. Etiqueta</label>
+            <label for="inp-fecha-prod" class="form-lbl">Fecha Producción</label>
             <input id="inp-fecha-prod" type="text" placeholder="Ej. 11/18/26" class="form-inp" />
           </div>
           <div>
-            <label for="inp-hora-prod" class="form-lbl">Hora Prod. Etiqueta</label>
+            <label for="inp-hora-prod" class="form-lbl">Hora Producción</label>
             <input id="inp-hora-prod" type="text" placeholder="Ej. 09:23" class="form-inp" />
           </div>
         </div>
@@ -1459,7 +1447,7 @@
         </button>
       </div>
 
-      <!-- Encabezado con Imagen Guía de Referencia de Etiqueta -->
+      <!-- Encabezado de Hoja FO003 -->
       <div class="fo003-meta-grid">
         <div>
           <div class="meta-line">
@@ -1473,41 +1461,11 @@
             <label for="hdr-relevo">RELEVO:</label>
             <input id="hdr-relevo" type="text" placeholder="Opcional" class="inline-line-inp" style="flex:0 1 130px;" />
           </div>
-          <div class="meta-line">
-            <span>PROVEEDOR:</span>
-            <label class="chk-box" for="chk-prov-amcor">
-              <input id="chk-prov-amcor" type="radio" name="prov_env" value="AMCOR" checked />
-              <span>AMCOR</span>
-            </label>
-            <label class="chk-box" for="chk-prov-otro">
-              <input id="chk-prov-otro" type="radio" name="prov_env" value="OTRO" />
-              <span>OTRO:</span>
-            </label>
-            <input id="hdr-prov-otro" type="text" aria-label="Nombre de otro proveedor de envase" placeholder="Especificar proveedor" class="inline-line-inp" style="flex:1 1 130px;" />
-          </div>
           <div class="meta-line" style="gap:14px;margin-bottom:0;">
             <label class="chk-box" for="chk-view-t1"><input id="chk-view-t1" type="checkbox" aria-label="Turno 1" disabled /> T1</label>
             <label class="chk-box" for="chk-view-t2"><input id="chk-view-t2" type="checkbox" aria-label="Turno 2" disabled /> T2</label>
             <label class="chk-box" for="chk-view-t3"><input id="chk-view-t3" type="checkbox" aria-label="Turno 3" disabled /> T3</label>
           </div>
-        </div>
-
-        <!-- Recuadro Blanco Central con la Etiqueta Guía y Flechas -->
-        <div class="bull-ref-frame" title="Etiqueta guía de referencia (No. de Lote, Fecha Prod. y Hora Prod.)">
-          <img src="/static/img/etiqueta_bull_guia.webp" alt="Etiqueta guía de proveedor LT / VL" width="155" height="152" />
-          <svg viewBox="0 0 180 32" width="160" height="28" aria-hidden="true" style="display:block;margin:2px auto 0;">
-            <defs>
-              <marker id="arr-head" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">
-                <path d="M0,0 L6,3 L0,6 Z" fill="#0f172a" />
-              </marker>
-            </defs>
-            <path d="M40,2 L18,22" stroke="#0f172a" stroke-width="1.6" fill="none" marker-end="url(#arr-head)" />
-            <path d="M108,2 L88,22" stroke="#0f172a" stroke-width="1.6" fill="none" marker-end="url(#arr-head)" />
-            <path d="M148,2 L148,22" stroke="#0f172a" stroke-width="1.6" fill="none" marker-end="url(#arr-head)" />
-            <text x="2" y="30" font-size="7.5" font-weight="800" fill="#0f172a">PROVEEDOR</text>
-            <text x="64" y="30" font-size="7.5" font-weight="800" fill="#0f172a">FECHA</text>
-            <text x="128" y="30" font-size="7.5" font-weight="800" fill="#0f172a">HORA P</text>
-          </svg>
         </div>
 
         <div class="fo003-meta-right">
@@ -1516,7 +1474,6 @@
               <span class="line-bottle-wrap"><img id="img-linea-activa" src="/static/img/botella_l1_icon.webp" alt="Botella Línea 1" class="line-bottle-img" width="24" height="24" decoding="async" /></span>
               <strong id="lbl-linea-titulo">Línea 1</strong>
             </div>
-            <input id="hdr-codigo-linea" type="text" aria-label="Código de línea" value="Cod.B" class="inline-line-inp" style="width:72px;text-align:center;" />
           </div>
           <div id="pres-checkboxes" class="pres-list-box"></div>
           <div id="sabor-row" class="meta-line">
@@ -1536,23 +1493,19 @@
         <button id="btn-toggle-sheet-view" type="button" class="row-act-btn">Ver formato hoja</button>
       </div>
 
-      <!-- Tabla Oficial 0..38 con LT/VL/OT + 8 Casillas -->
+      <!-- Tabla Oficial 1..38 con Lote de Proveedor unificado -->
       <div id="fo003-table-wrap" tabindex="0" role="region" aria-label="Registro de consumo de envases FO003" class="table-scroll">
         <table class="fo003-table">
           <thead>
             <tr>
-              <th rowspan="2" style="width:36px;">N°</th>
-              <th rowspan="2" style="width:94px;">LOTE SAP</th>
-              <th rowspan="2" style="width:82px;">HORA DESP</th>
-              <th colspan="9">PROVEEDOR</th>
-              <th rowspan="2" style="width:92px;">FECHA PROD</th>
-              <th rowspan="2" style="width:74px;">HORA P</th>
-              <th rowspan="2">OBSERVACIÓN</th>
-              <th rowspan="2" class="no-print" style="width:78px;">ACCIÓN</th>
-            </tr>
-            <tr id="fo003-subhdr-digits">
-              <th style="width:52px;">LT / VL</th>
-              <th>C1</th><th>C2</th><th>C3</th><th>C4</th><th>C5</th><th>C6</th><th>C7</th><th>C8</th>
+              <th style="width:42px;">N°</th>
+              <th style="width:104px;">LOTE SAP</th>
+              <th style="width:108px;">HORA<br />DESPALETIZADO</th>
+              <th style="width:148px;">LOTE DE<br />PROVEEDOR</th>
+              <th style="width:102px;">FECHA<br />PRODUCCIÓN</th>
+              <th style="width:96px;">HORA<br />PRODUCCIÓN</th>
+              <th>OBSERVACIÓN</th>
+              <th class="no-print" style="width:82px;">ACCIÓN</th>
             </tr>
           </thead>
           <tbody id="fo003-tbody"></tbody>
@@ -1617,12 +1570,12 @@
             <input id="ed-lote-sap" type="text" class="form-inp" />
           </div>
           <div>
-            <label for="ed-hora-desp" class="form-lbl">Hora Desp.</label>
+            <label for="ed-hora-desp" class="form-lbl">Hora Despaletizado</label>
             <input id="ed-hora-desp" type="text" class="form-inp" />
           </div>
         </div>
         <div style="margin-bottom:8px;">
-          <label for="ed-codigo-bull" class="form-lbl">Prefijo + Código Bull (8 casillas)</label>
+          <label for="ed-codigo-bull" class="form-lbl">Lote de Proveedor (Prefijo + Código)</label>
           <div class="bull-compose">
             <select id="ed-prefijo" aria-label="Prefijo proveedor" class="form-inp bull-pref-sel">
               <option value="LT">LT</option>
@@ -1634,11 +1587,11 @@
         </div>
         <div class="field-grid">
           <div>
-            <label for="ed-fecha-prod" class="form-lbl">Fecha Prod.</label>
+            <label for="ed-fecha-prod" class="form-lbl">Fecha Producción</label>
             <input id="ed-fecha-prod" type="text" class="form-inp" />
           </div>
           <div>
-            <label for="ed-hora-prod" class="form-lbl">Hora P.</label>
+            <label for="ed-hora-prod" class="form-lbl">Hora Producción</label>
             <input id="ed-hora-prod" type="text" class="form-inp" />
           </div>
         </div>
@@ -1954,6 +1907,28 @@
         if (autoVal) loteEl.value = autoVal;
       }
 
+      function resolveKnownSapClient(cand) {
+        const clean = String(cand || '').replace(/\D/g, '');
+        if (!clean) return '';
+        const cat = state.sapCatalogo || {};
+        if (cat[clean]) return clean;
+        if (clean.length === 8 && clean.startsWith('500')) {
+          const matches = Object.keys(cat).filter((k) => {
+            if (k.length !== 8) return false;
+            let diff = 0;
+            for (let i = 0; i < 8; i += 1) {
+              if (k[i] !== clean[i]) diff += 1;
+            }
+            return diff === 1;
+          });
+          if (matches.length === 1) return matches[0];
+        }
+        return clean;
+      }
+
+      const L2_600_MARKER_RE = /\b(?:MINALBA\s*TR|MINALBATR|SERVSOPF|3040|29\/25)\b/i;
+      const L4_STRONG_MARKER_RE = /\b(?:SPARKL[I1L]NG|2660|C\/G|LIMON|TORONJA|NARANJA|COCO)\b/i;
+
       function parseSmartBarcodeClient(raw) {
         const s = String(raw || '').trim();
         const fallbackPref = defaultPrefixForSupplier();
@@ -1977,29 +1952,47 @@
         let rest = s;
         const mSap = rest.match(/\b(500\d{5})\b/);
         if (mSap) {
-          out.sap = mSap[1];
+          out.sap = resolveKnownSapClient(mSap[1]);
           rest = rest.replace(mSap[1], ' ');
         }
 
-        const presRules = [
-          [/(?:^|[^0-9.,]|[^0-9][.,])(?:1[.,]5\s*(?:LITROS?|LTS?|LT|L)|1500\s*ML)(?=$|[^A-Z])/i, 'L2', '1500 ml'],
-          [/(?:^|[^0-9.,]|[^0-9][.,])(?:5\s*(?:LITROS?|LTS?|LT|L)|5000\s*ML)(?=$|[^A-Z])/i, 'L3', '5 Litros (5L)'],
-          [/(?:^|[^0-9.,]|[^0-9][.,])(?:1(?:[.,]0)?\s*(?:LITRO|LT|L)|1000\s*ML)(?=$|[^A-Z])/i, 'L4', '1000 ml'],
-          [/(?:^|[^0-9.,]|[^0-9][.,])(?:600\s*ML|0[.,]6\s*(?:LTS?|LT|L))(?=$|[^A-Z])/i, 'L2', '600 ml'],
-          [/(?:^|[^0-9.,]|[^0-9][.,])(?:500\s*ML|0[.,]5\s*(?:LTS?|LT|L))(?=$|[^A-Z])/i, 'L4', '500 ml'],
-          [/(?:^|[^0-9.,]|[^0-9][.,])(?:355\s*ML|0[.,]355\s*(?:LTS?|LT|L))(?=$|[^A-Z])/i, 'L1', '355 ml'],
-        ];
-        for (const [rx, ln, pres] of presRules) {
-          if (rx.test(s)) {
-            out.linea = ln;
-            out.presentacion = pres;
-            break;
+        // Prioridad 1: Catálogo SAP conocido (evita confusión OCR 600ML -> 500ML)
+        const knownSapCat = (out.sap && state.sapCatalogo && state.sapCatalogo[out.sap]) ? state.sapCatalogo[out.sap] : null;
+        if (knownSapCat) {
+          if (knownSapCat.linea) out.linea = knownSapCat.linea;
+          if (knownSapCat.presentacion) out.presentacion = knownSapCat.presentacion;
+          if (knownSapCat.sabor) out.sabor = knownSapCat.sabor;
+        }
+
+        // Prioridad 2: Marcadores inequívocos de L2 600 ml (MINALBATR / SERVSOPF / 3040 / 29/25)
+        if (!out.linea && L2_600_MARKER_RE.test(s) && !/\bSPARKL[I1L]NG\b/i.test(s)) {
+          out.linea = 'L2';
+          out.presentacion = '600 ml';
+        }
+
+        if (!out.linea) {
+          const presRules = [
+            [/(?:^|[^0-9.,]|[^0-9][.,])(?:1[.,]5\s*(?:LITROS?|LTS?|LT|L)|1500\s*ML)(?=$|[^A-Z])/i, 'L2', '1500 ml'],
+            [/(?:^|[^0-9.,]|[^0-9][.,])(?:5\s*(?:LITROS?|LTS?|LT|L)|5000\s*ML)(?=$|[^A-Z])/i, 'L3', '5 Litros (5L)'],
+            [/(?:^|[^0-9.,]|[^0-9][.,])(?:1(?:[.,]0)?\s*(?:LITRO|LT|L)|1000\s*ML)(?=$|[^A-Z])/i, 'L4', '1000 ml'],
+            [/(?:^|[^0-9.,]|[^0-9][.,])(?:600\s*ML|0[.,]6\s*(?:LTS?|LT|L))(?=$|[^A-Z])/i, 'L2', '600 ml'],
+            [/(?:^|[^0-9.,]|[^0-9][.,])(?:500\s*ML|0[.,]5\s*(?:LTS?|LT|L))(?=$|[^A-Z])/i, 'L4', '500 ml'],
+            [/(?:^|[^0-9.,]|[^0-9][.,])(?:355\s*ML|0[.,]355\s*(?:LTS?|LT|L))(?=$|[^A-Z])/i, 'L1', '355 ml'],
+          ];
+          for (const [rx, ln, pres] of presRules) {
+            if (rx.test(s)) {
+              out.linea = ln;
+              out.presentacion = pres;
+              break;
+            }
           }
         }
         if (/\bSPARKL[I1L]NG\b/i.test(s)) {
           out.sabor = 'Sparkling';
-          out.linea = 'L4';
-          if (!out.presentacion) out.presentacion = '500 ml';
+          if (!knownSapCat) {
+            out.linea = 'L4';
+            if (!out.presentacion) out.presentacion = '500 ml';
+          }
         }
         if (/\b(?:AMCOR|AMR)\b/i.test(s)) {
           out.proveedor = 'AMCOR';
@@ -2010,15 +2003,9 @@
             out.proveedorOtro = mSupOtro[1].toUpperCase();
           }
         }
-        if (out.sap && state.sapCatalogo && state.sapCatalogo[out.sap]) {
-          const cat = state.sapCatalogo[out.sap];
-          if (!out.linea && cat.linea) out.linea = cat.linea;
-          if (!out.presentacion && cat.presentacion) out.presentacion = cat.presentacion;
-          if (!out.proveedor && cat.proveedor_envase) {
-            out.proveedor = cat.proveedor_envase;
-            out.proveedorOtro = cat.proveedor_otro || '';
-          }
-          if (!out.sabor && cat.sabor) out.sabor = cat.sabor;
+        if (knownSapCat && !out.proveedor && knownSapCat.proveedor_envase) {
+          out.proveedor = knownSapCat.proveedor_envase;
+          out.proveedorOtro = knownSapCat.proveedor_otro || '';
         }
 
         const mBull = rest.match(/\b(VL|LT|OT)\s*[-:]?\s*([A-Z0-9]{6,12})\b/i);
@@ -2089,8 +2076,7 @@
         const isPreset = items.some((x) => x.label === h.presentacion);
         const presHtml = items.map((p) => {
           const checked = h.presentacion === p.label ? 'checked' : '';
-          const codHtml = p.cod ? `<span class="pres-code-pill">${escapeHtml(p.cod)}</span>` : '';
-          return `<label class="chk-box"><input type="radio" name="hdr_pres_opt" value="${escapeHtml(p.label)}" ${checked} ${state.isReadOnly ? 'disabled' : ''} /> <span>${escapeHtml(p.label)}</span> ${codHtml}</label>`;
+          return `<label class="chk-box"><input type="radio" name="hdr_pres_opt" value="${escapeHtml(p.label)}" ${checked} ${state.isReadOnly ? 'disabled' : ''} /> <span>${escapeHtml(p.label)}</span></label>`;
         });
         const otraVal = (!isPreset && h.presentacion) ? h.presentacion : '';
         presHtml.push(`
@@ -2188,7 +2174,6 @@
           imgLineaEl.alt = `Botella ${cfg.nombre || h.linea}`;
         }
         $('lbl-linea-titulo').textContent = `${cfg.nombre || h.linea}${h.presentacion ? ' · ' + h.presentacion : ''}`;
-        setInputValueIfIdle('hdr-codigo-linea', h.codigo_linea || 'Cod.B');
 
         const opInp = $('hdr-operador');
         setInputValueIfIdle('hdr-operador', h.operador || '');
@@ -2207,17 +2192,6 @@
         $('lbl-foot-t-f').textContent = h.turno;
 
         const isOtro = h.proveedor_envase === 'OTRO';
-        $('chk-prov-amcor').checked = !isOtro;
-        $('chk-prov-otro').checked = isOtro;
-        setInputValueIfIdle('hdr-prov-otro', h.proveedor_otro || '');
-
-        const provBadge = $('scanner-prov-badge');
-        if (provBadge) {
-          provBadge.classList.toggle('is-otro', isOtro);
-          provBadge.textContent = isOtro
-            ? `Proveedor activo: OTRO${h.proveedor_otro ? ' (' + h.proveedor_otro + ')' : ''}`
-            : 'Proveedor activo: AMCOR';
-        }
         if (!$('inp-codigo-bull').value.trim()) {
           $('sel-prefijo-bull').value = isOtro ? 'VL' : 'LT';
         }
@@ -2254,8 +2228,6 @@
       }
 
       function renderTable(cfg) {
-        $('fo003-subhdr-digits').innerHTML = `<th style="width:52px;">LT / VL</th>` + [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<th>C${n}</th>`).join('');
-
         const rol = String((state.user && state.user.rol) || '').toLowerCase();
         const tbody = $('fo003-tbody');
         const rowsHtml = [];
@@ -2267,16 +2239,13 @@
             rowsHtml.push(`
               <tr class="empty-sheet-row">
                 <td>${i + 1}</td>
-                <td></td><td></td><td></td>
-                <td class="digit-cell"></td><td class="digit-cell"></td><td class="digit-cell"></td><td class="digit-cell"></td>
-                <td class="digit-cell"></td><td class="digit-cell"></td><td class="digit-cell"></td><td class="digit-cell"></td>
+                <td></td><td></td><td class="lote-prov-cell"></td>
                 <td></td><td></td><td class="obs-cell"></td><td class="no-print"></td>
               </tr>
             `);
             continue;
           }
-          const digits = String(reg.codigo_bull || '').padEnd(8, ' ').slice(0, 8).split('');
-          const digitCells = digits.map((d) => `<td class="digit-cell">${escapeHtml(d.trim())}</td>`).join('');
+          const loteProveedorTxt = `${String(reg.prefijo_proveedor || '').trim()}${String(reg.codigo_bull || '').trim()}`;
           const origenLbl = reg.prefijo_proveedor === 'VL'
             ? 'Valencia'
             : (reg.prefijo_proveedor === 'LT' ? 'Los Teques' : '');
@@ -2293,13 +2262,12 @@
 
           rowsHtml.push(`
             <tr class="pallet-row ${flashCls}">
-              <td data-label="Paleta N°"><strong>#${reg.num_item}</strong></td>
+              <td data-label="N°"><strong>${reg.num_item}</strong></td>
               <td data-label="Lote SAP">${escapeHtml(reg.lote_sap || '—')}</td>
-              <td data-label="Hora Desp"><strong>${escapeHtml(reg.hora_desp)}</strong></td>
-              <td data-label="Prefijo"><strong>${escapeHtml(reg.prefijo_proveedor)}</strong></td>
-              ${digitCells}
-              <td data-label="Fecha Prod">${escapeHtml(formatFechaProdDMY(reg.fecha_prod) || '—')}</td>
-              <td data-label="Hora P">${escapeHtml(reg.hora_prod || '—')}</td>
+              <td data-label="Hora Despaletizado"><strong>${escapeHtml(reg.hora_desp)}</strong></td>
+              <td class="lote-prov-cell" data-label="Lote de Proveedor"><strong>${escapeHtml(loteProveedorTxt || '—')}</strong></td>
+              <td data-label="Fecha Producción">${escapeHtml(formatFechaProdDMY(reg.fecha_prod) || '—')}</td>
+              <td data-label="Hora Producción">${escapeHtml(reg.hora_prod || '—')}</td>
               <td class="obs-cell" data-label="Observación">${escapeHtml(reg.observacion || '—')}${origenChip}${(reg.cantidad || reg.operador_proveedor || reg.material_sap) ? `<div style="font-size:10px;color:#64748b;margin-top:2px;">${[reg.cantidad ? `Cant. ${escapeHtml(reg.cantidad)}` : '', reg.operador_proveedor ? `Op. ${escapeHtml(reg.operador_proveedor)}` : '', reg.material_sap ? `Mat. ${escapeHtml(reg.material_sap)}` : ''].filter(Boolean).join(' · ')}</div>` : ''}${fotoBadge}</td>
               <td class="no-print" data-label="Acción">${actBtns}</td>
             </tr>
@@ -2414,7 +2382,6 @@
         clearTimeout(saveHdrTimer);
         const runSave = async () => {
           const presChecked = document.querySelector('input[name="hdr_pres_opt"]:checked');
-          const provChecked = document.querySelector('input[name="prov_env"]:checked');
           let presVal = state.hoja.presentacion;
           if (presChecked) {
             if (presChecked.value === '__OTRA__') {
@@ -2429,11 +2396,11 @@
             linea: state.hoja.linea,
             turno: state.hoja.turno,
             grupo: state.hoja.grupo || 'Grupo A',
-            codigo_linea: $('hdr-codigo-linea').value.trim(),
+            codigo_linea: state.hoja.codigo_linea || '',
             operador: $('hdr-operador').value.trim(),
             relevo: $('hdr-relevo').value.trim(),
-            proveedor_envase: provChecked ? provChecked.value : 'AMCOR',
-            proveedor_otro: $('hdr-prov-otro').value.trim(),
+            proveedor_envase: state.hoja.proveedor_envase || 'AMCOR',
+            proveedor_otro: state.hoja.proveedor_otro || '',
             presentacion: presVal,
             sabor: $('hdr-sabor').value.trim(),
             material_sap: $('hdr-material-sap').value.trim(),
@@ -2562,9 +2529,9 @@
           applyPayload(res);
           const redirFrom = res.redirigido_desde_linea || (res.hoja && res.hoja.linea !== prevLinea ? prevLinea : '');
           if (redirFrom && res.hoja && res.hoja.linea) {
-            showToast(`↪ Redirigido ${redirFrom} → ${res.hoja.linea} · Paleta #${res.registros.length} (${payloadBody.prefijo_proveedor}-${bullVal || 'OK'}) cargada en vivo`, '#059669');
+            showToast(`↪ Redirigido ${redirFrom} → ${res.hoja.linea} · Paleta ${res.registros.length} (${payloadBody.prefijo_proveedor}${bullVal || 'OK'}) cargada en vivo`, '#059669');
           } else {
-            showToast(`✓ Paleta #${res.registros.length} (${payloadBody.prefijo_proveedor}-${bullVal || 'OK'}) cargada en vivo`, '#059669');
+            showToast(`✓ Paleta ${res.registros.length} (${payloadBody.prefijo_proveedor}${bullVal || 'OK'}) cargada en vivo`, '#059669');
           }
           if (fromKeyboard) $('barcode-quick-input').focus();
           return res.registro_creado_id || null;
@@ -2714,9 +2681,9 @@
       }
       function prepareCanvasForOcr(src, opts = {}) {
         const box = opts.cropBox || detectWhiteLabelCropBox(src) || { sx: 0, sy: 0, sw: src.width, sh: src.height };
-        const stretchX = opts.stretchX || 1.24;
-        const maxSide = opts.maxSide || 1024;
-        const sc = Math.min(opts.maxScale || 1.5, maxSide / Math.max(box.sw * stretchX, box.sh));
+        const stretchX = opts.stretchX || 1.08;
+        const maxSide = opts.maxSide || 1280;
+        const sc = Math.min(opts.maxScale || 1.6, maxSide / Math.max(box.sw * stretchX, box.sh));
         const c = document.createElement('canvas');
         c.width = Math.max(1, Math.round(box.sw * stretchX * sc));
         c.height = Math.max(1, Math.round(box.sh * sc));
@@ -2754,7 +2721,8 @@
         for (let i = 0; i < d.length; i += 4) {
           const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
           const norm = Math.max(0, Math.min(255, ((g - pLow) / span) * 255));
-          const v = Math.max(0, Math.min(255, (norm - 128) * 1.45 + 128));
+          // Contraste moderado (1.20) para preservar el trazo cerrado del dígito 6 frente al 5
+          const v = Math.max(0, Math.min(255, (norm - 128) * 1.20 + 128));
           d[i] = d[i + 1] = d[i + 2] = v;
         }
         ctx.putImageData(img, 0, 0);
@@ -2791,22 +2759,39 @@
         out.sabor = smart.sabor || '';
         out.origenPlanta = smart.origenPlanta || '';
 
-        // 1) Material SAP tolerante a confusiones OCR (5OO34443 -> 50034443)
+        // 1) Material SAP tolerante a confusiones OCR (5OO34443 -> 50034443) + resolución contra catálogo conocido
         if (!out.sap) {
           const mSapF = T.match(/(?:^|[^0-9A-Z])([5S][0OQD]{2}\s*[0-9OQDILSBZ]{5})(?=$|[^0-9A-Z])/);
           if (mSapF) {
             const candSap = fixOcrDigits(mSapF[1].replace(/\s+/g, ''));
-            if (/^500\d{5}$/.test(candSap)) out.sap = candSap;
+            if (/^500\d{5}$/.test(candSap)) out.sap = resolveKnownSapClient(candSap);
           }
         }
+        // Prioridad absoluta al catálogo SAP conocido (nunca dejar que 600ML mal leído como 500ML mande L2 a L4)
+        const catHit = (out.sap && state.sapCatalogo && state.sapCatalogo[out.sap]) ? state.sapCatalogo[out.sap] : null;
+        if (catHit) {
+          if (catHit.linea) out.linea = catHit.linea;
+          if (catHit.presentacion) out.presentacion = catHit.presentacion;
+          if (!out.proveedor && catHit.proveedor_envase) {
+            out.proveedor = catHit.proveedor_envase;
+            out.proveedorOtro = catHit.proveedor_otro || '';
+          }
+          if (!out.sabor && catHit.sabor) out.sabor = catHit.sabor;
+        }
 
-        // 2) Presentación / Línea tolerante a confusiones OCR (6OOML, 600M1, 3S5ML, 1.SL, 5OOML...)
+        // 2) Presentación / Línea tolerante a confusiones OCR (6OOML, 600M1, b00ML, 800ML, 3S5ML, 1.SL...)
+        if (!out.linea) {
+          if (L2_600_MARKER_RE.test(T) && !/\bSPARKL[I1L]NG\b/.test(T)) {
+            out.linea = 'L2';
+            out.presentacion = '600 ml';
+          }
+        }
         if (!out.linea) {
           const ocrPresRules = [
             [/\bSPARKL[I1L]NG\b/, 'L4', '500 ml', 'Sparkling'],
             [/(?:^|[^0-9.,]|[^0-9][.,])(?:[1IL][.,][5S]\s*(?:LITROS?|LTS?|LT|L)|[1IL][5S][0OQD]{2}\s*M[L1I])(?=$|[^A-Z])/, 'L2', '1500 ml', ''],
             [/(?:^|[^0-9.,]|[^0-9][.,])(?:5\s*(?:LITROS?|LTS?|LT|L)|5[0OQD]{3}\s*M[L1I])(?=$|[^A-Z])/, 'L3', '5 Litros (5L)', ''],
-            [/(?:^|[^0-9.,]|[^0-9][.,])(?:[6G][0OQD]{2}\s*M[L1I]|0[.,][6G]\s*(?:LTS?|LT|L))(?=$|[^A-Z])/, 'L2', '600 ml', ''],
+            [/(?:^|[^0-9.,]|[^0-9][.,])(?:[6G8B][0OQD]{2}\s*M[L1I]|0[.,][6G]\s*(?:LTS?|LT|L))(?=$|[^A-Z])/, 'L2', '600 ml', ''],
             [/(?:^|[^0-9.,]|[^0-9][.,])(?:[5S][0OQD]{2}\s*M[L1I]|0[.,][5S]\s*(?:LTS?|LT|L))(?=$|[^A-Z])/, 'L4', '500 ml', ''],
             [/(?:^|[^0-9.,]|[^0-9][.,])(?:3[5S]{2}\s*M[L1I]|0[.,]3[5S]{2}\s*(?:LTS?|LT|L))(?=$|[^A-Z])/, 'L1', '355 ml', ''],
             [/(?:^|[^0-9.,]|[^0-9][.,])(?:[1IL][0OQD]{3}\s*M[L1I])(?=$|[^A-Z])/, 'L4', '1000 ml', ''],
@@ -2820,15 +2805,16 @@
             }
           }
         }
-        if (out.sap && state.sapCatalogo && state.sapCatalogo[out.sap]) {
-          const cat = state.sapCatalogo[out.sap];
-          if (!out.linea && cat.linea) out.linea = cat.linea;
-          if (!out.presentacion && cat.presentacion) out.presentacion = cat.presentacion;
-          if (!out.proveedor && cat.proveedor_envase) {
-            out.proveedor = cat.proveedor_envase;
-            out.proveedorOtro = cat.proveedor_otro || '';
-          }
-          if (!out.sabor && cat.sabor) out.sabor = cat.sabor;
+        // Guardia anti-confusión 600ml -> 500ml: si estamos en L2 y el OCR solo vio "500ML" sin evidencia L4 (Sparkling/50039501/2660), mantener L2 600ml
+        if (
+          state.hoja && state.hoja.linea === 'L2'
+          && out.linea === 'L4'
+          && out.presentacion === '500 ml'
+          && !(catHit && catHit.linea === 'L4')
+          && !L4_STRONG_MARKER_RE.test(T)
+        ) {
+          out.linea = 'L2';
+          out.presentacion = '600 ml';
         }
 
         // 3) Fecha Prod tolerante a confusiones OCR (I1/23/26, 11/23/2G, bordes |11/23/26|)
@@ -2925,7 +2911,7 @@
         el.classList.toggle('hidden', !msg);
       }
       async function startLabelOcr(canvas) {
-        const { canvas: prepMain, cropBox } = prepareCanvasForOcr(canvas, { stretchX: 1.24, maxSide: 1024 });
+        const { canvas: prepMain, cropBox } = prepareCanvasForOcr(canvas, { stretchX: 1.08, maxSide: 1280 });
         setOcrStatus('🔎 Leyendo etiqueta blanca...');
         try {
           const w = await getOcrWorker();
@@ -2944,7 +2930,7 @@
               sw: cropBox.sw,
               sh: Math.max(1, Math.round(cropBox.sh * 0.28)),
             };
-            const { canvas: prepBand } = prepareCanvasForOcr(canvas, { cropBox: bandBox, stretchX: 1.28, maxSide: 840, maxScale: 2.0 });
+            const { canvas: prepBand } = prepareCanvasForOcr(canvas, { cropBox: bandBox, stretchX: 1.12, maxSide: 960, maxScale: 2.0 });
             const r3 = await w.recognize(prepBand);
             res = mergeOcrResults(res, parseLabelOcrText((r3 && r3.data && r3.data.text) || ''));
           }
@@ -2955,7 +2941,7 @@
               sw: cropBox.sw,
               sh: Math.max(1, Math.round(cropBox.sh * 0.40)),
             };
-            const { canvas: prepTop } = prepareCanvasForOcr(canvas, { cropBox: topBox, stretchX: 1.24, maxSide: 840, maxScale: 1.8 });
+            const { canvas: prepTop } = prepareCanvasForOcr(canvas, { cropBox: topBox, stretchX: 1.08, maxSide: 960, maxScale: 1.9 });
             const r4 = await w.recognize(prepTop);
             res = mergeOcrResults(res, parseLabelOcrText((r4 && r4.data && r4.data.text) || ''));
           }
@@ -2982,8 +2968,8 @@
       }
       function notifyMissingProdDateTime(fechaVal, horaVal) {
         const missing = [];
-        if (!fechaVal) missing.push('Fecha Prod.');
-        if (!horaVal) missing.push('Hora Prod.');
+        if (!fechaVal) missing.push('Fecha Producción');
+        if (!horaVal) missing.push('Hora Producción');
         playScanBeep(false);
         const focusEl = !fechaVal ? $('inp-fecha-prod') : $('inp-hora-prod');
         if (focusEl) {
@@ -3105,6 +3091,17 @@
         return '';
       }
 
+      function isValidLabelBarcode(raw) {
+        const clean = String(raw || '').trim().toUpperCase();
+        if (clean.length < 7) return false;
+        // Códigos reales de etiqueta de paleta: LT/VL/OT + lote, barra AMCOR (0115.../0111...), SAP (500xxxxx), o prefijo 2 letras + dígitos
+        if (/\b(?:LT|VL|OT)\s*[-:]?\s*[A-Z0-9]{6,12}\b/.test(clean)) return true;
+        if (/\b0?(?:115|111)\d{8}\b/.test(clean)) return true;
+        if (/\b500\d{5}\b/.test(clean)) return true;
+        if (/^(?!(?:NO|ID|OK|SAP))[A-Z]{2}[A-Z0-9]{6,10}$/.test(clean) && /\d{4}/.test(clean)) return true;
+        return false;
+      }
+
       async function decodeBarcodesFromCanvas(canvas, thorough = false) {
         const found = [];
         const addFound = (txt) => {
@@ -3114,8 +3111,9 @@
         if ('BarcodeDetector' in window) {
           try {
             if (!state._nativeDetector) {
+              // Solo formatos usados en etiquetas de paletas (evita falsos positivos de itf/ean_8/codabar sobre rayas o fondo)
               state._nativeDetector = new window.BarcodeDetector({
-                formats: ['code_128', 'code_39', 'itf', 'ean_13', 'ean_8', 'codabar', 'qr_code', 'data_matrix'],
+                formats: ['code_128', 'code_39', 'qr_code', 'data_matrix'],
               });
             }
             const codes = await state._nativeDetector.detect(canvas);
@@ -3129,13 +3127,12 @@
           const regions = thorough
             ? [
                 [0, 0, W, H],
-                [Math.floor(W * 0.06), Math.floor(H * 0.14), Math.floor(W * 0.88), Math.floor(H * 0.72)],
+                [Math.floor(W * 0.08), Math.floor(H * 0.14), Math.floor(W * 0.84), Math.floor(H * 0.72)],
                 [0, Math.floor(H * 0.50), W, Math.floor(H * 0.45)],
                 [0, Math.floor(H * 0.25), W, Math.floor(H * 0.45)],
               ]
             : [
-                [Math.floor(W * 0.06), Math.floor(H * 0.14), Math.floor(W * 0.88), Math.floor(H * 0.72)],
-                [0, 0, W, H],
+                [Math.floor(W * 0.08), Math.floor(H * 0.14), Math.floor(W * 0.84), Math.floor(H * 0.72)],
               ];
           for (const [rx, ry, rw, rh] of regions) {
             const txt = decodeCanvasRegionWithZXing(ctx, rx, ry, rw, rh);
@@ -3145,7 +3142,7 @@
             }
           }
         }
-        return found;
+        return thorough ? found : found.filter(isValidLabelBarcode);
       }
 
       async function applyDetectedMetadataToUI(p) {
@@ -3288,34 +3285,71 @@
           // Pre-cargar el motor OCR mientras se encuadra la etiqueta para que la subida sea casi instantánea
           getOcrWorker().catch(() => {});
           if (canScanLive) {
-            $('camera-status-txt').textContent = 'Encuadra toda la etiqueta blanca (auto-captura al detectar barra)...';
+            const CAMERA_WARMUP_MS = 1200;
+            const openedAt = Date.now();
+            $('camera-status-txt').textContent = 'Enfocando cámara... apunta el recuadro a la etiqueta blanca.';
             const scanCanvas = document.createElement('canvas');
             let busy = false;
+            let lastValidSig = '';
+            let lastValidAt = 0;
+            let stableHits = 0;
             state.cameraTimer = setInterval(async () => {
               if (busy || video.readyState < 2 || !video.videoWidth) return;
+              const elapsed = Date.now() - openedAt;
+              if (elapsed < CAMERA_WARMUP_MS) return;
+              if (stableHits === 0) {
+                $('camera-status-txt').textContent = 'Encuadra la etiqueta blanca dentro del recuadro...';
+              }
               busy = true;
               try {
+                // Escanear únicamente el área central del recuadro guía (evita capturas accidentales del fondo)
+                const vw = video.videoWidth;
+                const vh = video.videoHeight;
+                const roiX = Math.floor(vw * 0.10);
+                const roiY = Math.floor(vh * 0.15);
+                const roiW = Math.max(1, Math.floor(vw * 0.80));
+                const roiH = Math.max(1, Math.floor(vh * 0.70));
                 const maxW = 800;
-                const sc = Math.min(1, maxW / video.videoWidth);
-                scanCanvas.width = Math.max(1, Math.round(video.videoWidth * sc));
-                scanCanvas.height = Math.max(1, Math.round(video.videoHeight * sc));
-                scanCanvas.getContext('2d', { willReadFrequently: true }).drawImage(video, 0, 0, scanCanvas.width, scanCanvas.height);
+                const sc = Math.min(1, maxW / roiW);
+                scanCanvas.width = Math.max(1, Math.round(roiW * sc));
+                scanCanvas.height = Math.max(1, Math.round(roiH * sc));
+                scanCanvas.getContext('2d', { willReadFrequently: true }).drawImage(
+                  video,
+                  roiX, roiY, roiW, roiH,
+                  0, 0, scanCanvas.width, scanCanvas.height
+                );
                 const rawValues = await decodeBarcodesFromCanvas(scanCanvas, false);
-                if (rawValues.length > 0) {
-                  // Capturar el cuadro completo para OCR rápido + foto comprimida web
-                  const hiCanvas = document.createElement('canvas');
-                  const hiScale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
-                  hiCanvas.width = Math.max(1, Math.round(video.videoWidth * hiScale));
-                  hiCanvas.height = Math.max(1, Math.round(video.videoHeight * hiScale));
-                  hiCanvas.getContext('2d', { willReadFrequently: true }).drawImage(video, 0, 0, hiCanvas.width, hiCanvas.height);
-                  setBullPhoto(compressLabelPhotoForWeb(hiCanvas));
-                  stopCameraScanner();
-                  showToast('Etiqueta detectada — subiendo automáticamente...', '#0284c7');
-                  await processLabelCanvas(hiCanvas, 'Etiqueta capturada.', { preDecodedCodes: rawValues });
+                const validValues = rawValues.filter(isValidLabelBarcode);
+                if (validValues.length > 0) {
+                  const sig = validValues.slice().sort().join('|').toUpperCase();
+                  const nowMs = Date.now();
+                  if (sig === lastValidSig && (nowMs - lastValidAt) <= 1800) {
+                    stableHits += 1;
+                  } else {
+                    lastValidSig = sig;
+                    stableHits = 1;
+                    $('camera-status-txt').textContent = 'Etiqueta detectada, mantén firme para capturar...';
+                  }
+                  lastValidAt = nowMs;
+                  if (stableHits >= 2) {
+                    // Capturar el cuadro completo de alta resolución para OCR + foto web
+                    const hiCanvas = document.createElement('canvas');
+                    const hiScale = Math.min(1, 1600 / Math.max(vw, vh));
+                    hiCanvas.width = Math.max(1, Math.round(vw * hiScale));
+                    hiCanvas.height = Math.max(1, Math.round(vh * hiScale));
+                    hiCanvas.getContext('2d', { willReadFrequently: true }).drawImage(video, 0, 0, hiCanvas.width, hiCanvas.height);
+                    setBullPhoto(compressLabelPhotoForWeb(hiCanvas));
+                    stopCameraScanner();
+                    showToast('Etiqueta confirmada — leyendo datos...', '#0284c7');
+                    await processLabelCanvas(hiCanvas, 'Etiqueta capturada.', { preDecodedCodes: validValues });
+                  }
+                } else if (stableHits > 0 && (Date.now() - lastValidAt) > 1500) {
+                  stableHits = 0;
+                  lastValidSig = '';
                 }
               } catch (_) {}
               busy = false;
-            }, 180);
+            }, 240);
           } else {
             $('camera-status-txt').textContent = 'Cámara lista: encuadra la etiqueta blanca y pulsa Capturar Etiqueta.';
           }
@@ -3394,21 +3428,9 @@
         renderAll(false);
       });
 
-      ['hdr-codigo-linea', 'hdr-operador', 'hdr-relevo', 'hdr-prov-otro', 'hdr-sabor', 'hdr-material-sap', 'hdr-analista', 'hdr-facilitador'].forEach((id) => {
-        $(id).addEventListener('change', () => scheduleHeaderSave());
-      });
-      $('hdr-prov-otro').addEventListener('input', () => {
-        if ($('hdr-prov-otro').value.trim()) {
-          $('chk-prov-otro').checked = true;
-        }
-      });
-      document.querySelectorAll('input[name="prov_env"]').forEach((r) => {
-        r.addEventListener('change', () => {
-          if (r.value === 'OTRO' && r.checked) {
-            $('hdr-prov-otro').focus();
-          }
-          scheduleHeaderSave({}, true);
-        });
+      ['hdr-operador', 'hdr-relevo', 'hdr-sabor', 'hdr-material-sap', 'hdr-analista', 'hdr-facilitador'].forEach((id) => {
+        const el = $(id);
+        if (el) el.addEventListener('change', () => scheduleHeaderSave());
       });
       $('pres-checkboxes').addEventListener('change', (e) => {
         if (e.target && e.target.id === 'chk-pres-otra' && e.target.checked) {
@@ -3570,16 +3592,16 @@
         const origen = reg.prefijo_proveedor === 'VL'
           ? 'Valencia (VL)'
           : (reg.prefijo_proveedor === 'LT' ? 'Los Teques (LT)' : reg.prefijo_proveedor);
-        $('photo-dialog-title').textContent = `Paleta #${reg.num_item} · ${reg.prefijo_proveedor}-${reg.codigo_bull}`;
+        $('photo-dialog-title').textContent = `Paleta ${reg.num_item} · ${reg.prefijo_proveedor}${reg.codigo_bull}`;
         const imgEl = $('photo-dialog-img');
         imgEl.src = reg.foto_url;
-        imgEl.alt = `Etiqueta ${reg.prefijo_proveedor}-${reg.codigo_bull}`;
+        imgEl.alt = `Etiqueta ${reg.prefijo_proveedor}${reg.codigo_bull}`;
         $('photo-dialog-open-raw').href = reg.foto_url;
         const items = [
           ['Origen', origen],
-          ['Fecha Prod.', formatFechaProdDMY(reg.fecha_prod) || '—'],
-          ['Hora Prod.', reg.hora_prod || '—'],
-          ['Hora Desp.', reg.hora_desp || '—'],
+          ['Fecha Producción', formatFechaProdDMY(reg.fecha_prod) || '—'],
+          ['Hora Producción', reg.hora_prod || '—'],
+          ['Hora Despaletizado', reg.hora_desp || '—'],
           ['Cantidad', reg.cantidad || '—'],
           ['Operador', reg.operador_proveedor || '—'],
           ['Mat. SAP', reg.material_sap || state.hoja.material_sap || '—'],
