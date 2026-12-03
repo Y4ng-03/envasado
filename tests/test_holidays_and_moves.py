@@ -1511,7 +1511,8 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
                 self.assertGreaterEqual(ws_l1.column_dimensions["H"].width, 3.0)
                 self.assertGreaterEqual(ws_l1.column_dimensions["AC"].width, 3.2)
                 self.assertEqual(int(ws_l1["A18"].value), 1)
-                self.assertEqual(ws_l1["C18"].value or "", "")
+                self.assertEqual(str(ws_l1["C18"].value), "/////")
+                self.assertEqual(str(ws_l1["AG18"].value), "/////")
                 self.assertEqual(str(ws_l2["M18"].value), "PL 88776655")
             finally:
                 wb_dia.close()
@@ -2187,6 +2188,190 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
         finally:
             for oid in op_ids_pela:
                 self.client.delete(f"/api/operadores/{oid}", headers={"X-CSRF-Token": csrf})
+
+    def test_cuaderno_digital_signatures_invalidation_and_blank_voiding(self):
+        """Verifica firmas digitales (Facilitador + Analista), foto en papel transparente, invalidación automática y ///// en espacios en blanco."""
+        import base64 as _b64
+        import io as _io
+        import zipfile as _zf
+        import cuaderno_envases as _ce
+        from openpyxl import load_workbook as _load_wb
+        from PIL import Image as _Image, ImageDraw as _ImageDraw
+
+        with db_compat.get_db() as conn:
+            db_compat.upsert_user(conn, "sup_firma", "SupPass#2026", "Supervisor Prueba", rol="supervisor")
+            db_compat.upsert_user(conn, "esc_firma", "EscPass#2026", "Escaner Prueba", rol="escaner")
+
+        def login_as(username, password):
+            with self.client.session_transaction() as _s:
+                _s.clear()
+            r_get = self.client.get("/login")
+            m_c = __import__("re").search(r'name="csrf_token"\s+value="([^"]+)"', r_get.get_data(as_text=True))
+            lc = m_c.group(1) if m_c else ""
+            r_p = self.client.post("/login", data={"username": username, "password": password, "csrf_token": lc})
+            self.assertIn(r_p.status_code, (200, 302))
+            return self.client.get("/api/auth/me").get_json()["csrf_token"]
+
+        # Crear imagen simulada de firma en hoja blanca (fondo blanco opaco + trazo oscuro)
+        paper_img = _Image.new("RGB", (320, 120), (252, 252, 250))
+        draw = _ImageDraw.Draw(paper_img)
+        draw.line([(30, 80), (110, 35), (180, 90), (270, 45)], fill=(18, 28, 60), width=5)
+        buf_paper = _io.BytesIO()
+        paper_img.save(buf_paper, format="JPEG", quality=92)
+        paper_data_url = "data:image/jpeg;base64," + _b64.b64encode(buf_paper.getvalue()).decode("ascii")
+
+        # Crear imagen transparente simulada de firma en canvas para Analista
+        canvas_img = _Image.new("RGBA", (300, 110), (0, 0, 0, 0))
+        draw2 = _ImageDraw.Draw(canvas_img)
+        draw2.line([(20, 70), (140, 30), (250, 75)], fill=(15, 23, 42, 255), width=4)
+        buf_canvas = _io.BytesIO()
+        canvas_img.save(buf_canvas, format="PNG")
+        canvas_data_url = "data:image/png;base64," + _b64.b64encode(buf_canvas.getvalue()).decode("ascii")
+
+        today_str = _ce._today_ymd()
+        cur_turno = _ce._infer_current_turno()
+
+        # 1) RBAC: el rol escáner no puede guardar firma ni firmar hojas (403)
+        csrf_esc = login_as("esc_firma", "EscPass#2026")
+        r_esc_get = self.client.get("/api/cuaderno/mi-firma")
+        self.assertEqual(r_esc_get.status_code, 403)
+        r_esc_sign = self.client.post(
+            "/api/cuaderno/firmar",
+            json={"fecha": today_str, "linea": "L1", "turno": cur_turno, "tipo": "facilitador", "firma_png": canvas_data_url},
+            headers={"X-CSRF-Token": csrf_esc},
+        )
+        self.assertEqual(r_esc_sign.status_code, 403)
+
+        # 2) Supervisor guarda firma desde foto en papel -> fondo blanco se vuelve transparente PNG
+        csrf_sup = login_as("sup_firma", "SupPass#2026")
+        r_save_sig = self.client.post(
+            "/api/cuaderno/mi-firma",
+            json={"firma_png": paper_data_url},
+            headers={"X-CSRF-Token": csrf_sup},
+        )
+        self.assertEqual(r_save_sig.status_code, 200)
+        sig_out = r_save_sig.get_json()
+        self.assertTrue(sig_out["has_firma"])
+        self.assertTrue(sig_out["firma_png"].startswith("data:image/png;base64,"))
+        norm_bytes = _b64.b64decode(sig_out["firma_png"].split(",", 1)[1])
+        with _Image.open(_io.BytesIO(norm_bytes)) as norm_im:
+            self.assertEqual(norm_im.mode, "RGBA")
+            # Esquina superior izquierda debe ser transparente (alpha = 0)
+            self.assertEqual(norm_im.getpixel((0, 0))[3], 0)
+
+        # 3) Registrar una paleta en L3 con observación vacía para probar ///// solo en campos en blanco
+        r_reg = self.client.post(
+            "/api/cuaderno/registros",
+            json={
+                "fecha": today_str,
+                "linea": "L3",
+                "turno": cur_turno,
+                "prefijo_proveedor": "LT",
+                "codigo_bull": "G8811223",
+                "fecha_prod": "12/03/26",
+                "hora_prod": "08:15",
+                "observacion": "",
+            },
+            headers={"X-CSRF-Token": csrf_sup},
+        )
+        self.assertEqual(r_reg.status_code, 201)
+        reg_id = r_reg.get_json()["registro_creado_id"]
+
+        try:
+            # 4) Firmar como Facilitador (usando su firma guardada) y como Analista (trazo directo)
+            r_f_fac = self.client.post(
+                "/api/cuaderno/firmar",
+                json={"fecha": today_str, "linea": "L3", "turno": cur_turno, "tipo": "facilitador", "firmante_nombre": "Facilitador Demo"},
+                headers={"X-CSRF-Token": csrf_sup},
+            )
+            self.assertEqual(r_f_fac.status_code, 200)
+            h_fac = r_f_fac.get_json()["hoja"]
+            self.assertEqual(h_fac["firma_facilitador_por"], "Facilitador Demo")
+            self.assertEqual(int(h_fac["firma_facilitador_invalida"]), 0)
+            self.assertTrue(len(h_fac["firma_facilitador_hash"]) == 12)
+
+            r_f_ana = self.client.post(
+                "/api/cuaderno/firmar",
+                json={
+                    "fecha": today_str,
+                    "linea": "L3",
+                    "turno": cur_turno,
+                    "tipo": "analista",
+                    "firmante_nombre": "Analista Demo",
+                    "firma_png": canvas_data_url,
+                },
+                headers={"X-CSRF-Token": csrf_sup},
+            )
+            self.assertEqual(r_f_ana.status_code, 200)
+            h_ana = r_f_ana.get_json()["hoja"]
+            self.assertEqual(h_ana["firma_analista_por"], "Analista Demo")
+            self.assertEqual(int(h_ana["firma_analista_invalida"]), 0)
+
+            # 5) Exportar Excel: debe incluir ambas firmas PNG embebidas y ///// en celdas vacías (no en celdas con datos)
+            r_exp = self.client.get(f"/api/cuaderno/exportar?fecha={today_str}&linea=L3&turno={cur_turno}&scope=hoja")
+            self.assertEqual(r_exp.status_code, 200)
+            with _zf.ZipFile(_io.BytesIO(r_exp.data), "r") as zf:
+                names = set(zf.namelist())
+                self.assertIn("xl/media/sig_s1_facilitador.png", names)
+                self.assertIn("xl/media/sig_s1_analista.png", names)
+                d_xml = zf.read("xl/drawings/drawing1.xml").decode("utf-8")
+                d_rels = zf.read("xl/drawings/_rels/drawing1.xml.rels").decode("utf-8")
+                self.assertIn("rIdSig_facilitador", d_xml)
+                self.assertIn("rIdSig_analista", d_xml)
+                self.assertIn("../media/sig_s1_facilitador.png", d_rels)
+                self.assertIn("../media/sig_s1_analista.png", d_rels)
+
+            wb = _load_wb(_io.BytesIO(r_exp.data), data_only=True)
+            try:
+                ws = wb.active
+                # Fila 18 tiene datos reales + observación vacía -> ///// solo en observación
+                self.assertEqual(str(ws["M18"].value), "LT G8811223")
+                self.assertEqual(str(ws["AC18"].value), "08:15")
+                self.assertEqual(str(ws["AG18"].value), "/////")
+                # Fila 19 está vacía -> todas las casillas de datos llevan /////
+                self.assertEqual(int(ws["A19"].value), 2)
+                self.assertEqual(str(ws["C19"].value), "/////")
+                self.assertEqual(str(ws["H19"].value), "/////")
+                self.assertEqual(str(ws["M19"].value), "/////")
+                self.assertEqual(str(ws["W19"].value), "/////")
+                self.assertEqual(str(ws["AC19"].value), "/////")
+                self.assertEqual(str(ws["AG19"].value), "/////")
+            finally:
+                wb.close()
+
+            # 6) Editar una paleta tras firmar debe invalidar automáticamente ambas firmas y quitarlas del Excel
+            r_edit = self.client.patch(
+                f"/api/cuaderno/registros/{reg_id}",
+                json={"observacion": "Ajuste posterior"},
+                headers={"X-CSRF-Token": csrf_sup},
+            )
+            self.assertEqual(r_edit.status_code, 200)
+            h_inv = r_edit.get_json()["hoja"]
+            self.assertEqual(int(h_inv["firma_facilitador_invalida"]), 1)
+            self.assertEqual(int(h_inv["firma_analista_invalida"]), 1)
+
+            r_exp_inv = self.client.get(f"/api/cuaderno/exportar?fecha={today_str}&linea=L3&turno={cur_turno}&scope=hoja")
+            self.assertEqual(r_exp_inv.status_code, 200)
+            with _zf.ZipFile(_io.BytesIO(r_exp_inv.data), "r") as zf:
+                names_inv = set(zf.namelist())
+                self.assertNotIn("xl/media/sig_s1_facilitador.png", names_inv)
+                self.assertNotIn("xl/media/sig_s1_analista.png", names_inv)
+
+            # 7) Re-firmar Facilitador restaura validez y vuelve a incrustar su firma PNG
+            r_resign = self.client.post(
+                "/api/cuaderno/firmar",
+                json={"fecha": today_str, "linea": "L3", "turno": cur_turno, "tipo": "facilitador"},
+                headers={"X-CSRF-Token": csrf_sup},
+            )
+            self.assertEqual(r_resign.status_code, 200)
+            self.assertEqual(int(r_resign.get_json()["hoja"]["firma_facilitador_invalida"]), 0)
+            r_exp_ok = self.client.get(f"/api/cuaderno/exportar?fecha={today_str}&linea=L3&turno={cur_turno}&scope=hoja")
+            with _zf.ZipFile(_io.BytesIO(r_exp_ok.data), "r") as zf:
+                self.assertIn("xl/media/sig_s1_facilitador.png", set(zf.namelist()))
+                self.assertNotIn("xl/media/sig_s1_analista.png", set(zf.namelist()))
+        finally:
+            self.client.delete(f"/api/cuaderno/registros/{reg_id}", headers={"X-CSRF-Token": csrf_sup})
+            self.client.delete("/api/cuaderno/mi-firma", headers={"X-CSRF-Token": csrf_sup})
 
 
 if __name__ == "__main__":

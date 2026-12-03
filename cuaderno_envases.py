@@ -31,13 +31,14 @@ except ImportError:  # pragma: no cover
     _PILImage = None
     _PILImageOps = None
 
-from db_compat import get_db, plant_now
+from db_compat import get_db, get_user_signature, plant_now, registrar_auditoria, set_user_signature
 from observabilidad import compute_etag, etag_matches
 from seguridad import (
     ROLES_CUADERNO_ADMIN,
     SESION_MAX_S,
     get_csp_nonce,
     get_csrf_token,
+    ip_cliente,
     is_valid_op_id,
     validar_archivo_importacion,
     validar_fecha_logica,
@@ -98,7 +99,184 @@ _CUADERNO_HOJAS_ALTER_SQL: Dict[str, str] = {
     "operador_auto": "ALTER TABLE cuaderno_hojas ADD COLUMN operador_auto INTEGER NOT NULL DEFAULT 1",
     "analista_calidad": "ALTER TABLE cuaderno_hojas ADD COLUMN analista_calidad TEXT NOT NULL DEFAULT ''",
     "facilitador": "ALTER TABLE cuaderno_hojas ADD COLUMN facilitador TEXT NOT NULL DEFAULT ''",
+    "firma_facilitador_por": "ALTER TABLE cuaderno_hojas ADD COLUMN firma_facilitador_por TEXT NOT NULL DEFAULT ''",
+    "firma_facilitador_en": "ALTER TABLE cuaderno_hojas ADD COLUMN firma_facilitador_en TEXT NOT NULL DEFAULT ''",
+    "firma_facilitador_hash": "ALTER TABLE cuaderno_hojas ADD COLUMN firma_facilitador_hash TEXT NOT NULL DEFAULT ''",
+    "firma_facilitador_img": "ALTER TABLE cuaderno_hojas ADD COLUMN firma_facilitador_img TEXT NOT NULL DEFAULT ''",
+    "firma_facilitador_invalida": "ALTER TABLE cuaderno_hojas ADD COLUMN firma_facilitador_invalida INTEGER NOT NULL DEFAULT 0",
+    "firma_analista_por": "ALTER TABLE cuaderno_hojas ADD COLUMN firma_analista_por TEXT NOT NULL DEFAULT ''",
+    "firma_analista_en": "ALTER TABLE cuaderno_hojas ADD COLUMN firma_analista_en TEXT NOT NULL DEFAULT ''",
+    "firma_analista_hash": "ALTER TABLE cuaderno_hojas ADD COLUMN firma_analista_hash TEXT NOT NULL DEFAULT ''",
+    "firma_analista_img": "ALTER TABLE cuaderno_hojas ADD COLUMN firma_analista_img TEXT NOT NULL DEFAULT ''",
+    "firma_analista_invalida": "ALTER TABLE cuaderno_hojas ADD COLUMN firma_analista_invalida INTEGER NOT NULL DEFAULT 0",
 }
+
+_VOID_BLANK = "/////"
+_VOID_BLANK_RE = re.compile(r"^(?:/{2,}|\u2014+)$")
+
+
+def _strip_void_blank(val: Any) -> str:
+    s = str(val or "").strip()
+    if not s or _VOID_BLANK_RE.match(s):
+        return ""
+    return s
+
+
+def _normalize_signature_png_data_url(raw_data_url: str) -> Tuple[str, str]:
+    """
+    Valida y normaliza una firma digital (dibujada en canvas o foto en hoja blanca):
+    - Si tiene fondo opaco claro (papel), elimina el fondo a transparente conservando la tinta.
+    - Recorta al cuadro mínimo de la firma + margen y redimensiona a máx. 420x130 px.
+    Devuelve (data_url_png, error_msg).
+    """
+    raw = str(raw_data_url or "").strip()
+    if not raw:
+        return "", "Dibuja tu firma o sube una foto de tu firma."
+    ok_img, err_img = validar_imagen_data_url(raw)
+    if not ok_img:
+        return "", err_img or "Imagen de firma inválida."
+    if _PILImage is None:
+        return raw, ""
+    try:
+        _, b64_part = raw.split(",", 1)
+        raw_bytes = base64.b64decode(b64_part, validate=False)
+        with _PILImage.open(io.BytesIO(raw_bytes)) as im_in:
+            if _PILImageOps is not None:
+                im_in = _PILImageOps.exif_transpose(im_in)
+            rgba = im_in.convert("RGBA")
+            rgba.thumbnail((840, 420), _PILImage.Resampling.LANCZOS)
+            w, h = rgba.size
+            px = rgba.load()
+
+            # Detectar si proviene de foto en hoja blanca (esquinas/bordes opacos y claros)
+            sample_coords = [
+                (0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1),
+                (w // 2, 0), (w // 2, h - 1), (0, h // 2), (w - 1, h // 2),
+            ]
+            sample_alphas = [px[x, y][3] for x, y in sample_coords]
+            sample_lums = [0.299 * px[x, y][0] + 0.587 * px[x, y][1] + 0.114 * px[x, y][2] for x, y in sample_coords]
+            is_paper_bg = (sum(sample_alphas) / len(sample_alphas) > 220) and (sum(sample_lums) / len(sample_lums) > 165)
+
+            if is_paper_bg:
+                bg_lum = min(235.0, max(170.0, (sum(sample_lums) / len(sample_lums)) - 22.0))
+                new_data = []
+                for r, g, b, a in rgba.getdata():
+                    lum = 0.299 * r + 0.587 * g + 0.114 * b
+                    if lum >= bg_lum or a < 20:
+                        new_data.append((0, 0, 0, 0))
+                    else:
+                        strength = min(1.0, (bg_lum - lum) / max(45.0, bg_lum * 0.42))
+                        alpha_out = int(round(strength * 255))
+                        if alpha_out < 24:
+                            new_data.append((0, 0, 0, 0))
+                        else:
+                            # Preservar tono azul/negro del bolígrafo oscureciendo ligeramente para nitidez al imprimir
+                            new_data.append((int(r * 0.55), int(g * 0.58), int(b * 0.72), alpha_out))
+                rgba.putdata(new_data)
+
+            alpha_mask = rgba.getchannel("A").point(lambda v: 255 if v > 18 else 0)
+            bbox = alpha_mask.getbbox()
+            if not bbox:
+                return "", "La firma está vacía. Dibuja tu firma con trazo visible o sube una foto clara."
+
+            left, top, right, bottom = bbox
+            crop = rgba.crop((left, top, right, bottom))
+            pad = 8
+            padded = _PILImage.new("RGBA", (crop.width + pad * 2, crop.height + pad * 2), (0, 0, 0, 0))
+            padded.paste(crop, (pad, pad))
+            padded.thumbnail((420, 130), _PILImage.Resampling.LANCZOS)
+
+            out = io.BytesIO()
+            padded.save(out, format="PNG", optimize=True)
+            b64_out = base64.b64encode(out.getvalue()).decode("ascii")
+            return f"data:image/png;base64,{b64_out}", ""
+    except Exception:
+        return "", "No se pudo procesar la imagen de firma. Intenta dibujar de nuevo o subir un PNG/JPG válido."
+
+
+def _decode_sig_png_bytes(data_url: str) -> bytes:
+    raw = str(data_url or "").strip()
+    if not raw.startswith("data:image/png;base64,"):
+        return b""
+    try:
+        data = base64.b64decode(raw.split(",", 1)[1], validate=False)
+        return data if data.startswith(b"\x89PNG\r\n\x1a\n") else b""
+    except Exception:
+        return b""
+
+
+def _format_sig_short_ts(iso_ts: str) -> str:
+    raw = str(iso_ts or "").strip()
+    if not raw:
+        return ""
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        return dt.strftime("%d/%m/%y %H:%M")
+    except Exception:
+        return raw[:16]
+
+
+def _compute_hoja_signature_hash(hoja: Dict[str, Any], registros: List[Dict[str, Any]]) -> str:
+    canonical = {
+        "fecha": str(hoja.get("fecha") or ""),
+        "linea": str(hoja.get("linea") or ""),
+        "turno": str(hoja.get("turno") or ""),
+        "operador": str(hoja.get("operador") or ""),
+        "relevo": str(hoja.get("relevo") or ""),
+        "presentacion": str(hoja.get("presentacion") or ""),
+        "sabor": str(hoja.get("sabor") or ""),
+        "material_sap": str(hoja.get("material_sap") or ""),
+        "registros": [
+            {
+                "n": int(r.get("num_item") or 0),
+                "lote_sap": str(r.get("lote_sap") or ""),
+                "hora_desp": str(r.get("hora_desp") or ""),
+                "prefijo": str(r.get("prefijo_proveedor") or ""),
+                "bull": str(r.get("codigo_bull") or ""),
+                "fecha_prod": str(r.get("fecha_prod") or ""),
+                "hora_prod": str(r.get("hora_prod") or ""),
+                "obs": str(r.get("observacion") or ""),
+            }
+            for r in registros
+        ],
+    }
+    blob = json.dumps(canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(blob).hexdigest()[:12].upper()
+
+
+def _invalidate_hoja_signatures(conn: Any, hoja_id: str, actor: str, ip: str = "", ruta: str = "") -> bool:
+    """Invalida automáticamente las firmas digitales vigentes de la hoja cuando se modifica una paleta."""
+    row = conn.execute(
+        """
+        SELECT firma_facilitador_en, firma_facilitador_invalida, firma_analista_en, firma_analista_invalida
+        FROM cuaderno_hojas
+        WHERE id = ?
+        """,
+        (hoja_id,),
+    ).fetchone()
+    if not row:
+        return False
+    fac_signed = bool((row["firma_facilitador_en"] or "").strip()) and not bool(row["firma_facilitador_invalida"])
+    ana_signed = bool((row["firma_analista_en"] or "").strip()) and not bool(row["firma_analista_invalida"])
+    if not (fac_signed or ana_signed):
+        return False
+    conn.execute(
+        """
+        UPDATE cuaderno_hojas
+        SET firma_facilitador_invalida = CASE WHEN firma_facilitador_en != '' THEN 1 ELSE firma_facilitador_invalida END,
+            firma_analista_invalida = CASE WHEN firma_analista_en != '' THEN 1 ELSE firma_analista_invalida END
+        WHERE id = ?
+        """,
+        (hoja_id,),
+    )
+    registrar_auditoria(
+        evento="FIRMA_CUADERNO_INVALIDADA",
+        usuario=actor,
+        ip=ip,
+        ruta=ruta,
+        detalle=f"Hoja {hoja_id} modificada después de firmada; se requiere volver a firmar.",
+    )
+    return True
 
 # Datos impresos en texto (no vienen en la barra 1D): se leen por OCR de la foto o se escriben a mano.
 _CUADERNO_REGISTROS_ALTER_SQL: Dict[str, str] = {
@@ -398,6 +576,16 @@ def init_cuaderno_tables(conn: Any) -> None:
             material_sap TEXT NOT NULL DEFAULT '',
             analista_calidad TEXT NOT NULL DEFAULT '',
             facilitador TEXT NOT NULL DEFAULT '',
+            firma_facilitador_por TEXT NOT NULL DEFAULT '',
+            firma_facilitador_en TEXT NOT NULL DEFAULT '',
+            firma_facilitador_hash TEXT NOT NULL DEFAULT '',
+            firma_facilitador_img TEXT NOT NULL DEFAULT '',
+            firma_facilitador_invalida INTEGER NOT NULL DEFAULT 0,
+            firma_analista_por TEXT NOT NULL DEFAULT '',
+            firma_analista_en TEXT NOT NULL DEFAULT '',
+            firma_analista_hash TEXT NOT NULL DEFAULT '',
+            firma_analista_img TEXT NOT NULL DEFAULT '',
+            firma_analista_invalida INTEGER NOT NULL DEFAULT 0,
             updated_at TEXT NOT NULL,
             updated_by TEXT NOT NULL DEFAULT ''
         )
@@ -888,6 +1076,16 @@ def _ensure_or_load_hoja(
                 "material_sap": "",
                 "analista_calidad": "",
                 "facilitador": fac_ini,
+                "firma_facilitador_por": "",
+                "firma_facilitador_en": "",
+                "firma_facilitador_hash": "",
+                "firma_facilitador_img": "",
+                "firma_facilitador_invalida": 0,
+                "firma_analista_por": "",
+                "firma_analista_en": "",
+                "firma_analista_hash": "",
+                "firma_analista_img": "",
+                "firma_analista_invalida": 0,
                 "updated_at": "",
                 "updated_by": "",
             }
@@ -1237,6 +1435,53 @@ def _customize_drawing_xml(base_drawing_xml: bytes, meta: Dict[str, Any]) -> byt
 
     for anc in to_remove:
         root.remove(anc)
+
+    # Anclar firmas digitales PNG vigentes directamente sobre las líneas de Analista y Facilitador
+    signatures = meta.get("signatures") or []
+    for sig_idx, sig in enumerate(signatures, start=1):
+        rid = str(sig.get("rid") or f"rIdSig{sig_idx}")
+        col_from = int(sig.get("col_from", 11))
+        col_to = int(sig.get("col_to", 16))
+        row_idx = int(sig.get("row_idx", 56))
+        label_name = f"Firma_{sig.get('tipo', 'digital')}_{sig_idx}"
+
+        anc = ET.SubElement(root, f"{{{_XDR_NS}}}twoCellAnchor")
+        anc.set("editAs", "oneCell")
+
+        frm = ET.SubElement(anc, f"{{{_XDR_NS}}}from")
+        ET.SubElement(frm, f"{{{_XDR_NS}}}col").text = str(col_from)
+        ET.SubElement(frm, f"{{{_XDR_NS}}}colOff").text = "38100"
+        ET.SubElement(frm, f"{{{_XDR_NS}}}row").text = str(row_idx)
+        ET.SubElement(frm, f"{{{_XDR_NS}}}rowOff").text = "12700"
+
+        to_el = ET.SubElement(anc, f"{{{_XDR_NS}}}to")
+        ET.SubElement(to_el, f"{{{_XDR_NS}}}col").text = str(col_to)
+        ET.SubElement(to_el, f"{{{_XDR_NS}}}colOff").text = "0"
+        ET.SubElement(to_el, f"{{{_XDR_NS}}}row").text = str(row_idx)
+        ET.SubElement(to_el, f"{{{_XDR_NS}}}rowOff").text = "292100"
+
+        pic = ET.SubElement(anc, f"{{{_XDR_NS}}}pic")
+        nv_pic = ET.SubElement(pic, f"{{{_XDR_NS}}}nvPicPr")
+        c_nv = ET.SubElement(nv_pic, f"{{{_XDR_NS}}}cNvPr")
+        c_nv.set("id", str(9100 + sig_idx))
+        c_nv.set("name", label_name)
+        c_nv_pic = ET.SubElement(nv_pic, f"{{{_XDR_NS}}}cNvPicPr")
+        locks = ET.SubElement(c_nv_pic, f"{{{_A_NS}}}picLocks")
+        locks.set("noChangeAspect", "1")
+
+        blip_fill = ET.SubElement(pic, f"{{{_XDR_NS}}}blipFill")
+        blip = ET.SubElement(blip_fill, f"{{{_A_NS}}}blip")
+        blip.set(f"{{{_R_NS}}}embed", rid)
+        stretch = ET.SubElement(blip_fill, f"{{{_A_NS}}}stretch")
+        ET.SubElement(stretch, f"{{{_A_NS}}}fillRect")
+
+        sp_pr = ET.SubElement(pic, f"{{{_XDR_NS}}}spPr")
+        prst = ET.SubElement(sp_pr, f"{{{_A_NS}}}prstGeom")
+        prst.set("prst", "rect")
+        ET.SubElement(prst, f"{{{_A_NS}}}avLst")
+
+        ET.SubElement(anc, f"{{{_XDR_NS}}}clientData")
+
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 
@@ -1289,7 +1534,23 @@ def _inject_official_drawings(raw_xlsx_bytes: bytes, sheet_metas: List[Dict[str,
         for idx, meta in enumerate(sheet_metas, start=1):
             custom_drawing = _customize_drawing_xml(base_drawing_xml, meta)
             out_zf.writestr(f"xl/drawings/drawing{idx}.xml", custom_drawing)
-            out_zf.writestr(f"xl/drawings/_rels/drawing{idx}.xml.rels", base_drawing_rels)
+
+            d_rels_txt = base_drawing_rels.decode("utf-8")
+            for sig in (meta.get("signatures") or []):
+                png_bytes = sig.get("png_bytes") or b""
+                rid = str(sig.get("rid") or "")
+                tipo = str(sig.get("tipo") or "sig")
+                if not png_bytes or not rid:
+                    continue
+                media_rel = f"sig_s{idx}_{tipo}.png"
+                out_zf.writestr(f"xl/media/{media_rel}", png_bytes)
+                rel_tag = (
+                    f'<Relationship Id="{rid}" '
+                    f'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" '
+                    f'Target="../media/{media_rel}"/>'
+                )
+                d_rels_txt = d_rels_txt.replace("</Relationships>", f"{rel_tag}</Relationships>")
+            out_zf.writestr(f"xl/drawings/_rels/drawing{idx}.xml.rels", d_rels_txt.encode("utf-8"))
 
             orig_rels_path = f"xl/worksheets/_rels/sheet{idx}.xml.rels"
             if orig_rels_path in in_zf.namelist():
@@ -1414,9 +1675,10 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
     ws["A9"].alignment = Alignment(horizontal="left", vertical="center")
 
     _ensure_merged_range(ws, "F9:Q9")
-    ws["F9"] = _excel_safe_text(hoja.get("operador") or "")
-    ws["F9"].font = f_val
-    ws["F9"].alignment = Alignment(horizontal="left", vertical="center", shrink_to_fit=True)
+    op_txt = _excel_safe_text(hoja.get("operador") or "")
+    ws["F9"] = op_txt if op_txt else _VOID_BLANK
+    ws["F9"].font = f_val if op_txt else Font(name="Calibri", size=9.5, bold=True, color="64748B")
+    ws["F9"].alignment = Alignment(horizontal="left" if op_txt else "center", vertical="center", shrink_to_fit=True)
     for c_idx in range(6, 18):
         ws.cell(9, c_idx).border = b_bottom
 
@@ -1426,9 +1688,10 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
     ws["S9"].alignment = Alignment(horizontal="right", vertical="center")
 
     _ensure_merged_range(ws, "W9:AL9")
-    ws["W9"] = _excel_safe_text(hoja.get("relevo") or "")
-    ws["W9"].font = f_val
-    ws["W9"].alignment = Alignment(horizontal="left", vertical="center", shrink_to_fit=True)
+    rel_txt = _excel_safe_text(hoja.get("relevo") or "")
+    ws["W9"] = rel_txt if rel_txt else _VOID_BLANK
+    ws["W9"].font = f_val if rel_txt else Font(name="Calibri", size=9.5, bold=True, color="64748B")
+    ws["W9"].alignment = Alignment(horizontal="left" if rel_txt else "center", vertical="center", shrink_to_fit=True)
     for c_idx in range(23, 39):
         ws.cell(9, c_idx).border = b_bottom
 
@@ -1536,6 +1799,10 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
         (29, 32, "AC", "AF"),
         (33, 48, "AG", "AV"),
     )
+    f_void = Font(name="Calibri", size=9.5, bold=True, color="64748B")
+    f_sig_ok = Font(name="Calibri", size=7.5, bold=True, color="047857")
+    f_sig_warn = Font(name="Calibri", size=7.5, bold=True, color="B45309")
+
     for idx in range(total_rows):
         excel_row = 18 + idx
         ws.row_dimensions[excel_row].height = 16.0
@@ -1556,58 +1823,132 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
         c_num.font = f_data
         c_num.alignment = Alignment(horizontal="center", vertical="center")
 
-        c_lote = ws.cell(excel_row, 3, _excel_safe_text(reg["lote_sap"]) if reg else "")
-        c_lote.font = f_mono if reg else f_data
+        v_lote = _excel_safe_text(reg["lote_sap"]) if reg else ""
+        c_lote = ws.cell(excel_row, 3, v_lote if v_lote else _VOID_BLANK)
+        c_lote.font = f_mono if v_lote else f_void
         c_lote.alignment = Alignment(horizontal="center", vertical="center", shrink_to_fit=True)
 
-        c_hdesp = ws.cell(excel_row, 8, _excel_safe_text(reg["hora_desp"]) if reg else "")
-        c_hdesp.font = f_data
+        v_hdesp = _excel_safe_text(reg["hora_desp"]) if reg else ""
+        c_hdesp = ws.cell(excel_row, 8, v_hdesp if v_hdesp else _VOID_BLANK)
+        c_hdesp.font = f_data if v_hdesp else f_void
         c_hdesp.alignment = Alignment(horizontal="center", vertical="center")
 
         # Lote de Proveedor unificado en UNA celda (M:V) conservando iniciales LT / VL / prefijo (ej. 'LT G3228973')
-        lote_prov_str = _format_lote_proveedor(reg.get("prefijo_proveedor"), reg.get("codigo_bull")) if reg else ""
-        c_lp = ws.cell(excel_row, 13, _excel_safe_text(lote_prov_str))
-        c_lp.font = f_mono
+        lote_prov_str = _excel_safe_text(_format_lote_proveedor(reg.get("prefijo_proveedor"), reg.get("codigo_bull"))) if reg else ""
+        c_lp = ws.cell(excel_row, 13, lote_prov_str if lote_prov_str else _VOID_BLANK)
+        c_lp.font = f_mono if lote_prov_str else f_void
         c_lp.alignment = Alignment(horizontal="center", vertical="center", shrink_to_fit=True)
 
-        c_fprod = ws.cell(excel_row, 23, _excel_safe_text(format_fecha_prod_dmy(reg["fecha_prod"])) if reg else "")
-        c_fprod.font = f_data
+        v_fprod = _excel_safe_text(format_fecha_prod_dmy(reg["fecha_prod"])) if reg else ""
+        c_fprod = ws.cell(excel_row, 23, v_fprod if v_fprod else _VOID_BLANK)
+        c_fprod.font = f_data if v_fprod else f_void
         c_fprod.alignment = Alignment(horizontal="center", vertical="center")
 
-        c_hprod = ws.cell(excel_row, 29, _excel_safe_text(reg["hora_prod"]) if reg else "")
-        c_hprod.font = f_data
+        v_hprod = _excel_safe_text(reg["hora_prod"]) if reg else ""
+        c_hprod = ws.cell(excel_row, 29, v_hprod if v_hprod else _VOID_BLANK)
+        c_hprod.font = f_data if v_hprod else f_void
         c_hprod.alignment = Alignment(horizontal="center", vertical="center")
 
-        c_obs = ws.cell(excel_row, 33, _excel_safe_text(reg["observacion"]) if reg else "")
-        c_obs.font = f_data
-        c_obs.alignment = Alignment(horizontal="left", vertical="center", shrink_to_fit=True)
+        v_obs = _excel_safe_text(reg["observacion"]) if reg else ""
+        c_obs = ws.cell(excel_row, 33, v_obs if v_obs else _VOID_BLANK)
+        c_obs.font = f_data if v_obs else f_void
+        c_obs.alignment = Alignment(horizontal="left" if v_obs else "center", vertical="center", shrink_to_fit=True)
 
-    # Pie oficial: Analista y Facilitador (T1 / T2 / T3)
+    # Pie oficial: Analista y Facilitador (T1 / T2 / T3) con firma digital embebida y sello de integridad
     foot_r1 = 57 + extra_rows
     foot_r2 = 59 + extra_rows
+    ws.row_dimensions[foot_r1].height = 34.0
+    ws.row_dimensions[foot_r1 + 1].height = 12.0
+    ws.row_dimensions[foot_r2].height = 34.0
+    ws.row_dimensions[foot_r2 + 1].height = 12.0
     ws.cell(foot_r1, 1, "Analista").font = f_val
+    ws.cell(foot_r1, 1).alignment = Alignment(horizontal="left", vertical="bottom")
+    ws.cell(foot_r2, 1, "Facilitador").font = f_val
+    ws.cell(foot_r2, 1).alignment = Alignment(horizontal="left", vertical="bottom")
     if extra_rows > 0:
         for fr, label in ((foot_r1, "Analista"), (foot_r2, "Facilitador")):
             ws.cell(fr, 1, label).font = f_val
+            ws.cell(fr, 1).alignment = Alignment(horizontal="left", vertical="bottom")
             ws.cell(fr, 10, "T 1").font = f_lbl
+            ws.cell(fr, 10).alignment = Alignment(horizontal="center", vertical="bottom")
             _ensure_merged_range(ws, f"J{fr}:K{fr}")
             ws.cell(fr, 17, "T 2").font = f_lbl
+            ws.cell(fr, 17).alignment = Alignment(horizontal="center", vertical="bottom")
             _ensure_merged_range(ws, f"Q{fr}:R{fr}")
             ws.cell(fr, 24, "T 3").font = f_lbl
+            ws.cell(fr, 24).alignment = Alignment(horizontal="center", vertical="bottom")
             _ensure_merged_range(ws, f"X{fr}:Y{fr}")
-            for c_idx in list(range(12, 17)) + list(range(19, 24)) + list(range(26, 32)):
-                ws.cell(fr, c_idx).border = b_bottom
 
-    analista_val = _excel_safe_text(hoja.get("analista_calidad") or "")
-    facilitador_val = _excel_safe_text(hoja.get("facilitador") or "")
+    analista_val = _excel_safe_text(hoja.get("analista_calidad") or hoja.get("firma_analista_por") or "")
+    facilitador_val = _excel_safe_text(hoja.get("facilitador") or hoja.get("firma_facilitador_por") or "")
+    ana_en = str(hoja.get("firma_analista_en") or "").strip()
+    ana_inv = bool(hoja.get("firma_analista_invalida"))
+    ana_hash = str(hoja.get("firma_analista_hash") or "").strip()
+    ana_png = _decode_sig_png_bytes(hoja.get("firma_analista_img") or "") if (ana_en and not ana_inv) else b""
+
+    fac_en = str(hoja.get("firma_facilitador_en") or "").strip()
+    fac_inv = bool(hoja.get("firma_facilitador_invalida"))
+    fac_hash = str(hoja.get("firma_facilitador_hash") or "").strip()
+    fac_png = _decode_sig_png_bytes(hoja.get("firma_facilitador_img") or "") if (fac_en and not fac_inv) else b""
+
+    signatures_meta: List[Dict[str, Any]] = []
     turno_col_map = {"T1": (12, 16), "T2": (19, 23), "T3": (26, 31)}
     for t_key, (c_start, c_end) in turno_col_map.items():
         c1_ltr = ws.cell(foot_r1, c_start).column_letter
         c2_ltr = ws.cell(foot_r1, c_end).column_letter
-        _ensure_merged_range(ws, f"{c1_ltr}{foot_r1}:{c2_ltr}{foot_r1}")
-        _ensure_merged_range(ws, f"{c1_ltr}{foot_r2}:{c2_ltr}{foot_r2}")
-        ws.cell(foot_r1, c_start, analista_val if hoja["turno"] == t_key else "").font = f_val
-        ws.cell(foot_r2, c_start, facilitador_val if hoja["turno"] == t_key else "").font = f_val
+        for fr in (foot_r1, foot_r2):
+            _ensure_merged_range(ws, f"{c1_ltr}{fr}:{c2_ltr}{fr}")
+            _ensure_merged_range(ws, f"{c1_ltr}{fr + 1}:{c2_ltr}{fr + 1}")
+            for cc in range(c_start, c_end + 1):
+                ws.cell(fr, cc).border = b_bottom
+
+        is_cur_turn = hoja["turno"] == t_key
+        c_ana = ws.cell(foot_r1, c_start, (analista_val if analista_val else _VOID_BLANK) if is_cur_turn else _VOID_BLANK)
+        c_ana.font = f_val if (is_cur_turn and analista_val) else f_void
+        c_ana.alignment = Alignment(horizontal="center", vertical="bottom", shrink_to_fit=True)
+
+        c_fac = ws.cell(foot_r2, c_start, (facilitador_val if facilitador_val else _VOID_BLANK) if is_cur_turn else _VOID_BLANK)
+        c_fac.font = f_val if (is_cur_turn and facilitador_val) else f_void
+        c_fac.alignment = Alignment(horizontal="center", vertical="bottom", shrink_to_fit=True)
+
+        c_ana_st = ws.cell(foot_r1 + 1, c_start, "")
+        c_fac_st = ws.cell(foot_r2 + 1, c_start, "")
+        if is_cur_turn:
+            if ana_en and not ana_inv:
+                c_ana_st.value = f"Firmado {_format_sig_short_ts(ana_en)} · {ana_hash[:8]}"
+                c_ana_st.font = f_sig_ok
+                c_ana_st.alignment = Alignment(horizontal="center", vertical="top", shrink_to_fit=True)
+                if ana_png:
+                    signatures_meta.append({
+                        "tipo": "analista",
+                        "rid": "rIdSig_analista",
+                        "png_bytes": ana_png,
+                        "col_from": c_start - 1,
+                        "col_to": c_end,
+                        "row_idx": foot_r1 - 1,
+                    })
+            elif ana_en and ana_inv:
+                c_ana_st.value = "Modificada · Re-firmar"
+                c_ana_st.font = f_sig_warn
+                c_ana_st.alignment = Alignment(horizontal="center", vertical="top", shrink_to_fit=True)
+
+            if fac_en and not fac_inv:
+                c_fac_st.value = f"Firmado {_format_sig_short_ts(fac_en)} · {fac_hash[:8]}"
+                c_fac_st.font = f_sig_ok
+                c_fac_st.alignment = Alignment(horizontal="center", vertical="top", shrink_to_fit=True)
+                if fac_png:
+                    signatures_meta.append({
+                        "tipo": "facilitador",
+                        "rid": "rIdSig_facilitador",
+                        "png_bytes": fac_png,
+                        "col_from": c_start - 1,
+                        "col_to": c_end,
+                        "row_idx": foot_r2 - 1,
+                    })
+            elif fac_en and fac_inv:
+                c_fac_st.value = "Modificada · Re-firmar"
+                c_fac_st.font = f_sig_warn
+                c_fac_st.alignment = Alignment(horizontal="center", vertical="top", shrink_to_fit=True)
 
     # Configurar vista, márgenes y área de impresión válidos (evita errores de paginación/cierre en Excel 2016)
     if ws.views and ws.views.sheetView:
@@ -1616,7 +1957,7 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
         if sv.selection:
             sv.selection[0].activeCell = "A1"
             sv.selection[0].sqref = "A1"
-    ws.print_area = f"A1:AV{foot_r2 + 1}"
+    ws.print_area = f"A1:AV{foot_r2 + 2}"
     ws.page_margins.left = 0.35
     ws.page_margins.right = 0.35
     ws.page_margins.top = 0.5
@@ -1636,6 +1977,7 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
         "pres_idx": pres_idx,
         "pres_count": len(pres_items),
         "extra_rows": extra_rows,
+        "signatures": signatures_meta,
     }
 
 
@@ -1686,6 +2028,16 @@ def generate_cuaderno_excel_bytes(conn: Any, fecha: str, linea: str, turno: str,
                         "material_sap": "",
                         "analista_calidad": "",
                         "facilitador": "",
+                        "firma_facilitador_por": "",
+                        "firma_facilitador_en": "",
+                        "firma_facilitador_hash": "",
+                        "firma_facilitador_img": "",
+                        "firma_facilitador_invalida": 0,
+                        "firma_analista_por": "",
+                        "firma_analista_en": "",
+                        "firma_analista_hash": "",
+                        "firma_analista_img": "",
+                        "firma_analista_invalida": 0,
                     },
                     [],
                 )
@@ -1726,7 +2078,7 @@ def parse_imported_cuaderno_rows(filename: str, raw_bytes: bytes, target_sheet: 
         try:
             ws = wb[target_sheet] if target_sheet and target_sheet in wb.sheetnames else wb.active
             for row in ws.iter_rows(max_row=1000, max_col=50, values_only=True):
-                matrix.append([_clean_str(c, 160) for c in row])
+                matrix.append([_strip_void_blank(_clean_str(c, 160)) for c in row])
         finally:
             wb.close()
     else:
@@ -1739,7 +2091,7 @@ def parse_imported_cuaderno_rows(filename: str, raw_bytes: bytes, target_sheet: 
         for r_idx, row in enumerate(csv.reader(io.StringIO(text), delimiter=delim)):
             if r_idx >= 2000:
                 break
-            matrix.append([_clean_str(c, 160) for c in row[:50]])
+            matrix.append([_strip_void_blank(_clean_str(c, 160)) for c in row[:50]])
 
     parsed: List[Dict[str, str]] = []
     header_idx = -1
@@ -1912,23 +2264,25 @@ def create_cuaderno_blueprint(
             fecha, linea, turno = params
 
         actor = actor_fn(None)
-        with get_db() as conn:
-            initial_payload = build_cuaderno_payload(conn, fecha, linea, turno, actor)
-
-        login_ts = session.get("login_ts", 0)
-        expira_en_s = max(0, int(SESION_MAX_S - (time.time() - login_ts))) if login_ts else 0
         user = session.get("user") or {}
         rol = str(user.get("rol") or "supervisor").strip().lower()
-
         can_admin = rol in ROLES_CUADERNO_ADMIN
         can_view_pizarra = rol != "escaner"
         is_read_only = rol == "tv"
+
+        with get_db() as conn:
+            initial_payload = build_cuaderno_payload(conn, fecha, linea, turno, actor)
+            saved_sig = get_user_signature(conn, str(user.get("id") or "")) if can_admin and user.get("id") else ""
+
+        login_ts = session.get("login_ts", 0)
+        expira_en_s = max(0, int(SESION_MAX_S - (time.time() - login_ts))) if login_ts else 0
 
         initial_payload["current_user"] = user
         initial_payload["actor_name"] = actor
         initial_payload["can_admin_cuaderno"] = can_admin
         initial_payload["can_view_pizarra"] = can_view_pizarra
         initial_payload["is_read_only"] = is_read_only
+        initial_payload["has_mi_firma"] = bool(saved_sig)
         initial_payload["expira_en_s"] = expira_en_s
         initial_payload["csrf_token"] = get_csrf_token()
 
@@ -2314,6 +2668,7 @@ def create_cuaderno_blueprint(
                     "UPDATE cuaderno_hojas SET material_sap = ?, facilitador = ?, updated_at = ?, updated_by = ? WHERE id = ?",
                     (new_sap, new_fac, now_s, actor, hoja_id),
                 )
+                _invalidate_hoja_signatures(conn, hoja_id, actor, ip=ip_cliente(), ruta=request.path)
                 payload = build_cuaderno_payload(conn, fecha, linea, turno, actor)
 
         _broadcast_sheet(payload)
@@ -2385,6 +2740,7 @@ def create_cuaderno_blueprint(
                     "UPDATE cuaderno_hojas SET updated_at = ?, updated_by = ? WHERE id = ?",
                     (_now_iso(), actor, hoja["id"]),
                 )
+                _invalidate_hoja_signatures(conn, hoja["id"], actor, ip=ip_cliente(), ruta=request.path)
                 payload = build_cuaderno_payload(conn, hoja["fecha"], hoja["linea"], hoja["turno"], actor)
 
         _broadcast_sheet(payload)
@@ -2419,6 +2775,7 @@ def create_cuaderno_blueprint(
                     "UPDATE cuaderno_hojas SET updated_at = ?, updated_by = ? WHERE id = ?",
                     (_now_iso(), actor, hoja["id"]),
                 )
+                _invalidate_hoja_signatures(conn, hoja["id"], actor, ip=ip_cliente(), ruta=request.path)
                 payload = build_cuaderno_payload(conn, hoja["fecha"], hoja["linea"], hoja["turno"], actor)
 
         _broadcast_sheet(payload)
@@ -2566,10 +2923,174 @@ def create_cuaderno_blueprint(
                     "UPDATE cuaderno_hojas SET updated_at = ?, updated_by = ? WHERE id = ?",
                     (now_s, actor, hoja_id),
                 )
+                _invalidate_hoja_signatures(conn, hoja_id, actor, ip=ip_cliente(), ruta=request.path)
                 payload = build_cuaderno_payload(conn, fecha, linea, turno, actor)
 
         _broadcast_sheet(payload)
         payload["importados"] = len(batch_rows)
+        return jsonify(payload)
+
+    @bp.route("/api/cuaderno/mi-firma", methods=["GET"])
+    def api_get_mi_firma():
+        ensure_ready_fn()
+        user = session.get("user") or {}
+        uid = str(user.get("id") or "").strip()
+        if not uid:
+            return jsonify({"has_firma": False, "firma_png": ""})
+        with get_db() as conn:
+            sig = get_user_signature(conn, uid)
+        return jsonify({"has_firma": bool(sig), "firma_png": sig})
+
+    @bp.route("/api/cuaderno/mi-firma", methods=["POST"])
+    def api_save_mi_firma():
+        ensure_ready_fn()
+        user = session.get("user") or {}
+        uid = str(user.get("id") or "").strip()
+        if not uid:
+            return jsonify({"error": "Debes iniciar sesión con un usuario válido para guardar tu firma."}), 401
+        data = request.get_json(silent=True) or {}
+        norm_png, err_png = _normalize_signature_png_data_url(data.get("firma_png") or "")
+        if err_png or not norm_png:
+            return jsonify({"error": err_png or "Firma inválida."}), 400
+        actor = actor_fn(data)
+        with db_lock:
+            with get_db() as conn:
+                set_user_signature(conn, uid, norm_png)
+                registrar_auditoria(
+                    evento="FIRMA_USUARIO_ACTUALIZADA",
+                    usuario=actor,
+                    rol=str(user.get("rol") or ""),
+                    ip=ip_cliente(),
+                    ruta=request.path,
+                    metodo="POST",
+                    detalle=f"Usuario {user.get('username') or uid} guardó su firma digital predeterminada.",
+                )
+        return jsonify({"ok": True, "has_firma": True, "firma_png": norm_png})
+
+    @bp.route("/api/cuaderno/mi-firma", methods=["DELETE"])
+    def api_delete_mi_firma():
+        ensure_ready_fn()
+        user = session.get("user") or {}
+        uid = str(user.get("id") or "").strip()
+        if not uid:
+            return jsonify({"error": "Sesión inválida."}), 401
+        actor = actor_fn(None)
+        with db_lock:
+            with get_db() as conn:
+                set_user_signature(conn, uid, "")
+                registrar_auditoria(
+                    evento="FIRMA_USUARIO_ELIMINADA",
+                    usuario=actor,
+                    rol=str(user.get("rol") or ""),
+                    ip=ip_cliente(),
+                    ruta=request.path,
+                    metodo="DELETE",
+                    detalle=f"Usuario {user.get('username') or uid} eliminó su firma digital guardada.",
+                )
+        return jsonify({"ok": True, "has_firma": False, "firma_png": ""})
+
+    @bp.route("/api/cuaderno/firmar", methods=["POST"])
+    def api_firmar_hoja():
+        ensure_ready_fn()
+        user = session.get("user") or {}
+        uid = str(user.get("id") or "").strip()
+        data = request.get_json(silent=True) or {}
+        params, err = _resolve_params(data)
+        if err or not params:
+            return jsonify({"error": err}), 400
+        fecha, linea, turno = params
+
+        tipo = str(data.get("tipo") or "facilitador").strip().lower()
+        if tipo not in ("facilitador", "analista"):
+            return jsonify({"error": "Tipo de firma inválido. Usa 'facilitador' o 'analista'."}), 400
+
+        actor = actor_fn(data)
+        firmante_nombre = _clean_str(data.get("firmante_nombre") or user.get("nombre") or actor, 80) or actor
+        raw_png = str(data.get("firma_png") or "").strip()
+        guardar_como_mi_firma = bool(data.get("guardar_como_mi_firma"))
+
+        if raw_png:
+            sig_png, err_png = _normalize_signature_png_data_url(raw_png)
+            if err_png or not sig_png:
+                return jsonify({"error": err_png or "Imagen de firma inválida."}), 400
+        else:
+            with get_db() as conn:
+                sig_png = get_user_signature(conn, uid) if uid else ""
+            if not sig_png:
+                return jsonify({"error": "No tienes una firma guardada. Dibuja tu firma o sube una foto para firmar esta hoja."}), 400
+
+        with db_lock:
+            with get_db() as conn:
+                if guardar_como_mi_firma and uid and raw_png:
+                    set_user_signature(conn, uid, sig_png)
+                hoja, _ = _ensure_or_load_hoja(conn, fecha, linea, turno, actor, create_if_missing=True)
+                hoja_id = hoja["id"]
+                regs = [
+                    dict(r)
+                    for r in conn.execute(
+                        """
+                        SELECT num_item, lote_sap, hora_desp, prefijo_proveedor, codigo_bull,
+                               fecha_prod, hora_prod, observacion
+                        FROM cuaderno_registros
+                        WHERE hoja_id = ?
+                        ORDER BY num_item ASC, created_at ASC
+                        """,
+                        (hoja_id,),
+                    ).fetchall()
+                ]
+                sig_hash = _compute_hoja_signature_hash(hoja, regs)
+                now_s = _now_iso()
+
+                if tipo == "facilitador":
+                    fac_name = _clean_str(hoja.get("facilitador") or "", 80) or firmante_nombre
+                    conn.execute(
+                        """
+                        UPDATE cuaderno_hojas
+                        SET facilitador = ?,
+                            firma_facilitador_por = ?,
+                            firma_facilitador_en = ?,
+                            firma_facilitador_hash = ?,
+                            firma_facilitador_img = ?,
+                            firma_facilitador_invalida = 0,
+                            updated_at = ?,
+                            updated_by = ?
+                        WHERE id = ?
+                        """,
+                        (fac_name, firmante_nombre, now_s, sig_hash, sig_png, now_s, actor, hoja_id),
+                    )
+                else:
+                    ana_name = _clean_str(hoja.get("analista_calidad") or "", 80) or firmante_nombre
+                    conn.execute(
+                        """
+                        UPDATE cuaderno_hojas
+                        SET analista_calidad = ?,
+                            firma_analista_por = ?,
+                            firma_analista_en = ?,
+                            firma_analista_hash = ?,
+                            firma_analista_img = ?,
+                            firma_analista_invalida = 0,
+                            updated_at = ?,
+                            updated_by = ?
+                        WHERE id = ?
+                        """,
+                        (ana_name, firmante_nombre, now_s, sig_hash, sig_png, now_s, actor, hoja_id),
+                    )
+
+                registrar_auditoria(
+                    evento="HOJA_FIRMADA",
+                    usuario=actor,
+                    rol=str(user.get("rol") or ""),
+                    ip=ip_cliente(),
+                    ruta=request.path,
+                    metodo="POST",
+                    detalle=f"Hoja {hoja_id} firmada como {tipo} por {firmante_nombre} (hash {sig_hash}, {len(regs)} paletas).",
+                )
+                payload = build_cuaderno_payload(conn, fecha, linea, turno, actor)
+
+        _broadcast_sheet(payload)
+        payload["firma_tipo"] = tipo
+        payload["firma_hash"] = sig_hash
+        payload["has_mi_firma"] = True if (guardar_como_mi_firma and uid) else None
         return jsonify(payload)
 
     return bp

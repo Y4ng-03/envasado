@@ -939,6 +939,14 @@
       color: #94a3b8;
       background: #ffffff;
     }
+    .blank-void {
+      color: #94a3b8 !important;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      font-weight: 700 !important;
+      letter-spacing: 0.1em;
+      user-select: none;
+    }
     .fo003-table tr.just-scanned td {
       animation: rowFlash 1.8s ease-out;
     }
@@ -955,6 +963,111 @@
       gap: 12px;
       font-size: 12.5px;
       font-weight: 700;
+    }
+    .sig-card {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sig-card-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .sig-stage {
+      min-height: 62px;
+      border-bottom: 1.5px solid #475569;
+      background: #ffffff;
+      border-radius: 6px 6px 0 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 8px;
+      overflow: hidden;
+    }
+    .sig-preview-img {
+      max-height: 54px;
+      max-width: 100%;
+      width: auto;
+      object-fit: contain;
+      display: block;
+    }
+    .sig-empty-txt {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #94a3b8;
+      font-style: italic;
+    }
+    .sig-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 6px;
+      line-height: 1.3;
+    }
+    .sig-badge-ok {
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+    }
+    .sig-badge-warn {
+      background: #fffbeb;
+      color: #92400e;
+      border: 1px solid #fcd34d;
+    }
+    .sig-badge-muted {
+      background: #f1f5f9;
+      color: #64748b;
+      border: 1px solid #e2e8f0;
+    }
+    .sig-pad-wrap {
+      border: 1.5px dashed #94a3b8;
+      border-radius: 10px;
+      background: #ffffff;
+      padding: 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .sig-pad-canvas {
+      width: 100%;
+      max-width: 440px;
+      height: 150px;
+      touch-action: none;
+      cursor: crosshair;
+      display: block;
+      background: #ffffff;
+      border-radius: 6px;
+    }
+    .sig-saved-box {
+      background: #f0fdf4;
+      border: 1px solid #86efac;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sig-saved-thumb {
+      max-height: 60px;
+      max-width: 240px;
+      object-fit: contain;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 4px 8px;
+      align-self: flex-start;
+    }
+    @media (max-width: 760px) {
+      .fo003-footer {
+        grid-template-columns: 1fr;
+      }
     }
     .row-act-btn {
       border: 1px solid var(--border);
@@ -1225,6 +1338,10 @@
         <button id="btn-print-sheet" type="button" class="btn {% if not can_admin %}hidden{% endif %}" title="Imprimir formato oficial FO003">
           <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
           <span>Imprimir</span>
+        </button>
+        <button id="btn-open-mi-firma" type="button" class="btn {% if not can_admin %}hidden{% endif %}" title="Dibujar o subir tu firma digital guardada">
+          <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          <span>Mi firma</span>
         </button>
         <form method="POST" action="/logout" style="margin:0;">
           <input type="hidden" name="csrf_token" id="logout-csrf-token" value="{{ csrf_token }}" />
@@ -1539,15 +1656,38 @@
         </table>
       </div>
 
-      <!-- Pie del Formato: Analista y Facilitador -->
+      <!-- Pie del Formato: Analista y Facilitador con Firma Digital -->
       <div class="fo003-footer">
-        <div class="meta-line" style="margin:0;">
-          <label for="hdr-analista">Analista (<span id="lbl-foot-t-a">T1</span>):</label>
-          <input id="hdr-analista" type="text" placeholder="Nombre Analista" class="inline-line-inp" style="flex:1 1 150px;" />
+        <div class="sig-card" id="sig-card-analista">
+          <div class="sig-card-hdr">
+            <div class="meta-line" style="margin:0;flex:1 1 180px;">
+              <label for="hdr-analista">Analista (<span id="lbl-foot-t-a">T1</span>):</label>
+              <input id="hdr-analista" type="text" placeholder="Nombre Analista" class="inline-line-inp" style="flex:1 1 130px;" />
+            </div>
+            <button id="btn-sign-analista" type="button" class="btn btn-primary no-print {% if not can_admin %}hidden{% endif %}" style="font-size:11.5px;padding:4px 10px;min-block-size:30px;">
+              ✍ Firmar Analista
+            </button>
+          </div>
+          <div id="sig-stage-analista" class="sig-stage">
+            <span class="sig-empty-txt">Sin firma digital</span>
+          </div>
+          <div id="sig-badge-analista" class="sig-badge sig-badge-muted">Pendiente de firma de Calidad</div>
         </div>
-        <div class="meta-line" style="margin:0;">
-          <label for="hdr-facilitador">Facilitador (<span id="lbl-foot-t-f">T1</span>):</label>
-          <input id="hdr-facilitador" type="text" placeholder="Automático (Pizarra)" class="inline-line-inp" style="flex:1 1 150px;" />
+
+        <div class="sig-card" id="sig-card-facilitador">
+          <div class="sig-card-hdr">
+            <div class="meta-line" style="margin:0;flex:1 1 180px;">
+              <label for="hdr-facilitador">Facilitador (<span id="lbl-foot-t-f">T1</span>):</label>
+              <input id="hdr-facilitador" type="text" placeholder="Automático (Pizarra)" class="inline-line-inp" style="flex:1 1 130px;" />
+            </div>
+            <button id="btn-sign-facilitador" type="button" class="btn btn-emerald no-print {% if not can_admin %}hidden{% endif %}" style="font-size:11.5px;padding:4px 10px;min-block-size:30px;">
+              ✍ Firmar Facilitador
+            </button>
+          </div>
+          <div id="sig-stage-facilitador" class="sig-stage">
+            <span class="sig-empty-txt">Sin firma digital</span>
+          </div>
+          <div id="sig-badge-facilitador" class="sig-badge sig-badge-muted">Pendiente de firma de Facilitador / Supervisor</div>
         </div>
       </div>
     </section>
@@ -1665,6 +1805,61 @@
     </div>
   </dialog>
 
+  <!-- Modal Nativo Firma Digital (Facilitador / Analista / Mi firma) -->
+  <dialog id="modal-firma-digital" class="photo-lightbox-dialog" closedby="any" aria-labelledby="sig-dialog-title">
+    <div class="photo-dialog-hdr">
+      <h1 id="sig-dialog-title">Firma Digital</h1>
+      <form method="dialog" style="margin:0;">
+        <button type="submit" value="close" class="row-act-btn" aria-label="Cerrar modal de firma digital">✕</button>
+      </form>
+    </div>
+    <div class="photo-dialog-body">
+      <p id="sig-dialog-subtitle" style="margin:0;font-size:12.5px;color:var(--slate);"></p>
+
+      <div id="sig-saved-box" class="sig-saved-box hidden">
+        <div style="font-size:12px;font-weight:700;color:#065f46;">Tienes una firma digital guardada en tu cuenta:</div>
+        <img id="sig-saved-thumb" src="/static/img/minalba_logo.webp" alt="Vista previa de mi firma digital guardada" class="sig-saved-thumb" />
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="btn-sig-use-saved" type="button" class="btn btn-emerald" style="font-size:12.5px;">✓ Firmar con mi firma guardada</button>
+          <button id="btn-sig-delete-saved" type="button" class="btn hidden" style="font-size:12px;color:#b91c1c;border-color:#fca5a5;">Eliminar firma guardada</button>
+        </div>
+      </div>
+
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <span class="form-lbl" style="margin:0;font-weight:700;">Dibuja tu firma con el dedo o mouse:</span>
+          <button id="btn-sig-clear-pad" type="button" class="row-act-btn" style="font-size:11.5px;">Limpiar trazo</button>
+        </div>
+        <div class="sig-pad-wrap">
+          <canvas id="sig-pad-canvas" class="sig-pad-canvas" width="440" height="150"></canvas>
+        </div>
+      </div>
+
+      <div>
+        <label for="inp-firma-archivo" class="form-lbl" style="font-weight:700;">O sube una foto de tu firma en papel blanco (fondo transparente automático):</label>
+        <input id="inp-firma-archivo" type="file" accept="image/*" class="form-inp" style="padding-top:5px;" />
+        <div id="sig-upload-preview-wrap" class="hidden" style="margin-top:6px;display:flex;align-items:center;gap:8px;">
+          <img id="sig-upload-preview-img" src="/static/img/minalba_logo.webp" alt="Vista previa de foto de firma subida" class="sig-saved-thumb" />
+          <button id="btn-sig-clear-upload" type="button" class="row-act-btn" style="font-size:11.5px;">Quitar foto</button>
+        </div>
+      </div>
+
+      <div id="sig-save-default-row">
+        <label class="chk-box" for="chk-guardar-mi-firma" style="font-size:12.5px;color:var(--ink);">
+          <input id="chk-guardar-mi-firma" type="checkbox" checked />
+          <span>Guardar también como mi firma predeterminada para próximos turnos</span>
+        </label>
+      </div>
+
+      <div id="sig-dialog-err" class="hidden" style="font-size:12px;font-weight:700;color:#b91c1c;background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:7px 10px;"></div>
+
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:2px;">
+        <button id="btn-sig-cancel" type="button" class="btn">Cancelar</button>
+        <button id="btn-sig-confirm" type="button" class="btn btn-primary">✓ Confirmar y Firmar</button>
+      </div>
+    </div>
+  </dialog>
+
   <div id="toast-msg" class="toast-box hidden" role="status" aria-live="polite"></div>
 
   <script id="ssr-cuaderno-state" type="application/json" nonce="{{ csp_nonce }}">{}</script>
@@ -1681,6 +1876,8 @@
         canAdmin: Boolean(initial.can_admin_cuaderno),
         canViewPizarra: initial.can_view_pizarra !== false,
         isReadOnly: Boolean(initial.is_read_only),
+        hasMiFirma: Boolean(initial.has_mi_firma),
+        miFirmaPng: '',
         hoja: initial.hoja || { fecha: initial.today || '', linea: 'L1', turno: 'T1', grupo: 'Grupo A' },
         today: initial.today || '',
         turnoActual: initial.turno_actual || '',
@@ -2124,6 +2321,9 @@
         $('btn-export-dia').classList.toggle('hidden', !state.canAdmin);
         $('btn-open-import-xlsx').classList.toggle('hidden', !state.canAdmin);
         $('btn-print-sheet').classList.toggle('hidden', !state.canAdmin);
+        if ($('btn-open-mi-firma')) $('btn-open-mi-firma').classList.toggle('hidden', !state.canAdmin);
+        if ($('btn-sign-analista')) $('btn-sign-analista').classList.toggle('hidden', !state.canAdmin);
+        if ($('btn-sign-facilitador')) $('btn-sign-facilitador').classList.toggle('hidden', !state.canAdmin);
         $('scanner-panel').classList.toggle('hidden', state.isReadOnly);
         document.body.classList.toggle('role-no-print', !state.canAdmin);
         if (state.isReadOnly) {
@@ -2285,12 +2485,64 @@
         }
 
         renderTable(cfg);
+        renderSignatures();
+      }
+
+      function formatSigTsClient(isoStr) {
+        if (!isoStr) return '';
+        const d = new Date(isoStr);
+        if (Number.isNaN(d.getTime())) return String(isoStr).slice(0, 16);
+        const dd = String(d.getDate()).padStart(2, '0');
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const yy = String(d.getFullYear()).slice(-2);
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mi = String(d.getMinutes()).padStart(2, '0');
+        return `${dd}/${mm}/${yy} ${hh}:${mi}`;
+      }
+
+      function renderSignatures() {
+        const h = state.hoja || {};
+        const renderOne = (tipo, labelRole) => {
+          const por = h[`firma_${tipo}_por`] || '';
+          const en = h[`firma_${tipo}_en`] || '';
+          const hash = h[`firma_${tipo}_hash`] || '';
+          const img = h[`firma_${tipo}_img`] || '';
+          const inv = Boolean(h[`firma_${tipo}_invalida`]);
+          const stage = $(`sig-stage-${tipo}`);
+          const badge = $(`sig-badge-${tipo}`);
+          const btn = $(`btn-sign-${tipo}`);
+          if (!stage || !badge) return;
+
+          if (en && !inv) {
+            if (img && img.startsWith('data:image/')) {
+              stage.innerHTML = `<img src="${img}" alt="Firma digital de ${escapeHtml(por || labelRole)}" class="sig-preview-img" />`;
+            } else {
+              stage.innerHTML = `<span class="sig-empty-txt">Firmado digitalmente por ${escapeHtml(por || labelRole)}</span>`;
+            }
+            badge.className = 'sig-badge sig-badge-ok';
+            badge.textContent = `✓ Firmado por ${por || labelRole} · ${formatSigTsClient(en)}${hash ? ' · ID ' + hash.slice(0, 8) : ''}`;
+            if (btn) btn.textContent = `↻ Re-firmar ${labelRole}`;
+          } else if (en && inv) {
+            stage.innerHTML = `<span class="sig-empty-txt" style="color:#b45309;">Firma invalidada por edición posterior</span>`;
+            badge.className = 'sig-badge sig-badge-warn';
+            badge.textContent = `⚠ Hoja modificada tras firma de ${por || labelRole} — requiere volver a firmar`;
+            if (btn) btn.textContent = `✍ Volver a firmar ${labelRole}`;
+          } else {
+            stage.innerHTML = `<span class="blank-void">/////</span>`;
+            badge.className = 'sig-badge sig-badge-muted';
+            badge.textContent = `Pendiente de firma de ${labelRole}`;
+            if (btn) btn.textContent = `✍ Firmar ${labelRole}`;
+          }
+        };
+        renderOne('analista', 'Analista');
+        renderOne('facilitador', 'Facilitador');
       }
 
       function renderTable(cfg) {
         const rol = String((state.user && state.user.rol) || '').toLowerCase();
         const tbody = $('fo003-tbody');
         const rowsHtml = [];
+        const voidHtml = '<span class="blank-void">/////</span>';
 
         const totalRows = state.showFull38 ? Math.max(38, state.registros.length) : state.registros.length;
         for (let i = 0; i < totalRows; i += 1) {
@@ -2299,8 +2551,13 @@
             rowsHtml.push(`
               <tr class="empty-sheet-row">
                 <td>${i + 1}</td>
-                <td></td><td></td><td class="lote-prov-cell"></td>
-                <td></td><td></td><td class="obs-cell"></td><td class="no-print"></td>
+                <td class="blank-void">/////</td>
+                <td class="blank-void">/////</td>
+                <td class="lote-prov-cell blank-void">/////</td>
+                <td class="blank-void">/////</td>
+                <td class="blank-void">/////</td>
+                <td class="obs-cell blank-void" style="text-align:center;">/////</td>
+                <td class="no-print"></td>
               </tr>
             `);
             continue;
@@ -2309,7 +2566,7 @@
           const bullClean = String(reg.codigo_bull || '').trim().toUpperCase();
           const loteProveedorHtml = prefClean && bullClean
             ? `<span class="lote-pref-pill">${escapeHtml(prefClean)}</span><strong>${escapeHtml(bullClean)}</strong>`
-            : `<strong>${escapeHtml(bullClean || prefClean || '—')}</strong>`;
+            : ((bullClean || prefClean) ? `<strong>${escapeHtml(bullClean || prefClean)}</strong>` : voidHtml);
           const origenLbl = prefClean === 'VL'
             ? 'Valencia'
             : (prefClean === 'LT' ? 'Los Teques' : '');
@@ -2324,15 +2581,25 @@
                <button type="button" data-del-reg="${escapeHtml(reg.id)}" class="row-act-btn" title="Eliminar fila" aria-label="Eliminar paleta ${reg.num_item}" style="color:#dc2626;">✕</button>`
             : '—';
 
+          const loteSapHtml = reg.lote_sap ? `<strong>${escapeHtml(reg.lote_sap)}</strong>` : voidHtml;
+          const horaDespHtml = reg.hora_desp ? `<strong>${escapeHtml(reg.hora_desp)}</strong>` : voidHtml;
+          const fechaProdDmy = formatFechaProdDMY(reg.fecha_prod);
+          const fechaProdHtml = fechaProdDmy ? escapeHtml(fechaProdDmy) : voidHtml;
+          const horaProdHtml = reg.hora_prod ? escapeHtml(reg.hora_prod) : voidHtml;
+          const obsTextHtml = reg.observacion ? escapeHtml(reg.observacion) : voidHtml;
+          const extraMetaHtml = (reg.cantidad || reg.operador_proveedor || reg.material_sap)
+            ? `<div style="font-size:10px;color:#64748b;margin-top:2px;">${[reg.cantidad ? `Cant. ${escapeHtml(reg.cantidad)}` : '', reg.operador_proveedor ? `Op. ${escapeHtml(reg.operador_proveedor)}` : '', reg.material_sap ? `Mat. ${escapeHtml(reg.material_sap)}` : ''].filter(Boolean).join(' · ')}</div>`
+            : '';
+
           rowsHtml.push(`
             <tr class="pallet-row ${flashCls}">
               <td data-label="N°"><strong>${reg.num_item}</strong></td>
-              <td data-label="Lote SAP"><strong>${escapeHtml(reg.lote_sap || '—')}</strong></td>
-              <td data-label="Hora Despaletizado"><strong>${escapeHtml(reg.hora_desp)}</strong></td>
+              <td data-label="Lote SAP">${loteSapHtml}</td>
+              <td data-label="Hora Despaletizado">${horaDespHtml}</td>
               <td class="lote-prov-cell" data-label="Lote de Proveedor (LT/VL)">${loteProveedorHtml}</td>
-              <td data-label="Fecha Producción">${escapeHtml(formatFechaProdDMY(reg.fecha_prod) || '—')}</td>
-              <td data-label="Hora Producción">${escapeHtml(reg.hora_prod || '—')}</td>
-              <td class="obs-cell" data-label="Observación">${escapeHtml(reg.observacion || '—')}${origenChip}${(reg.cantidad || reg.operador_proveedor || reg.material_sap) ? `<div style="font-size:10px;color:#64748b;margin-top:2px;">${[reg.cantidad ? `Cant. ${escapeHtml(reg.cantidad)}` : '', reg.operador_proveedor ? `Op. ${escapeHtml(reg.operador_proveedor)}` : '', reg.material_sap ? `Mat. ${escapeHtml(reg.material_sap)}` : ''].filter(Boolean).join(' · ')}</div>` : ''}${fotoBadge}</td>
+              <td data-label="Fecha Producción">${fechaProdHtml}</td>
+              <td data-label="Hora Producción">${horaProdHtml}</td>
+              <td class="obs-cell" data-label="Observación">${obsTextHtml}${origenChip}${extraMetaHtml}${fotoBadge}</td>
               <td class="no-print" data-label="Acción">${actBtns}</td>
             </tr>
           `);
@@ -3988,6 +4255,244 @@
       });
       window.addEventListener('focus', () => refreshSheetThrottled());
       window.addEventListener('online', () => refreshCurrentSheetSilent(true));
+
+      // ── Firma Digital (Facilitador / Analista / Mi firma predeterminada) ──
+      const sigModal = $('modal-firma-digital');
+      const sigCanvas = $('sig-pad-canvas');
+      const sigCtx = sigCanvas ? sigCanvas.getContext('2d') : null;
+      let sigMode = 'facilitador'; // 'facilitador' | 'analista' | 'mi-firma'
+      let sigDrawing = false;
+      let sigHasInk = false;
+      let sigUploadedDataUrl = '';
+
+      function resetSigPad() {
+        if (sigCtx && sigCanvas) {
+          sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+          sigCtx.lineCap = 'round';
+          sigCtx.lineJoin = 'round';
+          sigCtx.lineWidth = 2.6;
+          sigCtx.strokeStyle = '#0f172a';
+        }
+        sigHasInk = false;
+      }
+
+      function clearSigUpload() {
+        sigUploadedDataUrl = '';
+        if ($('inp-firma-archivo')) $('inp-firma-archivo').value = '';
+        if ($('sig-upload-preview-wrap')) $('sig-upload-preview-wrap').classList.add('hidden');
+      }
+
+      function showSigErr(msg) {
+        const el = $('sig-dialog-err');
+        if (!el) return;
+        if (msg) {
+          el.textContent = msg;
+          el.classList.remove('hidden');
+        } else {
+          el.textContent = '';
+          el.classList.add('hidden');
+        }
+      }
+
+      function getCanvasPoint(ev) {
+        const rect = sigCanvas.getBoundingClientRect();
+        const scaleX = sigCanvas.width / Math.max(1, rect.width);
+        const scaleY = sigCanvas.height / Math.max(1, rect.height);
+        return {
+          x: (ev.clientX - rect.left) * scaleX,
+          y: (ev.clientY - rect.top) * scaleY,
+        };
+      }
+
+      if (sigCanvas && sigCtx) {
+        resetSigPad();
+        sigCanvas.addEventListener('pointerdown', (ev) => {
+          ev.preventDefault();
+          sigDrawing = true;
+          sigHasInk = true;
+          showSigErr('');
+          if (sigCanvas.setPointerCapture) {
+            try { sigCanvas.setPointerCapture(ev.pointerId); } catch (_) {}
+          }
+          const pt = getCanvasPoint(ev);
+          sigCtx.beginPath();
+          sigCtx.moveTo(pt.x, pt.y);
+          sigCtx.lineTo(pt.x + 0.2, pt.y + 0.2);
+          sigCtx.stroke();
+        });
+        sigCanvas.addEventListener('pointermove', (ev) => {
+          if (!sigDrawing) return;
+          ev.preventDefault();
+          const pt = getCanvasPoint(ev);
+          sigCtx.lineTo(pt.x, pt.y);
+          sigCtx.stroke();
+        });
+        const endStroke = () => { sigDrawing = false; };
+        sigCanvas.addEventListener('pointerup', endStroke);
+        sigCanvas.addEventListener('pointercancel', endStroke);
+      }
+
+      if ($('btn-sig-clear-pad')) {
+        $('btn-sig-clear-pad').addEventListener('click', () => {
+          resetSigPad();
+          showSigErr('');
+        });
+      }
+      if ($('btn-sig-clear-upload')) {
+        $('btn-sig-clear-upload').addEventListener('click', () => {
+          clearSigUpload();
+          showSigErr('');
+        });
+      }
+      if ($('inp-firma-archivo')) {
+        $('inp-firma-archivo').addEventListener('change', (ev) => {
+          const f = ev.target.files && ev.target.files[0];
+          if (!f) {
+            clearSigUpload();
+            return;
+          }
+          showSigErr('');
+          const reader = new FileReader();
+          reader.onload = () => {
+            sigUploadedDataUrl = String(reader.result || '');
+            if ($('sig-upload-preview-img')) $('sig-upload-preview-img').src = sigUploadedDataUrl;
+            if ($('sig-upload-preview-wrap')) $('sig-upload-preview-wrap').classList.remove('hidden');
+          };
+          reader.readAsDataURL(f);
+        });
+      }
+
+      async function loadMySavedSignature() {
+        try {
+          const res = await apiJson('/api/cuaderno/mi-firma', { method: 'GET' });
+          state.hasMiFirma = Boolean(res && res.has_firma);
+          state.miFirmaPng = (res && res.firma_png) || '';
+        } catch (_) {
+          state.miFirmaPng = '';
+        }
+      }
+
+      async function openSignatureModal(mode) {
+        if (!state.canAdmin || !sigModal) return;
+        sigMode = mode;
+        resetSigPad();
+        clearSigUpload();
+        showSigErr('');
+
+        const isManage = mode === 'mi-firma';
+        const roleLabel = mode === 'analista' ? 'Analista de Calidad' : 'Facilitador / Supervisor';
+        $('sig-dialog-title').textContent = isManage
+          ? 'Mi Firma Digital Guardada'
+          : `Firmar Hoja como ${roleLabel}`;
+        $('sig-dialog-subtitle').textContent = isManage
+          ? 'Guarda tu firma una sola vez (dibujada o foto en papel) para firmar hojas FO003 con un clic.'
+          : `Hoja ${state.hoja.linea} · ${state.hoja.turno} (${formatShortDMY(state.hoja.fecha)}) · ${state.registros.length} paleta(s). Si luego se edita una paleta, la firma se invalidará automáticamente.`;
+        $('sig-save-default-row').classList.toggle('hidden', isManage);
+        $('btn-sig-confirm').textContent = isManage ? '✓ Guardar mi firma' : `✓ Confirmar firma (${mode === 'analista' ? 'Analista' : 'Facilitador'})`;
+
+        await loadMySavedSignature();
+        const savedBox = $('sig-saved-box');
+        if (state.hasMiFirma && state.miFirmaPng) {
+          savedBox.classList.remove('hidden');
+          $('sig-saved-thumb').src = state.miFirmaPng;
+          $('btn-sig-use-saved').classList.toggle('hidden', isManage);
+          $('btn-sig-delete-saved').classList.toggle('hidden', !isManage);
+        } else {
+          savedBox.classList.add('hidden');
+        }
+
+        if (typeof sigModal.showModal === 'function') sigModal.showModal();
+        else sigModal.setAttribute('open', 'open');
+      }
+
+      function closeSignatureModal() {
+        if (!sigModal) return;
+        if (typeof sigModal.close === 'function' && sigModal.open) sigModal.close();
+        else sigModal.removeAttribute('open');
+      }
+
+      if ($('btn-sig-cancel')) $('btn-sig-cancel').addEventListener('click', closeSignatureModal);
+      if ($('btn-open-mi-firma')) $('btn-open-mi-firma').addEventListener('click', () => openSignatureModal('mi-firma'));
+      if ($('btn-sign-analista')) $('btn-sign-analista').addEventListener('click', () => openSignatureModal('analista'));
+      if ($('btn-sign-facilitador')) $('btn-sign-facilitador').addEventListener('click', () => openSignatureModal('facilitador'));
+
+      async function submitSheetSignature(firmaPngOverride) {
+        showSigErr('');
+        const btnConfirm = $('btn-sig-confirm');
+        const btnSaved = $('btn-sig-use-saved');
+        if (btnConfirm) btnConfirm.disabled = true;
+        if (btnSaved) btnSaved.disabled = true;
+        try {
+          if (sigMode === 'mi-firma') {
+            const payloadPng = firmaPngOverride || sigUploadedDataUrl || (sigHasInk ? sigCanvas.toDataURL('image/png') : '');
+            if (!payloadPng) {
+              showSigErr('Dibuja tu firma en el recuadro o sube una foto de tu firma.');
+              return;
+            }
+            const res = await apiJson('/api/cuaderno/mi-firma', {
+              method: 'POST',
+              body: JSON.stringify({ firma_png: payloadPng }),
+            });
+            state.hasMiFirma = true;
+            state.miFirmaPng = res.firma_png || '';
+            closeSignatureModal();
+            showToast('Firma digital guardada en tu cuenta.');
+            return;
+          }
+
+          const customPng = firmaPngOverride === '__USE_SAVED__'
+            ? ''
+            : (sigUploadedDataUrl || (sigHasInk ? sigCanvas.toDataURL('image/png') : ''));
+          if (firmaPngOverride !== '__USE_SAVED__' && !customPng) {
+            showSigErr('Dibuja tu firma, sube una foto o pulsa "Firmar con mi firma guardada".');
+            return;
+          }
+          const body = {
+            fecha: state.hoja.fecha,
+            linea: state.hoja.linea,
+            turno: state.hoja.turno,
+            tipo: sigMode,
+            firmante_nombre: sigMode === 'analista'
+              ? ($('hdr-analista')?.value || '')
+              : ($('hdr-facilitador')?.value || ''),
+            guardar_como_mi_firma: Boolean($('chk-guardar-mi-firma')?.checked && customPng),
+          };
+          if (customPng) body.firma_png = customPng;
+          const res = await apiJson('/api/cuaderno/firmar', {
+            method: 'POST',
+            body: JSON.stringify(body),
+          });
+          if (res.has_mi_firma) state.hasMiFirma = true;
+          applyPayload(res, false);
+          closeSignatureModal();
+          showToast(`Hoja firmada digitalmente como ${sigMode === 'analista' ? 'Analista' : 'Facilitador'} (ID ${(res.firma_hash || '').slice(0, 8)}).`);
+        } catch (err) {
+          showSigErr(err.message || 'No se pudo registrar la firma.');
+        } finally {
+          if (btnConfirm) btnConfirm.disabled = false;
+          if (btnSaved) btnSaved.disabled = false;
+        }
+      }
+
+      if ($('btn-sig-confirm')) {
+        $('btn-sig-confirm').addEventListener('click', () => submitSheetSignature(''));
+      }
+      if ($('btn-sig-use-saved')) {
+        $('btn-sig-use-saved').addEventListener('click', () => submitSheetSignature('__USE_SAVED__'));
+      }
+      if ($('btn-sig-delete-saved')) {
+        $('btn-sig-delete-saved').addEventListener('click', async () => {
+          try {
+            await apiJson('/api/cuaderno/mi-firma', { method: 'DELETE' });
+            state.hasMiFirma = false;
+            state.miFirmaPng = '';
+            $('sig-saved-box').classList.add('hidden');
+            showToast('Firma guardada eliminada.');
+          } catch (err) {
+            showSigErr(err.message || 'No se pudo eliminar la firma guardada.');
+          }
+        });
+      }
 
       if (initial && initial.hoja) {
         sheetCache.set(`${initial.hoja.fecha}|${initial.hoja.linea}|${initial.hoja.turno}`, initial);

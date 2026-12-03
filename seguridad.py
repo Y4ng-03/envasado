@@ -97,9 +97,16 @@ MAX_CAMPO_TEXTO = 4000
 MAX_BUCKETS_MEMORIA = 2000
 FECHA_MINIMA = date(2024, 1, 1)
 
-RUTAS_JSON_GRANDES = ("/api/importar/preview", "/api/importar/aplicar", "/api/cuaderno/registros", "/api/cuaderno/importar")
-CAMPOS_BASE64_FOTO = {"foto_url", "foto_etiqueta"}
-CAMPOS_NO_AUDITAR = {"foto_url", "foto_etiqueta", "password", "csrf_token"}
+RUTAS_JSON_GRANDES = (
+    "/api/importar/preview",
+    "/api/importar/aplicar",
+    "/api/cuaderno/registros",
+    "/api/cuaderno/importar",
+    "/api/cuaderno/mi-firma",
+    "/api/cuaderno/firmar",
+)
+CAMPOS_BASE64_FOTO = {"foto_url", "foto_etiqueta", "firma_png"}
+CAMPOS_NO_AUDITAR = {"foto_url", "foto_etiqueta", "firma_png", "password", "csrf_token"}
 _PHOTO_DATA_URL_RE = re.compile(r"^data:image/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$")
 _OP_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
@@ -140,6 +147,10 @@ PERMISOS = [
     ("GET", r"^/api/(tablero|operadores|historial)(/.*)?$", ROLES_PIZARRA_LECTURA),
     ("GET", r"^/api/cuaderno/exportar$", ROLES_CUADERNO_ADMIN),
     ("POST", r"^/api/cuaderno/importar$", ROLES_CUADERNO_ADMIN),
+    ("GET", r"^/api/cuaderno/mi-firma$", ROLES_CUADERNO_ADMIN),
+    ("POST", r"^/api/cuaderno/mi-firma$", ROLES_CUADERNO_ADMIN),
+    ("DELETE", r"^/api/cuaderno/mi-firma$", ROLES_CUADERNO_ADMIN),
+    ("POST", r"^/api/cuaderno/firmar$", ROLES_CUADERNO_ADMIN),
     ("POST", r"^/api/cuaderno/.+$", ROLES_CUADERNO_ESCRITURA),
     ("PATCH", r"^/api/cuaderno/.+$", ROLES_CUADERNO_ESCRITURA),
     ("DELETE", r"^/api/cuaderno/.+$", ROLES_CUADERNO_ESCRITURA),

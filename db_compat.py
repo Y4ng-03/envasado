@@ -438,12 +438,14 @@ def init_auth_tables(conn: CompatConnection) -> None:
                     cargo TEXT NOT NULL DEFAULT 'Supervisor de Envasado',
                     activo INTEGER NOT NULL DEFAULT 1,
                     session_version INTEGER NOT NULL DEFAULT 1,
+                    firma_png TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL DEFAULT '',
                     ultimo_login TEXT NOT NULL DEFAULT ''
                 )
                 """
             )
             conn.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 1")
+            conn.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS firma_png TEXT NOT NULL DEFAULT ''")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS auditoria_seguridad (
@@ -471,6 +473,7 @@ def init_auth_tables(conn: CompatConnection) -> None:
                     cargo TEXT NOT NULL DEFAULT 'Supervisor de Envasado',
                     activo INTEGER NOT NULL DEFAULT 1,
                     session_version INTEGER NOT NULL DEFAULT 1,
+                    firma_png TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL DEFAULT '',
                     ultimo_login TEXT NOT NULL DEFAULT ''
                 )
@@ -479,6 +482,8 @@ def init_auth_tables(conn: CompatConnection) -> None:
             cols_u = {r["name"] for r in conn.execute("PRAGMA table_info(usuarios)").fetchall()}
             if "session_version" not in cols_u:
                 conn.execute("ALTER TABLE usuarios ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1")
+            if "firma_png" not in cols_u:
+                conn.execute("ALTER TABLE usuarios ADD COLUMN firma_png TEXT NOT NULL DEFAULT ''")
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS auditoria_seguridad (
@@ -613,6 +618,20 @@ def list_users_safe(conn: CompatConnection) -> List[Dict[str, Any]]:
         "SELECT id, username, nombre, rol, cargo, activo, created_at, ultimo_login FROM usuarios ORDER BY id ASC"
     ).fetchall()
     return [dict(r) for r in rows]
+
+
+def get_user_signature(conn: CompatConnection, user_id: int) -> str:
+    """Obtiene la firma PNG data-url guardada de un usuario."""
+    row = conn.execute("SELECT firma_png FROM usuarios WHERE id = ?", (int(user_id),)).fetchone()
+    return str((row["firma_png"] if row and row["firma_png"] else "") or "")
+
+
+def set_user_signature(conn: CompatConnection, user_id: int, firma_png: str) -> None:
+    """Guarda o limpia la firma digital PNG transparente de un usuario."""
+    conn.execute(
+        "UPDATE usuarios SET firma_png = ? WHERE id = ?",
+        (str(firma_png or ""), int(user_id)),
+    )
 
 
 def verificar_usuario(username: str, password: str) -> Optional[Dict[str, Any]]:
