@@ -1494,16 +1494,25 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
                 self.assertEqual(ws_l3["AR8"].value or "", "")
                 self.assertEqual(str(ws_l4["AN8"].value), "500 ml")
                 self.assertEqual(str(ws_l4["AR11"].value), "50034396")
-                # Encabezados actualizados en 2 líneas y Lote de Proveedor en una sola celda (M18:V18)
+                # Encabezados actualizados en 2 líneas, anchos calibrados, sin columna azul extra y Lote de Proveedor con espacio LT/VL
                 self.assertEqual(str(ws_l1["A16"].value), "N°")
                 self.assertEqual(str(ws_l1["C16"].value), "LOTE SAP")
                 self.assertEqual(str(ws_l1["H16"].value), "HORA\nDESPALETIZADO")
                 self.assertEqual(str(ws_l1["M16"].value), "LOTE DE\nPROVEEDOR")
                 self.assertEqual(str(ws_l1["W16"].value), "FECHA\nPRODUCCIÓN")
                 self.assertEqual(str(ws_l1["AC16"].value), "HORA\nPRODUCCIÓN")
+                self.assertEqual(str(ws_l1["AG16"].value), "OBSERVACIÓN")
+                merged_strs_l1 = {str(m) for m in ws_l1.merged_cells.ranges}
+                self.assertIn("A7:M7", merged_strs_l1)
+                self.assertIn("F9:Q9", merged_strs_l1)
+                self.assertIn("W9:AL9", merged_strs_l1)
+                self.assertIn("AG16:AV17", merged_strs_l1)
+                self.assertIn("AG18:AV18", merged_strs_l1)
+                self.assertGreaterEqual(ws_l1.column_dimensions["H"].width, 3.0)
+                self.assertGreaterEqual(ws_l1.column_dimensions["AC"].width, 3.2)
                 self.assertEqual(int(ws_l1["A18"].value), 1)
                 self.assertEqual(ws_l1["C18"].value or "", "")
-                self.assertEqual(str(ws_l2["M18"].value), "PL88776655")
+                self.assertEqual(str(ws_l2["M18"].value), "PL 88776655")
             finally:
                 wb_dia.close()
 
@@ -2050,6 +2059,69 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
         self.assertEqual(b_stay["hoja"]["linea"], "L2")
         reg_stay = next(x for x in b_stay["registros"] if x["codigo_bull"] == "G3279559")
         self.client.delete(f"/api/cuaderno/registros/{reg_stay['id']}", headers={"X-CSRF-Token": csrf})
+
+        # 2c) Multi-proveedor simultáneo en la MISMA línea (09:20 PROPET, 09:22 AMCOR, 09:24 EIC)
+        r_mp1 = self.client.post(
+            "/api/cuaderno/registros",
+            json={
+                "fecha": today_str,
+                "linea": "L2",
+                "turno": cur_turno,
+                "hora_desp": "09:20:00",
+                "prefijo_proveedor": "PR",
+                "codigo_bull": "99001122",
+                "fecha_prod": "12/02/26",
+                "hora_prod": "08:10",
+                "proveedor_detectado": "OTRO",
+                "proveedor_otro_detectado": "PROPET",
+            },
+            headers={"X-CSRF-Token": csrf},
+        )
+        r_mp2 = self.client.post(
+            "/api/cuaderno/registros",
+            json={
+                "fecha": today_str,
+                "linea": "L2",
+                "turno": cur_turno,
+                "hora_desp": "09:22:00",
+                "prefijo_proveedor": "VL",
+                "codigo_bull": "G2853999",
+                "fecha_prod": "12/02/26",
+                "hora_prod": "08:15",
+                "proveedor_detectado": "AMCOR",
+                "proveedor_otro_detectado": "",
+            },
+            headers={"X-CSRF-Token": csrf},
+        )
+        r_mp3 = self.client.post(
+            "/api/cuaderno/registros",
+            json={
+                "fecha": today_str,
+                "linea": "L2",
+                "turno": cur_turno,
+                "hora_desp": "09:24:00",
+                "prefijo_proveedor": "EC",
+                "codigo_bull": "77445566",
+                "fecha_prod": "12/02/26",
+                "hora_prod": "08:20",
+                "proveedor_detectado": "OTRO",
+                "proveedor_otro_detectado": "ENVASES INDUSTRIALES DEL CENTRO",
+            },
+            headers={"X-CSRF-Token": csrf},
+        )
+        self.assertEqual(r_mp1.status_code, 201)
+        self.assertEqual(r_mp2.status_code, 201)
+        self.assertEqual(r_mp3.status_code, 201)
+        regs_mp = r_mp3.get_json()["registros"]
+        mp_by_bull = {x["codigo_bull"]: x for x in regs_mp}
+        self.assertEqual(mp_by_bull["99001122"]["lote_sap"], "261202PRY")
+        self.assertEqual(mp_by_bull["99001122"]["prefijo_proveedor"], "PR")
+        self.assertEqual(mp_by_bull["G2853999"]["lote_sap"], "261202AMR")
+        self.assertEqual(mp_by_bull["G2853999"]["prefijo_proveedor"], "VL")
+        self.assertEqual(mp_by_bull["77445566"]["lote_sap"], "261202EIC")
+        self.assertEqual(mp_by_bull["77445566"]["prefijo_proveedor"], "EC")
+        for bcode in ("99001122", "G2853999", "77445566"):
+            self.client.delete(f"/api/cuaderno/registros/{mp_by_bull[bcode]['id']}", headers={"X-CSRF-Token": csrf})
 
         # 3) Verificar helpers de Lote SAP automático, recorte OCR, nuevo formato sin '#', anti-falsos cámara en cuaderno.html
         cuad_html = (ROOT / "templates" / "cuaderno.html").read_text(encoding="utf-8")

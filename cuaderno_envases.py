@@ -260,7 +260,10 @@ def _clean_str(val: Any, max_len: int = 120) -> str:
 
 
 def _normalize_prefix(raw_pref: Any, default: str = "LT") -> str:
-    s = re.sub(r"[^A-Z0-9]", "", str(raw_pref or "").upper())[:4]
+    raw_up = str(raw_pref or "").strip().upper()
+    if raw_up in ("NONE", "-", "SIN"):
+        return ""
+    s = re.sub(r"[^A-Z0-9]", "", raw_up)[:4]
     if s in PREFIJOS_VALIDOS or _PREFIJO_CUSTOM_RE.match(s):
         return s
     return default
@@ -270,7 +273,16 @@ def _clean_bull_code(raw_bull: Any) -> str:
     s = re.sub(r"[^A-Z0-9]", "", str(raw_bull or "").upper())
     if s.startswith(("VL", "LT", "OT")) and len(s) >= 8:
         s = s[2:]
-    return s[:8] if len(s) > 8 else s
+    return s[:12] if len(s) > 12 else s
+
+
+def _format_lote_proveedor(prefijo: Any, codigo_bull: Any) -> str:
+    """Formatea Lote de Proveedor legible en 1 línea preservando iniciales de origen/proveedor (ej. 'LT G3228973', 'VL G2853755')."""
+    pref = str(prefijo or "").strip().upper()
+    bull = str(codigo_bull or "").strip().upper()
+    if pref and bull:
+        return f"{pref} {bull}"
+    return bull or pref
 
 
 _DATE_YMD_PARTS_RE = re.compile(r"^(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})$")
@@ -1344,31 +1356,80 @@ def _apply_box_border(ws: Any, min_r: int, min_c: int, max_r: int, max_c: int, s
 
 
 def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Rellena la plantilla oficial FO003-RP06-PRO con columnas actualizadas y Lote de Proveedor unificado."""
+    """Rellena la plantilla oficial FO003-RP06-PRO con anchos calibrados para impresión nítida y Lote de Proveedor unificado."""
+    from openpyxl.utils import get_column_letter
+
     cfg = LINEA_DEFAULTS.get(hoja["linea"], LINEA_DEFAULTS["L1"])
     f_val = Font(name="Calibri", size=11, bold=False, color="0F172A")
     f_lbl = Font(name="Calibri", size=11, bold=True, color="0F172A")
-    f_hdr = Font(name="Calibri", size=10, bold=True, color="0F172A")
-    f_mono = Font(name="Calibri", size=11, bold=True, color="0F172A")
+    f_hdr = Font(name="Calibri", size=9.5, bold=True, color="0F172A")
+    f_data = Font(name="Calibri", size=10, bold=False, color="0F172A")
+    f_mono = Font(name="Calibri", size=10.5, bold=True, color="0F172A")
     s_thin = Side(border_style="thin", color="0F172A")
     b_bottom = Border(bottom=s_thin)
     fill_hdr = PatternFill(fill_type="solid", start_color="F1F5F9", end_color="F1F5F9")
+    fill_none = PatternFill(fill_type=None)
 
-    # Encabezado: Fecha, Operador, Relevo, Turno (sin fila de PROVEEDOR AMCOR/OTRO ni imagen guía)
+    # Calibrar anchos de columnas A..AV para que TODOS los títulos y campos quepan sin cortarse al abrir o imprimir
+    col_widths: Dict[int, float] = {}
+    for c_i in range(1, 3):        # A..B: N° (~4.8)
+        col_widths[c_i] = 2.4
+    for c_i in range(3, 8):        # C..G: LOTE SAP (~12.5)
+        col_widths[c_i] = 2.5
+    for c_i in range(8, 13):       # H..L: HORA DESPALETIZADO (~16.0 -> DESPALETIZADO en 1 línea)
+        col_widths[c_i] = 3.2
+    for c_i in range(13, 23):      # M..V: LOTE DE PROVEEDOR (~22.0)
+        col_widths[c_i] = 2.2
+    for c_i in range(23, 29):      # W..AB: FECHA PRODUCCIÓN (~14.4)
+        col_widths[c_i] = 2.4
+    for c_i in range(29, 33):      # AC..AF: HORA PRODUCCIÓN (~13.6 -> PRODUCCIÓN en 1 línea)
+        col_widths[c_i] = 3.4
+    for c_i in range(33, 49):      # AG..AV: OBSERVACIÓN hasta el borde derecho (~38.0)
+        col_widths[c_i] = 2.4
+    col_widths[44] = 3.2           # AR: mantener proporción del bloque derecho superior
+    for c_i, w_val in col_widths.items():
+        ws.column_dimensions[get_column_letter(c_i)].width = w_val
+
+    # Encabezado: Fecha (ampliado a A7:M7 para que jamás se corte), Operador (F9:Q9), Relevo (W9:AL9)
+    for rng in [str(m) for m in ws.merged_cells.ranges if m.min_row == 7 and m.max_row == 7 and m.max_col <= 15]:
+        ws.unmerge_cells(rng)
+    for c_idx in range(1, 16):
+        ws.cell(7, c_idx).value = None
+    _ensure_merged_range(ws, "A7:M7")
     ws["A7"] = f"FECHA:   {_format_dmy_short(hoja['fecha'])}"
+    ws["A7"].font = f_lbl
+    ws["A7"].alignment = Alignment(horizontal="left", vertical="center")
 
-    _ensure_merged_range(ws, "G9:K9")
-    ws["G9"] = _excel_safe_text(hoja.get("operador") or "")
-    ws["G9"].font = f_val
-    ws["G9"].alignment = Alignment(horizontal="left", vertical="center")
-    for c_idx in range(7, 12):
+    for rng in [str(m) for m in ws.merged_cells.ranges if m.min_row == 9 and m.max_row == 9 and m.max_col <= 38]:
+        ws.unmerge_cells(rng)
+    for c_idx in range(1, 39):
+        c9 = ws.cell(9, c_idx)
+        c9.value = None
+        c9.border = Border()
+    ws.row_dimensions[9].height = 18.0
+
+    _ensure_merged_range(ws, "A9:E9")
+    ws["A9"] = "OPERADOR:"
+    ws["A9"].font = f_lbl
+    ws["A9"].alignment = Alignment(horizontal="left", vertical="center")
+
+    _ensure_merged_range(ws, "F9:Q9")
+    ws["F9"] = _excel_safe_text(hoja.get("operador") or "")
+    ws["F9"].font = f_val
+    ws["F9"].alignment = Alignment(horizontal="left", vertical="center", shrink_to_fit=True)
+    for c_idx in range(6, 18):
         ws.cell(9, c_idx).border = b_bottom
 
-    _ensure_merged_range(ws, "Q9:U9")
-    ws["Q9"] = _excel_safe_text(hoja.get("relevo") or "")
-    ws["Q9"].font = f_val
-    ws["Q9"].alignment = Alignment(horizontal="left", vertical="center")
-    for c_idx in range(17, 22):
+    _ensure_merged_range(ws, "S9:V9")
+    ws["S9"] = "RELEVO:"
+    ws["S9"].font = f_lbl
+    ws["S9"].alignment = Alignment(horizontal="right", vertical="center")
+
+    _ensure_merged_range(ws, "W9:AL9")
+    ws["W9"] = _excel_safe_text(hoja.get("relevo") or "")
+    ws["W9"].font = f_val
+    ws["W9"].alignment = Alignment(horizontal="left", vertical="center", shrink_to_fit=True)
+    for c_idx in range(23, 39):
         ws.cell(9, c_idx).border = b_bottom
 
     # Eliminar fila 11 de PROVEEDOR (AMCOR / OTRO / Especificar proveedor)
@@ -1421,14 +1482,17 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
         ws["AN11"] = ""
         ws["AR11"] = ""
 
-    # Encabezado unificado de tabla en 2 líneas (filas 16:17), eliminando la fila guía "0" y casillas C1..C8
-    ws.row_dimensions[16].height = 16.5
-    ws.row_dimensions[17].height = 16.5
+    # Encabezado unificado de tabla en 2 líneas (filas 16:17), llegando exactamente hasta OBSERVACIÓN (AG:AV), sin columna azul extra
+    ws.row_dimensions[16].height = 18.0
+    ws.row_dimensions[17].height = 18.0
     for rng in [str(m) for m in ws.merged_cells.ranges if m.min_row <= 17 and m.max_row >= 16]:
         ws.unmerge_cells(rng)
     for r_h in (16, 17):
-        for c_h in range(1, 49):
-            ws.cell(r_h, c_h).value = None
+        for c_h in range(1, 51):
+            ch = ws.cell(r_h, c_h)
+            ch.value = None
+            ch.fill = fill_none
+            ch.border = Border()
     header_specs = [
         ("A16:B17", 1, 2, "N°"),
         ("C16:G17", 3, 7, "LOTE SAP"),
@@ -1436,7 +1500,7 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
         ("M16:V17", 13, 22, "LOTE DE\nPROVEEDOR"),
         ("W16:AB17", 23, 28, "FECHA\nPRODUCCIÓN"),
         ("AC16:AF17", 29, 32, "HORA\nPRODUCCIÓN"),
-        ("AG16:AR17", 33, 44, "OBSERVACIÓN"),
+        ("AG16:AV17", 33, 48, "OBSERVACIÓN"),
     ]
     for rng_str, c1, c2, title in header_specs:
         _ensure_merged_range(ws, rng_str)
@@ -1447,11 +1511,6 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
             for cc in range(c1, c2 + 1):
                 ws.cell(rr, cc).fill = fill_hdr
         _apply_box_border(ws, 16, c1, 17, c2, s_thin)
-    for rr in (16, 17):
-        for cc in range(45, 49):
-            ws.cell(rr, cc).value = None
-            ws.cell(rr, cc).border = Border()
-    _ensure_merged_range(ws, "AT16:AV17")
 
     # Tabla: filas 18..55 (1..38) o más si hay > 38 registros
     extra_rows = max(0, len(registros) - 38)
@@ -1459,55 +1518,69 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
         for merged_rng in [str(m) for m in ws.merged_cells.ranges if m.min_row >= 56]:
             ws.unmerge_cells(merged_rng)
         for r_idx in range(56, 61):
-            for c_idx in range(1, 49):
+            for c_idx in range(1, 51):
                 ws.cell(r_idx, c_idx).value = None
+                ws.cell(r_idx, c_idx).fill = fill_none
                 ws.cell(r_idx, c_idx).border = Border()
         for off in range(extra_rows):
             new_r = 56 + off
             _copy_row_style(ws, 55, new_r)
-            for rng in (
-                f"A{new_r}:B{new_r}",
-                f"C{new_r}:G{new_r}",
-                f"H{new_r}:L{new_r}",
-                f"M{new_r}:V{new_r}",
-                f"W{new_r}:AB{new_r}",
-                f"AC{new_r}:AF{new_r}",
-                f"AG{new_r}:AR{new_r}",
-                f"AT{new_r}:AV{new_r}",
-            ):
-                _ensure_merged_range(ws, rng)
 
     total_rows = 38 + extra_rows
+    row_blocks = (
+        (1, 2, "A", "B"),
+        (3, 7, "C", "G"),
+        (8, 12, "H", "L"),
+        (13, 22, "M", "V"),
+        (23, 28, "W", "AB"),
+        (29, 32, "AC", "AF"),
+        (33, 48, "AG", "AV"),
+    )
     for idx in range(total_rows):
         excel_row = 18 + idx
-        reg = registros[idx] if idx < len(registros) else None
-        ws.cell(excel_row, 1, reg["num_item"] if reg else (idx + 1))
-        ws.cell(excel_row, 3, _excel_safe_text(reg["lote_sap"]) if reg else "")
-        ws.cell(excel_row, 8, _excel_safe_text(reg["hora_desp"]) if reg else "")
-
-        # Lote de Proveedor en UNA sola celda unificada (M:V) sin cuadros seccionados
-        for rng_m in [
-            str(m)
-            for m in ws.merged_cells.ranges
-            if m.min_row <= excel_row <= m.max_row and m.max_col >= 13 and m.min_col <= 22
-        ]:
+        ws.row_dimensions[excel_row].height = 16.0
+        for rng_m in [str(m) for m in ws.merged_cells.ranges if m.min_row <= excel_row <= m.max_row]:
             ws.unmerge_cells(rng_m)
-        for c_clr in range(13, 23):
-            ws.cell(excel_row, c_clr).value = None
-        _ensure_merged_range(ws, f"M{excel_row}:V{excel_row}")
-        lote_prov_str = (
-            f"{(reg.get('prefijo_proveedor') or '').strip()}{(reg.get('codigo_bull') or '').strip()}"
-            if reg
-            else ""
-        )
+        for c_clr in range(1, 51):
+            cc = ws.cell(excel_row, c_clr)
+            cc.value = None
+            cc.fill = fill_none
+            cc.border = Border()
+        for c1, c2, l1, l2 in row_blocks:
+            _ensure_merged_range(ws, f"{l1}{excel_row}:{l2}{excel_row}")
+            _apply_box_border(ws, excel_row, c1, excel_row, c2, s_thin)
+
+        reg = registros[idx] if idx < len(registros) else None
+
+        c_num = ws.cell(excel_row, 1, reg["num_item"] if reg else (idx + 1))
+        c_num.font = f_data
+        c_num.alignment = Alignment(horizontal="center", vertical="center")
+
+        c_lote = ws.cell(excel_row, 3, _excel_safe_text(reg["lote_sap"]) if reg else "")
+        c_lote.font = f_mono if reg else f_data
+        c_lote.alignment = Alignment(horizontal="center", vertical="center", shrink_to_fit=True)
+
+        c_hdesp = ws.cell(excel_row, 8, _excel_safe_text(reg["hora_desp"]) if reg else "")
+        c_hdesp.font = f_data
+        c_hdesp.alignment = Alignment(horizontal="center", vertical="center")
+
+        # Lote de Proveedor unificado en UNA celda (M:V) conservando iniciales LT / VL / prefijo (ej. 'LT G3228973')
+        lote_prov_str = _format_lote_proveedor(reg.get("prefijo_proveedor"), reg.get("codigo_bull")) if reg else ""
         c_lp = ws.cell(excel_row, 13, _excel_safe_text(lote_prov_str))
         c_lp.font = f_mono
-        c_lp.alignment = Alignment(horizontal="center", vertical="center")
-        _apply_box_border(ws, excel_row, 13, excel_row, 22, s_thin)
+        c_lp.alignment = Alignment(horizontal="center", vertical="center", shrink_to_fit=True)
 
-        ws.cell(excel_row, 23, _excel_safe_text(format_fecha_prod_dmy(reg["fecha_prod"])) if reg else "")
-        ws.cell(excel_row, 29, _excel_safe_text(reg["hora_prod"]) if reg else "")
-        ws.cell(excel_row, 33, _excel_safe_text(reg["observacion"]) if reg else "")
+        c_fprod = ws.cell(excel_row, 23, _excel_safe_text(format_fecha_prod_dmy(reg["fecha_prod"])) if reg else "")
+        c_fprod.font = f_data
+        c_fprod.alignment = Alignment(horizontal="center", vertical="center")
+
+        c_hprod = ws.cell(excel_row, 29, _excel_safe_text(reg["hora_prod"]) if reg else "")
+        c_hprod.font = f_data
+        c_hprod.alignment = Alignment(horizontal="center", vertical="center")
+
+        c_obs = ws.cell(excel_row, 33, _excel_safe_text(reg["observacion"]) if reg else "")
+        c_obs.font = f_data
+        c_obs.alignment = Alignment(horizontal="left", vertical="center", shrink_to_fit=True)
 
     # Pie oficial: Analista y Facilitador (T1 / T2 / T3)
     foot_r1 = 57 + extra_rows
@@ -2166,12 +2239,36 @@ def create_cuaderno_blueprint(
                 ).fetchone()
                 next_num = int((max_row["m"] if max_row and max_row["m"] is not None else 0)) + 1
 
+                # Resolver proveedor específico de ESTA paleta (soporta varios proveedores simultáneos en la misma línea: PROPET + AMCOR + EIC)
+                req_prov = _clean_str(data.get("proveedor_detectado") or "", 20).upper()
+                req_prov_otro = _clean_str(data.get("proveedor_otro_detectado") or "", 60)
+                parsed_prov = _clean_str(parsed.get("proveedor_detectado") or "", 20).upper()
+                parsed_prov_otro = _clean_str(parsed.get("proveedor_otro_detectado") or "", 60)
+
+                if req_prov in ("AMCOR", "OTRO"):
+                    pal_prov = req_prov
+                    pal_prov_otro = req_prov_otro if req_prov == "OTRO" else ""
+                elif req_prov in ("PROPET", "PRY"):
+                    pal_prov = "OTRO"
+                    pal_prov_otro = "PROPET"
+                elif req_prov in ("EIC", "ENVASES INDUSTRIALES DEL CENTRO"):
+                    pal_prov = "OTRO"
+                    pal_prov_otro = "ENVASES INDUSTRIALES DEL CENTRO"
+                elif parsed_prov in ("AMCOR", "OTRO"):
+                    pal_prov = parsed_prov
+                    pal_prov_otro = parsed_prov_otro if parsed_prov == "OTRO" else ""
+                elif sap_entry.get("proveedor_envase"):
+                    pal_prov = str(sap_entry.get("proveedor_envase")).upper()
+                    pal_prov_otro = str(sap_entry.get("proveedor_otro") or "") if pal_prov == "OTRO" else ""
+                elif pref in ("LT", "VL") and codigo_bull.startswith("G"):
+                    pal_prov = "AMCOR"
+                    pal_prov_otro = ""
+                else:
+                    pal_prov = str(hoja.get("proveedor_envase") or "AMCOR").upper()
+                    pal_prov_otro = str(hoja.get("proveedor_otro") or "") if pal_prov == "OTRO" else ""
+
                 if not lote_sap:
-                    lote_sap = build_lote_sap(
-                        fecha_prod,
-                        parsed.get("proveedor_detectado") or hoja.get("proveedor_envase") or "AMCOR",
-                        parsed.get("proveedor_otro_detectado") or hoja.get("proveedor_otro") or "",
-                    )
+                    lote_sap = build_lote_sap(fecha_prod, pal_prov, pal_prov_otro)
 
                 if not lote_sap:
                     prev_lote_row = conn.execute(

@@ -916,6 +916,19 @@
       white-space: nowrap;
       padding: 5px 8px;
     }
+    .lote-pref-pill {
+      display: inline-block;
+      padding: 1px 5px;
+      margin-right: 4px;
+      border-radius: 4px;
+      background: #e0f2fe;
+      color: #0369a1;
+      border: 1px solid #bae6fd;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      vertical-align: middle;
+    }
     .fo003-table td.obs-cell {
       text-align: left;
       padding-left: 8px;
@@ -1349,6 +1362,17 @@
       </div>
 
       <form id="form-scan-paleta" autocomplete="off">
+        <div style="margin-bottom:8px;">
+          <label for="sel-prov-paleta" class="form-lbl">Proveedor de esta paleta (Lote SAP)</label>
+          <select id="sel-prov-paleta" class="form-inp">
+            <option value="AMCOR">AMCOR (AMR)</option>
+            <option value="PROPET">PROPET (PRY)</option>
+            <option value="EIC">Envases Ind. del Centro (EIC)</option>
+            <option value="OTRO">Otro proveedor...</option>
+          </select>
+          <input id="inp-prov-paleta-otro" type="text" placeholder="Nombre o siglas del proveedor" class="form-inp hidden" style="margin-top:6px;" aria-label="Especificar otro proveedor para esta paleta" />
+        </div>
+
         <div class="field-grid">
           <div>
             <label for="inp-lote-sap" class="form-lbl">Lote SAP (Auto: AAMMDD+Prov)</label>
@@ -1361,17 +1385,20 @@
         </div>
 
         <div style="margin-bottom:8px;">
-          <label for="inp-codigo-bull" class="form-lbl">Lote de Proveedor (Prefijo + Código)</label>
+          <label for="inp-codigo-bull" class="form-lbl">Lote de Proveedor (Origen LT / VL + Código)</label>
           <div class="bull-compose">
-            <select id="sel-prefijo-bull" aria-label="Prefijo proveedor LT, VL u Otro" class="form-inp bull-pref-sel">
+            <select id="sel-prefijo-bull" aria-label="Iniciales de origen o proveedor LT, VL u otro" class="form-inp bull-pref-sel">
               <option value="LT">LT</option>
               <option value="VL">VL</option>
+              <option value="PR">PR</option>
+              <option value="EC">EC</option>
               <option value="OT">OT</option>
+              <option value="NONE">—</option>
             </select>
             <input
               id="inp-codigo-bull"
               type="text"
-              maxlength="12"
+              maxlength="14"
               placeholder="Ej. G3228973"
               class="form-inp"
               style="font-family:ui-monospace,Consolas,monospace;font-size:16px;font-weight:800;letter-spacing:0.04em;text-transform:uppercase;"
@@ -1501,7 +1528,7 @@
               <th style="width:42px;">N°</th>
               <th style="width:104px;">LOTE SAP</th>
               <th style="width:108px;">HORA<br />DESPALETIZADO</th>
-              <th style="width:148px;">LOTE DE<br />PROVEEDOR</th>
+              <th style="width:148px;">LOTE DE<br />PROVEEDOR<br /><span style="font-size:9.5px;font-weight:700;color:#475569;">(LT / VL)</span></th>
               <th style="width:102px;">FECHA<br />PRODUCCIÓN</th>
               <th style="width:96px;">HORA<br />PRODUCCIÓN</th>
               <th>OBSERVACIÓN</th>
@@ -1577,12 +1604,15 @@
         <div style="margin-bottom:8px;">
           <label for="ed-codigo-bull" class="form-lbl">Lote de Proveedor (Prefijo + Código)</label>
           <div class="bull-compose">
-            <select id="ed-prefijo" aria-label="Prefijo proveedor" class="form-inp bull-pref-sel">
+            <select id="ed-prefijo" aria-label="Iniciales de origen o proveedor" class="form-inp bull-pref-sel">
               <option value="LT">LT</option>
               <option value="VL">VL</option>
+              <option value="PR">PR</option>
+              <option value="EC">EC</option>
               <option value="OT">OT</option>
+              <option value="NONE">—</option>
             </select>
-            <input id="ed-codigo-bull" type="text" maxlength="12" class="form-inp" style="text-transform:uppercase;font-family:ui-monospace,Consolas,monospace;font-weight:800;" />
+            <input id="ed-codigo-bull" type="text" maxlength="14" class="form-inp" style="text-transform:uppercase;font-family:ui-monospace,Consolas,monospace;font-weight:800;" />
           </div>
         </div>
         <div class="field-grid">
@@ -1895,14 +1925,49 @@
         return `${yy}${String(mm).padStart(2, '0')}${String(dd).padStart(2, '0')}${siglas}`;
       }
 
+      function getPalletSupplierSelection() {
+        const sel = $('sel-prov-paleta');
+        const val = String((sel && sel.value) || 'AMCOR').toUpperCase();
+        if (val === 'AMCOR') return { proveedor: 'AMCOR', proveedorOtro: '' };
+        if (val === 'PROPET') return { proveedor: 'OTRO', proveedorOtro: 'PROPET' };
+        if (val === 'EIC') return { proveedor: 'OTRO', proveedorOtro: 'ENVASES INDUSTRIALES DEL CENTRO' };
+        const otroEl = $('inp-prov-paleta-otro');
+        return { proveedor: 'OTRO', proveedorOtro: String((otroEl && otroEl.value) || '').trim().toUpperCase() };
+      }
+
+      function applyPalletSupplierSelection(proveedor, proveedorOtro = '') {
+        const sel = $('sel-prov-paleta');
+        const otroEl = $('inp-prov-paleta-otro');
+        if (!sel) return;
+        const p = String(proveedor || '').trim().toUpperCase();
+        const o = String(proveedorOtro || '').trim().toUpperCase();
+        const src = p === 'OTRO' ? o : (p || 'AMCOR');
+        if (src.includes('PROPET') || src === 'PRY') {
+          sel.value = 'PROPET';
+          if (otroEl) otroEl.classList.add('hidden');
+        } else if (src.includes('ENVASES INDUSTRIALES') || src.includes('INDUSTRIALES DEL CENTRO') || src === 'EIC') {
+          sel.value = 'EIC';
+          if (otroEl) otroEl.classList.add('hidden');
+        } else if (p === 'OTRO' && o) {
+          sel.value = 'OTRO';
+          if (otroEl) {
+            otroEl.value = o;
+            otroEl.classList.remove('hidden');
+          }
+        } else {
+          sel.value = 'AMCOR';
+          if (otroEl) otroEl.classList.add('hidden');
+        }
+      }
+
       function syncAutoLoteSapInput() {
         const loteEl = $('inp-lote-sap');
         if (!loteEl) return;
-        const meta = state.lastDetectedMeta || {};
+        const sup = getPalletSupplierSelection();
         const autoVal = buildLoteSapClient(
           $('inp-fecha-prod').value,
-          meta.proveedor || state.hoja?.proveedor_envase || 'AMCOR',
-          meta.proveedorOtro || state.hoja?.proveedor_otro || ''
+          sup.proveedor,
+          sup.proveedorOtro
         );
         if (autoVal) loteEl.value = autoVal;
       }
@@ -2191,11 +2256,6 @@
         $('lbl-foot-t-a').textContent = h.turno;
         $('lbl-foot-t-f').textContent = h.turno;
 
-        const isOtro = h.proveedor_envase === 'OTRO';
-        if (!$('inp-codigo-bull').value.trim()) {
-          $('sel-prefijo-bull').value = isOtro ? 'VL' : 'LT';
-        }
-
         $('chk-view-t1').checked = h.turno === 'T1';
         $('chk-view-t2').checked = h.turno === 'T2';
         $('chk-view-t3').checked = h.turno === 'T3';
@@ -2245,10 +2305,14 @@
             `);
             continue;
           }
-          const loteProveedorTxt = `${String(reg.prefijo_proveedor || '').trim()}${String(reg.codigo_bull || '').trim()}`;
-          const origenLbl = reg.prefijo_proveedor === 'VL'
+          const prefClean = String(reg.prefijo_proveedor || '').trim().toUpperCase();
+          const bullClean = String(reg.codigo_bull || '').trim().toUpperCase();
+          const loteProveedorHtml = prefClean && bullClean
+            ? `<span class="lote-pref-pill">${escapeHtml(prefClean)}</span><strong>${escapeHtml(bullClean)}</strong>`
+            : `<strong>${escapeHtml(bullClean || prefClean || '—')}</strong>`;
+          const origenLbl = prefClean === 'VL'
             ? 'Valencia'
-            : (reg.prefijo_proveedor === 'LT' ? 'Los Teques' : '');
+            : (prefClean === 'LT' ? 'Los Teques' : '');
           const origenChip = origenLbl ? `<span class="origen-chip">${escapeHtml(origenLbl)}</span>` : '';
           const fotoBadge = reg.tiene_foto && reg.foto_url
             ? ` <button type="button" data-view-foto="${escapeHtml(reg.id)}" class="foto-row-btn no-print" title="Ver foto de etiqueta guardada en web${reg.foto_kb ? ' (' + reg.foto_kb + ' KB)' : ''}">Ver foto</button>`
@@ -2263,9 +2327,9 @@
           rowsHtml.push(`
             <tr class="pallet-row ${flashCls}">
               <td data-label="N°"><strong>${reg.num_item}</strong></td>
-              <td data-label="Lote SAP">${escapeHtml(reg.lote_sap || '—')}</td>
+              <td data-label="Lote SAP"><strong>${escapeHtml(reg.lote_sap || '—')}</strong></td>
               <td data-label="Hora Despaletizado"><strong>${escapeHtml(reg.hora_desp)}</strong></td>
-              <td class="lote-prov-cell" data-label="Lote de Proveedor"><strong>${escapeHtml(loteProveedorTxt || '—')}</strong></td>
+              <td class="lote-prov-cell" data-label="Lote de Proveedor (LT/VL)">${loteProveedorHtml}</td>
               <td data-label="Fecha Producción">${escapeHtml(formatFechaProdDMY(reg.fecha_prod) || '—')}</td>
               <td data-label="Hora Producción">${escapeHtml(reg.hora_prod || '—')}</td>
               <td class="obs-cell" data-label="Observación">${escapeHtml(reg.observacion || '—')}${origenChip}${(reg.cantidad || reg.operador_proveedor || reg.material_sap) ? `<div style="font-size:10px;color:#64748b;margin-top:2px;">${[reg.cantidad ? `Cant. ${escapeHtml(reg.cantidad)}` : '', reg.operador_proveedor ? `Op. ${escapeHtml(reg.operador_proveedor)}` : '', reg.material_sap ? `Mat. ${escapeHtml(reg.material_sap)}` : ''].filter(Boolean).join(' · ')}</div>` : ''}${fotoBadge}</td>
@@ -2471,11 +2535,10 @@
         const prevLinea = state.hoja.linea;
         const fechaProdVal = $('inp-fecha-prod').value.trim();
         const prefVal = $('sel-prefijo-bull').value;
-        const autoLoteVal = buildLoteSapClient(
-          fechaProdVal,
-          meta.proveedor || state.hoja?.proveedor_envase || 'AMCOR',
-          meta.proveedorOtro || state.hoja?.proveedor_otro || ''
-        ) || meta.loteSap || '';
+        const selSup = getPalletSupplierSelection();
+        const palProv = meta.proveedor || selSup.proveedor || 'AMCOR';
+        const palProvOtro = meta.proveedor ? (meta.proveedorOtro || '') : (selSup.proveedorOtro || '');
+        const autoLoteVal = buildLoteSapClient(fechaProdVal, palProv, palProvOtro) || meta.loteSap || '';
         const loteSapVal = $('inp-lote-sap').value.trim() || autoLoteVal;
         const payloadBody = {
           fecha: state.hoja.fecha,
@@ -2492,8 +2555,8 @@
           material_sap: meta.sap || ($('hdr-material-sap') && $('hdr-material-sap').value.trim()) || '',
           linea_detectada: meta.linea || '',
           presentacion_detectada: meta.presentacion || '',
-          proveedor_detectado: meta.proveedor || '',
-          proveedor_otro_detectado: meta.proveedorOtro || '',
+          proveedor_detectado: palProv,
+          proveedor_otro_detectado: palProvOtro,
           sabor_detectado: meta.sabor || '',
           observacion: $('inp-observacion').value.trim(),
           raw_barcode: rawCode,
@@ -3003,10 +3066,14 @@
           proveedorOtro: (o && o.proveedorOtro) || (barParsed && barParsed.proveedorOtro) || '',
           sabor: (o && o.sabor) || (barParsed && barParsed.sabor) || '',
         };
+        if (merged.proveedor) {
+          applyPalletSupplierSelection(merged.proveedor, merged.proveedorOtro);
+        }
+        const curSup = getPalletSupplierSelection();
         merged.loteSap = buildLoteSapClient(
           merged.fechaProd,
-          merged.proveedor || state.hoja?.proveedor_envase || 'AMCOR',
-          merged.proveedorOtro || state.hoja?.proveedor_otro || ''
+          merged.proveedor || curSup.proveedor,
+          merged.proveedor ? merged.proveedorOtro : curSup.proveedorOtro
         );
         state.lastDetectedMeta = merged;
 
@@ -3179,12 +3246,14 @@
         $('barcode-quick-input').value = preferred;
         const p = parseSmartBarcodeClient(combined);
         state.lastDetectedMeta = p;
+        if (p.proveedor) applyPalletSupplierSelection(p.proveedor, p.proveedorOtro);
         if (p.prefijo) ensurePrefixOption($('sel-prefijo-bull'), p.prefijo);
         if (p.bull) $('inp-codigo-bull').value = p.bull;
         if (!$('inp-hora-desp').value.trim()) $('inp-hora-desp').value = nowHHMMSS();
         if (p.fechaProd) $('inp-fecha-prod').value = p.fechaProd;
         if (p.horaProd) $('inp-hora-prod').value = p.horaProd;
         if (p.loteSap) $('inp-lote-sap').value = p.loteSap;
+        else syncAutoLoteSapInput();
         if (p.sap && !$('hdr-material-sap').value) $('hdr-material-sap').value = p.sap;
 
         const fechaOk = Boolean($('inp-fecha-prod').value.trim());
@@ -3503,6 +3572,38 @@
       $('inp-fecha-prod').addEventListener('input', syncAutoLoteSapInput);
       $('inp-fecha-prod').addEventListener('change', syncAutoLoteSapInput);
       $('sel-prefijo-bull').addEventListener('change', syncAutoLoteSapInput);
+      if ($('sel-prov-paleta')) {
+        $('sel-prov-paleta').addEventListener('change', () => {
+          const isCustomOtro = $('sel-prov-paleta').value === 'OTRO';
+          if ($('inp-prov-paleta-otro')) {
+            $('inp-prov-paleta-otro').classList.toggle('hidden', !isCustomOtro);
+            if (isCustomOtro) $('inp-prov-paleta-otro').focus();
+          }
+          if ($('sel-prov-paleta').value === 'PROPET' && !$('inp-codigo-bull').value.trim()) {
+            $('sel-prefijo-bull').value = 'PR';
+          } else if ($('sel-prov-paleta').value === 'EIC' && !$('inp-codigo-bull').value.trim()) {
+            $('sel-prefijo-bull').value = 'EC';
+          } else if ($('sel-prov-paleta').value === 'AMCOR' && !$('inp-codigo-bull').value.trim()) {
+            $('sel-prefijo-bull').value = 'LT';
+          }
+          if (state.lastDetectedMeta) {
+            const sup = getPalletSupplierSelection();
+            state.lastDetectedMeta.proveedor = sup.proveedor;
+            state.lastDetectedMeta.proveedorOtro = sup.proveedorOtro;
+          }
+          syncAutoLoteSapInput();
+        });
+      }
+      if ($('inp-prov-paleta-otro')) {
+        $('inp-prov-paleta-otro').addEventListener('input', () => {
+          if (state.lastDetectedMeta) {
+            const sup = getPalletSupplierSelection();
+            state.lastDetectedMeta.proveedor = sup.proveedor;
+            state.lastDetectedMeta.proveedorOtro = sup.proveedorOtro;
+          }
+          syncAutoLoteSapInput();
+        });
+      }
 
       $('form-scan-paleta').addEventListener('submit', (e) => {
         e.preventDefault();
@@ -3629,7 +3730,11 @@
           state.editingRegId = id;
           $('ed-lote-sap').value = reg.lote_sap || '';
           $('ed-hora-desp').value = reg.hora_desp || '';
-          ensurePrefixOption($('ed-prefijo'), reg.prefijo_proveedor || 'LT');
+          if (reg.prefijo_proveedor) {
+            ensurePrefixOption($('ed-prefijo'), reg.prefijo_proveedor);
+          } else {
+            $('ed-prefijo').value = 'NONE';
+          }
           $('ed-codigo-bull').value = reg.codigo_bull || '';
           $('ed-fecha-prod').value = reg.fecha_prod || '';
           $('ed-hora-prod').value = reg.hora_prod || '';
