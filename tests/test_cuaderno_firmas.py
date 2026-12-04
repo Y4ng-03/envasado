@@ -364,6 +364,51 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
             headers={"X-CSRF-Token": csrf1},
         )
 
+    def test_user_self_service_password_change(self) -> None:
+        sup = self.app.test_client()
+        csrf = self._login(sup, "jose.useche@empresas-polar.com", "PolarPass#2026!")
+        headers = {"X-CSRF-Token": csrf}
+
+        # Clave actual incorrecta -> 401
+        r_bad = sup.post(
+            "/api/auth/cambiar-clave",
+            json={
+                "clave_actual": "Incorrecta#123",
+                "clave_nueva": "MiClaveNueva#2026!",
+                "confirmar_clave": "MiClaveNueva#2026!",
+            },
+            headers=headers,
+        )
+        self.assertEqual(r_bad.status_code, 401)
+
+        # Cambio válido -> 200 y mantiene sesión actual
+        r_ok = sup.post(
+            "/api/auth/cambiar-clave",
+            json={
+                "clave_actual": "PolarPass#2026!",
+                "clave_nueva": "MiClaveNueva#2026!",
+                "confirmar_clave": "MiClaveNueva#2026!",
+            },
+            headers=headers,
+        )
+        self.assertEqual(r_ok.status_code, 200)
+        self.assertTrue(r_ok.get_json()["ok"])
+        self.assertEqual(sup.get("/api/auth/me").get_json()["authenticated"], True)
+
+        # Nuevo login funciona con la clave nueva
+        sup2 = self.app.test_client()
+        self._login(sup2, "jose.useche@empresas-polar.com", "MiClaveNueva#2026!")
+
+        # Restaurar clave original
+        with db_compat.get_db() as conn:
+            db_compat.upsert_user(
+                conn,
+                "jose.useche@empresas-polar.com",
+                "PolarPass#2026!",
+                "José Useche",
+                rol="supervisor",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

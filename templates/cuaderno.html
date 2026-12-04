@@ -1520,6 +1520,10 @@
           <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 11c0 3.517-1.009 6.799-2.753 9.571"/><path d="M15.17 16.5A18.5 18.5 0 0 1 12 22"/><path d="M8.5 8.5a4 4 0 0 1 7 2.5c0 1.4-.2 2.7-.6 4"/><path d="M5 12a7 7 0 0 1 13.7-2"/><path d="M2 12a10 10 0 0 1 19.6-2.8"/></svg>
           <span>Biometría</span>
         </button>
+        <button id="btn-open-cambiar-clave" type="button" class="btn" title="Cambiar tu contraseña de acceso">
+          <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span>Clave</span>
+        </button>
         <form method="POST" action="/logout" style="margin:0;">
           <input type="hidden" name="csrf_token" id="logout-csrf-token" value="{{ csrf_token }}" />
           <button type="submit" class="btn" title="Cerrar sesión">Salir</button>
@@ -2078,6 +2082,35 @@
         <div id="bio-devices-list" style="display:flex;flex-direction:column;gap:6px;"></div>
       </div>
     </div>
+  </dialog>
+
+  <!-- Modal Cambiar Mi Contraseña -->
+  <dialog id="modal-cambiar-clave" class="photo-lightbox-dialog" closedby="any" aria-labelledby="pwd-dialog-title">
+    <div class="photo-dialog-hdr">
+      <h2 id="pwd-dialog-title" style="margin:0;font-size:16px;font-weight:800;">Cambiar mi contraseña</h2>
+      <form method="dialog" style="margin:0;">
+        <button type="submit" value="close" class="row-act-btn" aria-label="Cerrar modal de cambio de contraseña">✕</button>
+      </form>
+    </div>
+    <form id="form-cambiar-clave" class="photo-dialog-body">
+      <div>
+        <label for="inp-clave-actual" class="form-lbl">Contraseña actual</label>
+        <input id="inp-clave-actual" type="password" required maxlength="128" autocomplete="current-password" class="form-inp" placeholder="Tu contraseña actual" />
+      </div>
+      <div>
+        <label for="inp-clave-nueva" class="form-lbl">Nueva contraseña (mín. 8 caracteres)</label>
+        <input id="inp-clave-nueva" type="password" required minlength="8" maxlength="128" autocomplete="new-password" class="form-inp" placeholder="Nueva contraseña segura" />
+      </div>
+      <div>
+        <label for="inp-clave-confirmar" class="form-lbl">Confirmar nueva contraseña</label>
+        <input id="inp-clave-confirmar" type="password" required minlength="8" maxlength="128" autocomplete="new-password" class="form-inp" placeholder="Repite la nueva contraseña" />
+      </div>
+      <div id="pwd-dialog-err" class="hidden" style="font-size:12px;font-weight:700;color:#b91c1c;background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:7px 10px;"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+        <button id="btn-pwd-cancel" type="button" class="btn">Cancelar</button>
+        <button id="btn-pwd-submit" type="submit" class="btn btn-primary">✓ Guardar nueva clave</button>
+      </div>
+    </form>
   </dialog>
 
   <div id="toast-msg" class="toast-box hidden" role="status" aria-live="polite"></div>
@@ -5382,6 +5415,62 @@
             showToast('Dispositivo biométrico eliminado.');
           } catch (err) {
             showBioModalErr(err.message || 'No se pudo eliminar el dispositivo.');
+          }
+        });
+      }
+
+      // ── Cambiar mi contraseña (autoservicio para cualquier usuario) ──
+      const pwdModal = $('modal-cambiar-clave');
+      const pwdForm = $('form-cambiar-clave');
+      function showPwdErr(msg) {
+        const el = $('pwd-dialog-err');
+        if (!el) return;
+        if (msg) {
+          el.textContent = msg;
+          el.classList.remove('hidden');
+        } else {
+          el.textContent = '';
+          el.classList.add('hidden');
+        }
+      }
+      function closePwdModal() {
+        if (!pwdModal) return;
+        if (typeof pwdModal.close === 'function' && pwdModal.open) pwdModal.close();
+        else pwdModal.removeAttribute('open');
+      }
+      if ($('btn-open-cambiar-clave') && pwdModal) {
+        $('btn-open-cambiar-clave').addEventListener('click', () => {
+          if (pwdForm) pwdForm.reset();
+          showPwdErr('');
+          if (typeof pwdModal.showModal === 'function') pwdModal.showModal();
+          else pwdModal.setAttribute('open', 'open');
+        });
+      }
+      if ($('btn-pwd-cancel')) $('btn-pwd-cancel').addEventListener('click', closePwdModal);
+      if (pwdForm) {
+        pwdForm.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          showPwdErr('');
+          const actual = $('inp-clave-actual')?.value || '';
+          const nueva = $('inp-clave-nueva')?.value || '';
+          const conf = $('inp-clave-confirmar')?.value || '';
+          if (nueva !== conf) {
+            showPwdErr('Las nuevas contraseñas no coinciden.');
+            return;
+          }
+          const btn = $('btn-pwd-submit');
+          if (btn) btn.disabled = true;
+          try {
+            await apiReq('/api/auth/cambiar-clave', {
+              method: 'POST',
+              body: JSON.stringify({ clave_actual: actual, clave_nueva: nueva, confirmar_clave: conf }),
+            });
+            closePwdModal();
+            showToast('Tu contraseña ha sido actualizada correctamente.', '#059669');
+          } catch (err) {
+            showPwdErr(err.message || 'No se pudo cambiar la contraseña.');
+          } finally {
+            if (btn) btn.disabled = false;
           }
         });
       }

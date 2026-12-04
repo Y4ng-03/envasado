@@ -69,9 +69,11 @@ from flask import (
 from flask.sessions import SecureCookieSessionInterface
 from flask_cors import CORS
 from werkzeug.middleware.proxy_fix import ProxyFix
+from werkzeug.security import generate_password_hash
 
 from db_compat import (
     BASE_DIR,
+    PASSWORD_HASH_METHOD,
     bump_user_session_version,
     delete_user_passkey,
     ensure_auth_tables_ready,
@@ -134,7 +136,7 @@ RUTAS_JSON_GRANDES = (
     "/api/cuaderno/firmar",
 )
 CAMPOS_BASE64_FOTO = {"foto_url", "foto_etiqueta", "firma_png"}
-CAMPOS_NO_AUDITAR = {"foto_url", "foto_etiqueta", "firma_png", "password", "csrf_token"}
+CAMPOS_NO_AUDITAR = {"foto_url", "foto_etiqueta", "firma_png", "password", "clave_actual", "clave_nueva", "confirmar_clave", "csrf_token"}
 _PHOTO_DATA_URL_RE = re.compile(r"^data:image/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$")
 _OP_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
@@ -177,6 +179,7 @@ PERMISOS = [
     ("GET", r"^/api/auth/passkeys$", ROLES_PASSKEY),
     ("POST", r"^/api/auth/passkeys/register/(options|verify)$", ROLES_PASSKEY),
     ("DELETE", r"^/api/auth/passkeys/.+$", ROLES_PASSKEY),
+    ("POST", r"^/api/auth/cambiar-clave$", ROLES_PASSKEY),
     ("GET", r"^/api/(tablero|operadores|historial)(/.*)?$", ROLES_PIZARRA_LECTURA),
     ("GET", r"^/api/cuaderno/exportar$", ROLES_CUADERNO_ADMIN),
     ("POST", r"^/api/cuaderno/importar$", ROLES_CUADERNO_ADMIN),
@@ -1178,6 +1181,71 @@ def init_seguridad(app) -> None:
                 "csrf_token": get_csrf_token(),
             })
         return jsonify({"authenticated": False, "user": None})
+
+    @app.route("/api/auth/cambiar-clave", methods=["POST"])
+    def api_cambiar_mi_clave():
+        u = _sesion_vigente()
+        if not u:
+            return jsonify({"error": "Sesión requerida"}), 401
+        data = request.get_json(silent=True) or {}
+        clave_actual = str(data.get("clave_actual") or "")
+        clave_nueva = str(data.get("clave_nueva") or "")
+        confirmar = str(data.get("confirmar_clave") or "")
+        if not clave_actual or not clave_nueva:
+            return jsonify({"error": "Ingresa tu contraseña actual y la nueva contraseña."}), 400
+        if confirmar and clave_nueva != confirmar:
+            return jsonify({"error": "La confirmación de la nueva contraseña no coincide."}), 400
+        if clave_nueva == clave_actual:
+            return jsonify({"error": "La nueva contraseña debe ser diferente a la actual."}), 400
+
+        uname = str(u.get("username") or "").strip().lower()
+        rol = str(u.get("rol") or "").strip().lower()
+        ok_pwd, err_pwd = validar_password_segura(clave_nueva, username=uname, rol=rol)
+        if not ok_pwd:
+            return jsonify({"error": err_pwd}), 400
+
+        verified_user = verificar_usuario(uname, clave_actual)
+        if not verified_user:
+            registrar_auditoria(
+                "CLAVE_PROPIA_FALLIDA",
+                usuario=uname,
+                rol=rol,
+                ip=ip_cliente(),
+                ruta=request.path,
+                metodo="POST",
+                detalle="Contraseña actual incorrecta al intentar cambiar clave propia.",
+            )
+            return jsonify({"error": "La contraseña actual es incorrecta."}), 401
+
+        pw_hash = generate_password_hash(clave_nueva, method=PASSWORD_HASH_METHOD)
+        uid = int(u["id"])
+        with get_db() as conn:
+            conn.execute(
+                """
+                UPDATE usuarios
+                SET password_hash = ?,
+                    session_version = COALESCE(session_version, 1) + 1
+                WHERE id = ?
+                """,
+                (pw_hash, uid),
+            )
+            sv_row = conn.execute(
+                "SELECT COALESCE(session_version, 1) AS sv FROM usuarios WHERE id = ?",
+                (uid,),
+            ).fetchone()
+        invalidate_user_auth_cache(uid)
+        if sv_row:
+            session["sv"] = int(sv_row["sv"] or 1)
+        registrar_auditoria(
+            "CLAVE_PROPIA_ACTUALIZADA",
+            usuario=uname,
+            rol=rol,
+            ip=ip_cliente(),
+            ruta=request.path,
+            metodo="POST",
+            detalle="Usuario actualizó su propia contraseña.",
+        )
+        return jsonify({"ok": True, "mensaje": "Contraseña actualizada correctamente."})
 
     def _webauthn_rp_info() -> Tuple[str, List[str]]:
         """Determina rp_id y orígenes válidos para WebAuthn (Render/Cloudflare HTTPS y localhost)."""
