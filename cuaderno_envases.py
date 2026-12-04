@@ -433,6 +433,55 @@ def _set_supervisor_signature(conn: Any, nombre: str, puesto: str, firma_png: st
     )
     return key
 
+
+def _get_pendientes_firma_dia(conn: Any, fecha: str) -> List[Dict[str, Any]]:
+    """
+    Devuelve todas las hojas de la fecha indicada que tienen al menos 1 paleta registrada
+    y aún NO cuentan con firma digital vigente de Facilitador/Supervisor.
+    Un cuaderno con producción en un turno no puede considerarse cerrado sin su firma.
+    """
+    today_now = _today_ymd()
+    turno_now = _infer_current_turno()
+    rows = conn.execute(
+        """
+        SELECT h.id, h.fecha, h.linea, h.turno, h.facilitador,
+               h.firma_facilitador_por, h.firma_facilitador_en, h.firma_facilitador_invalida,
+               COUNT(r.id) AS total_paletas
+        FROM cuaderno_hojas h
+        JOIN cuaderno_registros r ON r.hoja_id = h.id
+        WHERE h.fecha = ?
+        GROUP BY h.id, h.fecha, h.linea, h.turno, h.facilitador,
+                 h.firma_facilitador_por, h.firma_facilitador_en, h.firma_facilitador_invalida
+        HAVING COUNT(r.id) > 0
+        ORDER BY h.turno ASC, h.linea ASC
+        """,
+        (fecha,),
+    ).fetchall()
+    pendientes: List[Dict[str, Any]] = []
+    for row in rows:
+        signed_en = str(row["firma_facilitador_en"] or "").strip()
+        invalida = bool(row["firma_facilitador_invalida"])
+        fac_name = str(row["facilitador"] or "").strip()
+        signed_por = str(row["firma_facilitador_por"] or "").strip()
+        mismatch = bool(fac_name and signed_por and _normalize_supervisor_key(fac_name) != _normalize_supervisor_key(signed_por))
+        if signed_en and not invalida and not mismatch:
+            continue
+        turno_row = str(row["turno"] or "T1")
+        turno_cerrado = bool(fecha < today_now or (fecha == today_now and turno_row != turno_now))
+        pendientes.append(
+            {
+                "hoja_id": row["id"],
+                "fecha": row["fecha"],
+                "linea": row["linea"],
+                "turno": turno_row,
+                "facilitador": fac_name,
+                "total_paletas": int(row["total_paletas"] or 0),
+                "firma_invalida": invalida,
+                "turno_cerrado": turno_cerrado,
+            }
+        )
+    return pendientes
+
 # Datos impresos en texto (no vienen en la barra 1D): se leen por OCR de la foto o se escriben a mano.
 _CUADERNO_REGISTROS_ALTER_SQL: Dict[str, str] = {
     "cantidad": "ALTER TABLE cuaderno_registros ADD COLUMN cantidad TEXT NOT NULL DEFAULT ''",
@@ -1472,6 +1521,8 @@ def build_cuaderno_payload(
         "catalogo_lineas": LINEA_DEFAULTS,
         "sap_catalogo": _build_sap_catalogo(conn),
         "supervisores_firmas": _list_supervisores_con_firmas(conn, include_png=False),
+        "pendientes_firma_dia": _get_pendientes_firma_dia(conn, fecha),
+        "pendientes_firma_hoy": _get_pendientes_firma_dia(conn, today_now),
         "server_time": _now_iso(),
         "hora_planta": plant_now().strftime("%H:%M:%S"),
         "today": today_now,
@@ -2568,12 +2619,31 @@ def create_cuaderno_blueprint(
                         else (hoja.get("facilitador", "") or "")
                     )
 
+                clear_fac_sig = bool(
+                    (hoja.get("firma_facilitador_en") or "").strip()
+                    and _normalize_supervisor_key(facilitador) != _normalize_supervisor_key(hoja.get("firma_facilitador_por") or "")
+                )
+                clear_ana_sig = bool(
+                    (hoja.get("firma_analista_en") or "").strip()
+                    and _normalize_supervisor_key(analista_calidad) != _normalize_supervisor_key(hoja.get("firma_analista_por") or "")
+                )
+
                 conn.execute(
                     """
                     UPDATE cuaderno_hojas
                     SET grupo = ?, codigo_linea = ?, operador = ?, operador_auto = ?, relevo = ?,
                         proveedor_envase = ?, proveedor_otro = ?, presentacion = ?,
                         sabor = ?, material_sap = ?, analista_calidad = ?, facilitador = ?,
+                        firma_facilitador_por = CASE WHEN ? = 1 THEN '' ELSE firma_facilitador_por END,
+                        firma_facilitador_en = CASE WHEN ? = 1 THEN '' ELSE firma_facilitador_en END,
+                        firma_facilitador_hash = CASE WHEN ? = 1 THEN '' ELSE firma_facilitador_hash END,
+                        firma_facilitador_img = CASE WHEN ? = 1 THEN '' ELSE firma_facilitador_img END,
+                        firma_facilitador_invalida = CASE WHEN ? = 1 THEN 0 ELSE firma_facilitador_invalida END,
+                        firma_analista_por = CASE WHEN ? = 1 THEN '' ELSE firma_analista_por END,
+                        firma_analista_en = CASE WHEN ? = 1 THEN '' ELSE firma_analista_en END,
+                        firma_analista_hash = CASE WHEN ? = 1 THEN '' ELSE firma_analista_hash END,
+                        firma_analista_img = CASE WHEN ? = 1 THEN '' ELSE firma_analista_img END,
+                        firma_analista_invalida = CASE WHEN ? = 1 THEN 0 ELSE firma_analista_invalida END,
                         updated_at = ?, updated_by = ?
                     WHERE id = ?
                     """,
@@ -2590,6 +2660,16 @@ def create_cuaderno_blueprint(
                         material_sap,
                         analista_calidad,
                         facilitador,
+                        1 if clear_fac_sig else 0,
+                        1 if clear_fac_sig else 0,
+                        1 if clear_fac_sig else 0,
+                        1 if clear_fac_sig else 0,
+                        1 if clear_fac_sig else 0,
+                        1 if clear_ana_sig else 0,
+                        1 if clear_ana_sig else 0,
+                        1 if clear_ana_sig else 0,
+                        1 if clear_ana_sig else 0,
+                        1 if clear_ana_sig else 0,
                         _now_iso(),
                         actor,
                         hoja["id"],
@@ -3148,6 +3228,24 @@ def create_cuaderno_blueprint(
                     detalle=f"Usuario {user.get('username') or uid} eliminó su firma digital guardada.",
                 )
         return jsonify({"ok": True, "has_firma": False, "firma_png": ""})
+
+    @bp.route("/api/cuaderno/pendientes-firma", methods=["GET"])
+    def api_pendientes_firma():
+        ensure_ready_fn()
+        fecha_req = str(request.args.get("fecha") or "").strip()
+        today_now = _today_ymd()
+        fecha = fecha_req if (fecha_req and validar_fecha_logica(fecha_req)[0]) else today_now
+        with get_db() as conn:
+            pendientes = _get_pendientes_firma_dia(conn, fecha)
+        return jsonify(
+            {
+                "fecha": fecha,
+                "today": today_now,
+                "turno_actual": _infer_current_turno(),
+                "pendientes": pendientes,
+                "total_pendientes": len(pendientes),
+            }
+        )
 
     @bp.route("/api/cuaderno/firmas-supervisores", methods=["GET"])
     def api_get_firmas_supervisores():

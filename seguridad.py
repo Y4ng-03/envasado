@@ -151,6 +151,7 @@ PERMISOS = [
     ("GET", r"^/api/cuaderno/mi-firma$", ROLES_CUADERNO_ADMIN),
     ("POST", r"^/api/cuaderno/mi-firma$", ROLES_CUADERNO_ADMIN),
     ("DELETE", r"^/api/cuaderno/mi-firma$", ROLES_CUADERNO_ADMIN),
+    ("GET", r"^/api/cuaderno/pendientes-firma$", ROLES_CUADERNO_ADMIN),
     ("GET", r"^/api/cuaderno/firmas-supervisores$", ROLES_CUADERNO_ADMIN),
     ("POST", r"^/api/cuaderno/firmas-supervisores$", ROLES_CUADERNO_ADMIN),
     ("DELETE", r"^/api/cuaderno/firmas-supervisores$", ROLES_CUADERNO_ADMIN),

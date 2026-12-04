@@ -1181,6 +1181,62 @@
       border-radius: 10px;
       padding: 10px 12px;
     }
+    .pending-sig-banner {
+      background: #fffbeb;
+      border: 1.5px solid #f59e0b;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      color: #92400e;
+      font-size: 12.5px;
+    }
+    .pending-sig-title {
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .pending-sig-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .pending-sig-chip {
+      border: 1px solid #f59e0b;
+      background: #ffffff;
+      color: #92400e;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .pending-sig-chip:hover {
+      background: #fef3c7;
+      color: #78350f;
+    }
+    .pending-sig-chip.is-urgent {
+      border-color: #dc2626;
+      color: #b91c1c;
+      background: #fef2f2;
+    }
+    .pending-sig-chip.is-urgent:hover {
+      background: #fee2e2;
+    }
+    .sig-card-pending {
+      border-color: #f59e0b !important;
+      background: #fffdf5 !important;
+    }
+    .pill-btn.is-unsigned-shift {
+      border-color: #f59e0b !important;
+      color: #b45309 !important;
+      background: #fffbeb !important;
+    }
     @media (max-width: 760px) {
       .fo003-footer {
         grid-template-columns: 1fr;
@@ -1683,6 +1739,10 @@
 
     <!-- Hoja Oficial en Blanco Modo Claro FO003 - RP06 - PRO -->
     <section class="fo003-paper" data-active-linea="L1" aria-label="Formato oficial FO003-RP06-PRO">
+      <div id="pending-sig-banner" class="pending-sig-banner hidden no-print" role="alert" aria-live="polite">
+        <div id="pending-sig-title" class="pending-sig-title"></div>
+        <div id="pending-sig-chips" class="pending-sig-chips"></div>
+      </div>
       <div class="fo003-top">
         <div class="polar-stamp">
           <img src="/static/img/minalba_logo.webp" alt="Logo Minalba" width="44" height="44" decoding="async" />
@@ -2010,6 +2070,8 @@
         miFirmaPng: '',
         supervisoresFirmas: initial.supervisores_firmas || [],
         supervisoresFirmasFull: [],
+        pendientesFirmaDia: initial.pendientes_firma_dia || [],
+        pendientesFirmaHoy: initial.pendientes_firma_hoy || initial.pendientes_firma_dia || [],
         hoja: initial.hoja || { fecha: initial.today || '', linea: 'L1', turno: 'T1', grupo: 'Grupo A' },
         today: initial.today || '',
         turnoActual: initial.turno_actual || '',
@@ -2504,12 +2566,31 @@
         );
         state.turnoAbierto = isOpen;
 
+        const pendDia = Array.isArray(state.pendientesFirmaDia) ? state.pendientesFirmaDia : [];
+        const curLinea = state.hoja.linea || 'L1';
+
         document.querySelectorAll('[data-turno-btn]').forEach((btn) => {
           const tVal = btn.getAttribute('data-turno-btn');
           const isCur = tVal === curTurno && state.hoja.fecha === curToday;
+          const hasUnsigned = pendDia.some((p) => p.linea === curLinea && p.turno === tVal);
           btn.classList.toggle('is-locked-shift', !isCur);
-          btn.textContent = isCur ? `${tVal} ●` : `${tVal} · Cerrado`;
+          btn.classList.toggle('is-unsigned-shift', !isCur && hasUnsigned);
+          if (isCur) {
+            btn.textContent = `${tVal} ●`;
+          } else if (hasUnsigned) {
+            btn.textContent = `${tVal} · ⚠ Sin firma`;
+          } else {
+            btn.textContent = `${tVal} · Cerrado`;
+          }
         });
+
+        const curHojaHasPallets = Array.isArray(state.registros) && state.registros.length > 0;
+        const curHojaFacSigned = Boolean(
+          state.hoja.firma_facilitador_en
+          && !state.hoja.firma_facilitador_invalida
+          && (!state.hoja.facilitador || !state.hoja.firma_facilitador_por
+            || normalizeSupKeyClient(state.hoja.facilitador) === normalizeSupKeyClient(state.hoja.firma_facilitador_por))
+        );
 
         const banner = $('turno-lock-banner');
         const txt = $('turno-lock-text');
@@ -2517,7 +2598,11 @@
         if (banner && txt && goBtn) {
           banner.classList.toggle('hidden', isOpen || state.isReadOnly);
           if (!isOpen) {
-            txt.textContent = `Turno ${state.hoja.turno} (${formatShortDMY(state.hoja.fecha)}) cerrado para escaneo. Solo se puede escanear en el turno activo (${curTurno}).`;
+            if (curHojaHasPallets && !curHojaFacSigned) {
+              txt.textContent = `Turno ${state.hoja.turno} (${formatShortDMY(state.hoja.fecha)}) pendiente de firma de Facilitador: un cuaderno no puede cerrarse sin firma. Puedes firmarlo abajo aunque el escaneo esté cerrado.`;
+            } else {
+              txt.textContent = `Turno ${state.hoja.turno} (${formatShortDMY(state.hoja.fecha)}) cerrado para escaneo. Solo se puede escanear en el turno activo (${curTurno}).`;
+            }
             goBtn.textContent = `Ir al turno activo (${curTurno})`;
           }
         }
@@ -2618,6 +2703,32 @@
 
         renderTable(cfg);
         renderSignatures();
+        renderPendingSignaturesBanner();
+      }
+
+      function renderPendingSignaturesBanner() {
+        const banner = $('pending-sig-banner');
+        const titleEl = $('pending-sig-title');
+        const chipsEl = $('pending-sig-chips');
+        if (!banner || !titleEl || !chipsEl) return;
+        const list = (Array.isArray(state.pendientesFirmaHoy) && state.pendientesFirmaHoy.length)
+          ? state.pendientesFirmaHoy
+          : (Array.isArray(state.pendientesFirmaDia) ? state.pendientesFirmaDia : []);
+        if (!state.canAdmin || !list.length) {
+          banner.classList.add('hidden');
+          return;
+        }
+        banner.classList.remove('hidden');
+        const closedCount = list.filter((p) => p.turno_cerrado).length;
+        const suffix = closedCount > 0
+          ? ` (${closedCount} de turno ya finalizado — recuerda firmarlos hoy)`
+          : ' (recuerda firmarlos durante el día antes de cerrar)';
+        titleEl.textContent = `⚠ ${list.length} cuaderno(s) del día sin firma de Facilitador${suffix}:`;
+        chipsEl.innerHTML = list.map((p) => {
+          const urgentCls = p.turno_cerrado ? 'is-urgent' : '';
+          const statusLbl = p.firma_invalida ? 'Firma invalidada' : (p.turno_cerrado ? 'Sin cerrar' : 'Pendiente');
+          return `<button type="button" class="pending-sig-chip ${urgentCls}" data-jump-fecha="${escapeHtml(p.fecha)}" data-jump-linea="${escapeHtml(p.linea)}" data-jump-turno="${escapeHtml(p.turno)}">${escapeHtml(p.linea)} · ${escapeHtml(p.turno)} (${p.total_paletas} pal.) · ${statusLbl} →</button>`;
+        }).join('');
       }
 
       function formatSigTsClient(isoStr) {
@@ -2634,18 +2745,24 @@
 
       function renderSignatures() {
         const h = state.hoja || {};
+        const hasPallets = Array.isArray(state.registros) && state.registros.length > 0;
         const renderOne = (tipo, labelRole) => {
           const por = h[`firma_${tipo}_por`] || '';
           const en = h[`firma_${tipo}_en`] || '';
           const hash = h[`firma_${tipo}_hash`] || '';
           const img = h[`firma_${tipo}_img`] || '';
           const inv = Boolean(h[`firma_${tipo}_invalida`]);
+          const fieldName = tipo === 'facilitador' ? (h.facilitador || '') : (h.analista_calidad || '');
+          const nameMismatch = Boolean(
+            fieldName && por && normalizeSupKeyClient(fieldName) !== normalizeSupKeyClient(por)
+          );
           const stage = $(`sig-stage-${tipo}`);
           const badge = $(`sig-badge-${tipo}`);
           const btn = $(`btn-sign-${tipo}`);
+          const card = $(`sig-card-${tipo}`);
           if (!stage || !badge) return;
 
-          if (en && !inv) {
+          if (en && !inv && !nameMismatch) {
             if (img && img.startsWith('data:image/')) {
               stage.innerHTML = `<img src="${img}" alt="Firma digital de ${escapeHtml(por || labelRole)}" class="sig-preview-img" />`;
             } else {
@@ -2654,15 +2771,24 @@
             badge.className = 'sig-badge sig-badge-ok';
             badge.textContent = `✓ Firmado por ${por || labelRole} · ${formatSigTsClient(en)}${hash ? ' · ID ' + hash.slice(0, 8) : ''}`;
             if (btn) btn.textContent = `↻ Re-firmar ${labelRole}`;
-          } else if (en && inv) {
+            if (card) card.classList.remove('sig-card-pending');
+          } else if (en && inv && !nameMismatch) {
             stage.innerHTML = `<span class="sig-empty-txt" style="color:#b45309;">Firma invalidada por edición posterior</span>`;
             badge.className = 'sig-badge sig-badge-warn';
             badge.textContent = `⚠ Hoja modificada tras firma de ${por || labelRole} — requiere volver a firmar`;
             if (btn) btn.textContent = `✍ Volver a firmar ${labelRole}`;
+            if (card) card.classList.toggle('sig-card-pending', tipo === 'facilitador' && hasPallets);
           } else {
             stage.innerHTML = `<span class="blank-void">/////</span>`;
-            badge.className = 'sig-badge sig-badge-muted';
-            badge.textContent = `Pendiente de firma de ${labelRole}`;
+            if (tipo === 'facilitador' && hasPallets) {
+              badge.className = 'sig-badge sig-badge-warn';
+              badge.textContent = `⚠ Sin firma de Facilitador — este cuaderno no puede cerrarse sin firma`;
+              if (card) card.classList.add('sig-card-pending');
+            } else {
+              badge.className = 'sig-badge sig-badge-muted';
+              badge.textContent = `Pendiente de firma de ${labelRole}`;
+              if (card) card.classList.remove('sig-card-pending');
+            }
             if (btn) btn.textContent = `✍ Firmar ${labelRole}`;
           }
         };
@@ -2778,6 +2904,8 @@
         if (payload.catalogo_lineas) state.catalogoLineas = payload.catalogo_lineas;
         if (payload.sap_catalogo) state.sapCatalogo = payload.sap_catalogo;
         if (Array.isArray(payload.supervisores_firmas)) state.supervisoresFirmas = payload.supervisores_firmas;
+        if (Array.isArray(payload.pendientes_firma_dia)) state.pendientesFirmaDia = payload.pendientes_firma_dia;
+        if (Array.isArray(payload.pendientes_firma_hoy)) state.pendientesFirmaHoy = payload.pendientes_firma_hoy;
         if (payload.registro_creado_id) state.lastScannedId = payload.registro_creado_id;
         sheetCache.set(`${state.hoja.fecha}|${state.hoja.linea}|${state.hoja.turno}`, payload);
         if (window.location.search) {
@@ -4999,12 +5127,36 @@
         });
       }
 
+      if ($('pending-sig-chips')) {
+        $('pending-sig-chips').addEventListener('click', async (ev) => {
+          const chip = ev.target.closest('[data-jump-linea]');
+          if (!chip) return;
+          const f = chip.getAttribute('data-jump-fecha') || state.hoja.fecha;
+          const l = chip.getAttribute('data-jump-linea') || state.hoja.linea;
+          const t = chip.getAttribute('data-jump-turno') || state.hoja.turno;
+          state.manualTurnoSelected = true;
+          await switchSheet(f, l, t);
+          const facCard = $('sig-card-facilitador');
+          if (facCard) facCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+      }
+
+      function notifyUnsignedReminderIfNeeded() {
+        if (!state.canAdmin) return;
+        const list = Array.isArray(state.pendientesFirmaHoy) ? state.pendientesFirmaHoy : [];
+        if (!list.length) return;
+        const resumen = list.slice(0, 3).map((p) => `${p.linea} ${p.turno}`).join(', ');
+        showToast(`Recordatorio: ${list.length} cuaderno(s) de hoy sin firma (${resumen}${list.length > 3 ? '…' : ''}).`, '#d97706');
+      }
+
       if (initial && initial.hoja) {
         sheetCache.set(`${initial.hoja.fecha}|${initial.hoja.linea}|${initial.hoja.turno}`, initial);
       }
       applyRolePermissionsUI();
       renderAll(false);
       connectSSE();
+      setTimeout(notifyUnsignedReminderIfNeeded, 1800);
+      setInterval(notifyUnsignedReminderIfNeeded, 20 * 60 * 1000);
     })();
   </script>
 </body>

@@ -156,7 +156,63 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         self.assertEqual(p2["hoja"]["firma_facilitador_por"], "Dany Blanco")
         self.assertEqual(p2["hoja"]["firma_facilitador_img"], by_name["Dany Blanco"]["firma_png"])
 
-        # 5. Eliminar la firma de Dany Blanco y verificar error claro al intentar firmar sin firma
+        # 5. Cambiar facilitador a otro supervisor SIN firma (Saúl Colmenares):
+        #    debe limpiar la firma anterior de Dany Blanco para no mostrar una firma ajena
+        r_chg = client.patch(
+            "/api/cuaderno/hoja",
+            json={"fecha": fecha, "linea": "L1", "turno": "T1", "facilitador": "Saúl Colmenares"},
+            headers=headers,
+        )
+        self.assertEqual(r_chg.status_code, 200)
+        p_chg = r_chg.get_json()
+        self.assertEqual(p_chg["hoja"]["facilitador"], "Saúl Colmenares")
+        self.assertEqual(p_chg["hoja"]["firma_facilitador_por"], "")
+        self.assertEqual(p_chg["hoja"]["firma_facilitador_en"], "")
+        self.assertEqual(p_chg["hoja"]["firma_facilitador_img"], "")
+
+        # 6. Registrar una paleta en la hoja activa y verificar que aparece en pendientes-firma hasta firmarse
+        import cuaderno_envases as ce
+
+        today_s = ce._today_ymd()
+        turno_s = ce._infer_current_turno()
+        r_add = client.post(
+            "/api/cuaderno/registros",
+            json={
+                "fecha": today_s,
+                "linea": "L1",
+                "turno": turno_s,
+                "prefijo_proveedor": "LT",
+                "codigo_bull": "G9988771",
+                "fecha_prod": "2026-12-04",
+                "hora_prod": "08:00:00",
+            },
+            headers=headers,
+        )
+        self.assertIn(r_add.status_code, (200, 201))
+        r_pend = client.get(f"/api/cuaderno/pendientes-firma?fecha={today_s}")
+        self.assertEqual(r_pend.status_code, 200)
+        pend_list = r_pend.get_json()["pendientes"]
+        self.assertTrue(any(p["linea"] == "L1" and p["turno"] == turno_s for p in pend_list))
+
+        # Firmar esa hoja con José Useche y comprobar que sale de pendientes-firma
+        r_sign_today = client.post(
+            "/api/cuaderno/firmar",
+            json={
+                "fecha": today_s,
+                "linea": "L1",
+                "turno": turno_s,
+                "tipo": "facilitador",
+                "supervisor_nombre": "José Useche",
+            },
+            headers=headers,
+        )
+        self.assertEqual(r_sign_today.status_code, 200)
+        r_pend2 = client.get(f"/api/cuaderno/pendientes-firma?fecha={today_s}")
+        self.assertEqual(r_pend2.status_code, 200)
+        pend_list2 = r_pend2.get_json()["pendientes"]
+        self.assertFalse(any(p["linea"] == "L1" and p["turno"] == turno_s for p in pend_list2))
+
+        # 7. Eliminar la firma de Dany Blanco y verificar error claro al intentar firmar sin firma
         r_del = client.delete(
             "/api/cuaderno/firmas-supervisores",
             json={"nombre": "Dany Blanco"},

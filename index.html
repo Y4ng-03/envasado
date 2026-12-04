@@ -3224,9 +3224,10 @@
             <span>Calendario</span>
           </button>
 
-          <a id="btn-cuaderno-envases" href="/cuaderno" class="btn-action kiosk-hide desktop-nav-item" title="Abrir Cuaderno Digital de Consumo de Envases (FO003-RP06-PRO)" style="text-decoration:none;">
+          <a id="btn-cuaderno-envases" href="/cuaderno" class="btn-action kiosk-hide desktop-nav-item" title="Abrir Cuaderno Digital de Consumo de Envases (FO003-RP06-PRO)" style="text-decoration:none;position:relative;">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
             <span>Cuaderno</span>
+            <span id="cuaderno-pending-badge" class="hidden" style="background:#f59e0b;color:#ffffff;font-size:10px;font-weight:800;padding:1px 5px;border-radius:999px;line-height:1.2;margin-left:2px;">0</span>
           </a>
 
           <button id="btn-kiosk" type="button" class="btn-action desktop-nav-item">
@@ -10346,6 +10347,62 @@
       updateClock();
       setInterval(updateClock, 1000);
       fetchInitialBoard();
+
+      // Recordatorio diario a supervisores de línea si hay cuadernos del día sin firma de Facilitador
+      let cuadernoAlertSnoozeUntil = 0;
+      function ensureCuadernoAlertEl() {
+        let box = document.getElementById('pizarra-cuaderno-alert');
+        if (box) return box;
+        box = document.createElement('div');
+        box.id = 'pizarra-cuaderno-alert';
+        box.className = 'kiosk-hide hidden';
+        box.setAttribute('role', 'alert');
+        box.style.cssText = 'position:fixed;right:16px;bottom:18px;z-index:85;max-width:380px;background:#fffbeb;border:2px solid #f59e0b;border-radius:12px;padding:12px 14px;box-shadow:0 12px 28px rgba(15,23,42,0.22);color:#92400e;font-size:12.5px;display:flex;flex-direction:column;gap:8px;';
+        document.body.appendChild(box);
+        return box;
+      }
+
+      async function checkCuadernoPendingSignatures() {
+        try {
+          const resp = await fetch('/api/cuaderno/pendientes-firma', { credentials: 'same-origin' });
+          if (!resp.ok) return;
+          const data = await resp.json();
+          const list = Array.isArray(data && data.pendientes) ? data.pendientes : [];
+          const badge = document.getElementById('cuaderno-pending-badge');
+          if (badge) {
+            badge.textContent = String(list.length);
+            badge.classList.toggle('hidden', list.length === 0);
+          }
+          const box = ensureCuadernoAlertEl();
+          if (!list.length || Date.now() < cuadernoAlertSnoozeUntil) {
+            box.classList.add('hidden');
+            return;
+          }
+          const first = list[0];
+          const href = `/cuaderno?fecha=${encodeURIComponent(first.fecha)}&linea=${encodeURIComponent(first.linea)}&turno=${encodeURIComponent(first.turno)}`;
+          const resumen = list.slice(0, 4).map((p) => `${p.linea} ${p.turno} (${p.total_paletas} pal.)`).join(' · ');
+          const extraTxt = list.length > 4 ? ` y ${list.length - 4} más` : '';
+          box.innerHTML = `
+            <div style="font-weight:800;font-size:13px;color:#92400e;">⚠ ${list.length} cuaderno(s) de hoy sin firma de Facilitador</div>
+            <div style="color:#78350f;line-height:1.35;">${resumen}${extraTxt}. Recuerda firmarlos hoy para poder cerrar el cuaderno.</div>
+            <div style="display:flex;gap:8px;justify-content:flex-end;align-items:center;">
+              <button id="btn-snooze-cuaderno-alert" type="button" style="border:1px solid #d97706;background:#ffffff;color:#92400e;border-radius:7px;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">Recordar en 15 min</button>
+              <a href="${href}" style="background:#d97706;color:#ffffff;text-decoration:none;border-radius:7px;padding:5px 11px;font-size:11.5px;font-weight:800;">Ir a firmar →</a>
+            </div>
+          `;
+          box.classList.remove('hidden');
+          const snoozeBtn = document.getElementById('btn-snooze-cuaderno-alert');
+          if (snoozeBtn) {
+            snoozeBtn.addEventListener('click', () => {
+              cuadernoAlertSnoozeUntil = Date.now() + 15 * 60 * 1000;
+              box.classList.add('hidden');
+            });
+          }
+        } catch (_) {}
+      }
+
+      setTimeout(checkCuadernoPendingSignatures, 2000);
+      setInterval(checkCuadernoPendingSignatures, 5 * 60 * 1000);
     });
   </script>
 </body>
