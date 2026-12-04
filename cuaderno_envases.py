@@ -2072,12 +2072,12 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
     ws.row_dimensions[foot_r1 + 1].height = 12.0
     ws.row_dimensions[foot_r2].height = 34.0
     ws.row_dimensions[foot_r2 + 1].height = 12.0
-    ws.cell(foot_r1, 1, "Analista").font = f_val
+    ws.cell(foot_r1, 1, "Calidad").font = f_val
     ws.cell(foot_r1, 1).alignment = Alignment(horizontal="left", vertical="bottom")
-    ws.cell(foot_r2, 1, "Facilitador").font = f_val
+    ws.cell(foot_r2, 1, "Producción").font = f_val
     ws.cell(foot_r2, 1).alignment = Alignment(horizontal="left", vertical="bottom")
     if extra_rows > 0:
-        for fr, label in ((foot_r1, "Analista"), (foot_r2, "Facilitador")):
+        for fr, label in ((foot_r1, "Calidad"), (foot_r2, "Producción")):
             ws.cell(fr, 1, label).font = f_val
             ws.cell(fr, 1).alignment = Alignment(horizontal="left", vertical="bottom")
             ws.cell(fr, 10, "T 1").font = f_lbl
@@ -3355,7 +3355,8 @@ def create_cuaderno_blueprint(
             if not sig_png:
                 if tipo == "facilitador" and (supervisor_nombre or firmante_nombre):
                     return jsonify({
-                        "error": f"El supervisor '{firmante_nombre}' aún no tiene una firma cargada. Cárgala en 'Firmas supervisores' o dibújala ahora."
+                        "error": f"El supervisor '{firmante_nombre}' aún no tiene una firma cargada. Cárgala en 'Cargar firmas' o dibújala ahora.",
+                        "needs_signature": True,
                     }), 400
                 return jsonify({"error": "No tienes una firma guardada. Dibuja tu firma o sube una foto para firmar esta hoja."}), 400
 

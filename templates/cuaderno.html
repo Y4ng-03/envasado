@@ -1836,11 +1836,11 @@
         <div class="sig-card" id="sig-card-analista">
           <div class="sig-card-hdr">
             <div class="meta-line" style="margin:0;flex:1 1 180px;">
-              <label for="hdr-analista">Analista (<span id="lbl-foot-t-a">T1</span>):</label>
-              <input id="hdr-analista" type="text" placeholder="Nombre Analista" class="inline-line-inp" style="flex:1 1 130px;" />
+              <label for="hdr-analista">Calidad (<span id="lbl-foot-t-a">T1</span>):</label>
+              <input id="hdr-analista" type="text" placeholder="Nombre Calidad" class="inline-line-inp" style="flex:1 1 130px;" />
             </div>
             <button id="btn-sign-analista" type="button" class="btn btn-primary no-print {% if not can_admin %}hidden{% endif %}" style="font-size:11.5px;padding:4px 10px;min-block-size:30px;">
-              ✍ Firmar Analista
+              ✍ Firmar Calidad
             </button>
           </div>
           <div id="sig-stage-analista" class="sig-stage">
@@ -1852,7 +1852,7 @@
         <div class="sig-card" id="sig-card-facilitador">
           <div class="sig-card-hdr">
             <div class="meta-line" style="margin:0;flex:1 1 180px;">
-              <label for="hdr-facilitador">Facilitador (<span id="lbl-foot-t-f">T1</span>):</label>
+              <label for="hdr-facilitador">Producción (<span id="lbl-foot-t-f">T1</span>):</label>
               <div class="fac-picker-wrap">
                 <input id="hdr-facilitador" type="text" placeholder="Automático (Pizarra)" class="inline-line-inp" style="flex:1 1 110px;min-width:0;" />
                 <button id="btn-pick-facilitador" type="button" class="fac-arrow-btn no-print" title="Desplegar supervisores y aplicar su firma digital" aria-haspopup="listbox" aria-expanded="false" aria-controls="facilitador-dropdown-menu">
@@ -1862,13 +1862,13 @@
               </div>
             </div>
             <button id="btn-sign-facilitador" type="button" class="btn btn-emerald no-print {% if not can_admin %}hidden{% endif %}" style="font-size:11.5px;padding:4px 10px;min-block-size:30px;">
-              ✍ Firmar Facilitador
+              ✍ Firmar Producción
             </button>
           </div>
           <div id="sig-stage-facilitador" class="sig-stage">
             <span class="sig-empty-txt">Sin firma digital</span>
           </div>
-          <div id="sig-badge-facilitador" class="sig-badge sig-badge-muted">Pendiente de firma de Facilitador / Supervisor</div>
+          <div id="sig-badge-facilitador" class="sig-badge sig-badge-muted">Pendiente de firma de Producción</div>
         </div>
       </div>
     </section>
@@ -2599,7 +2599,7 @@
           banner.classList.toggle('hidden', isOpen || state.isReadOnly);
           if (!isOpen) {
             if (curHojaHasPallets && !curHojaFacSigned) {
-              txt.textContent = `Turno ${state.hoja.turno} (${formatShortDMY(state.hoja.fecha)}) pendiente de firma de Facilitador: un cuaderno no puede cerrarse sin firma. Puedes firmarlo abajo aunque el escaneo esté cerrado.`;
+              txt.textContent = `Turno ${state.hoja.turno} (${formatShortDMY(state.hoja.fecha)}) pendiente de firma de Producción: un cuaderno no puede cerrarse sin firma. Puedes firmarlo abajo aunque el escaneo esté cerrado.`;
             } else {
               txt.textContent = `Turno ${state.hoja.turno} (${formatShortDMY(state.hoja.fecha)}) cerrado para escaneo. Solo se puede escanear en el turno activo (${curTurno}).`;
             }
@@ -2723,7 +2723,7 @@
         const suffix = closedCount > 0
           ? ` (${closedCount} de turno ya finalizado — recuerda firmarlos hoy)`
           : ' (recuerda firmarlos durante el día antes de cerrar)';
-        titleEl.textContent = `⚠ ${list.length} cuaderno(s) del día sin firma de Facilitador${suffix}:`;
+        titleEl.textContent = `⚠ ${list.length} cuaderno(s) del día sin firma de Producción${suffix}:`;
         chipsEl.innerHTML = list.map((p) => {
           const urgentCls = p.turno_cerrado ? 'is-urgent' : '';
           const statusLbl = p.firma_invalida ? 'Firma invalidada' : (p.turno_cerrado ? 'Sin cerrar' : 'Pendiente');
@@ -2782,7 +2782,7 @@
             stage.innerHTML = `<span class="blank-void">/////</span>`;
             if (tipo === 'facilitador' && hasPallets) {
               badge.className = 'sig-badge sig-badge-warn';
-              badge.textContent = `⚠ Sin firma de Facilitador — este cuaderno no puede cerrarse sin firma`;
+              badge.textContent = `⚠ Sin firma de Producción — este cuaderno no puede cerrarse sin firma`;
               if (card) card.classList.add('sig-card-pending');
             } else {
               badge.className = 'sig-badge sig-badge-muted';
@@ -2792,8 +2792,8 @@
             if (btn) btn.textContent = `✍ Firmar ${labelRole}`;
           }
         };
-        renderOne('analista', 'Analista');
-        renderOne('facilitador', 'Facilitador');
+        renderOne('analista', 'Calidad');
+        renderOne('facilitador', 'Producción');
       }
 
       function renderTable(cfg) {
@@ -4586,13 +4586,16 @@
 
       async function applySelectedFacilitador(nombre, hasFirma) {
         closeFacilitadorDropdown();
+        clearTimeout(saveHdrTimer);
         const inp = $('hdr-facilitador');
         if (inp) inp.value = nombre;
 
-        if (hasFirma && state.canAdmin) {
+        if (state.canAdmin) {
           try {
+            const idemKey = `sig-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
             const res = await apiReq('/api/cuaderno/firmar', {
               method: 'POST',
+              headers: { 'X-Idempotency-Key': idemKey },
               body: JSON.stringify({
                 fecha: state.hoja.fecha,
                 linea: state.hoja.linea,
@@ -4603,16 +4606,21 @@
               }),
             });
             applyPayload(res, false);
-            showToast(`Facilitador ${nombre} y su firma digital aplicados.`, '#059669');
+            showToast(`Producción: ${nombre} y su firma digital aplicados.`, '#059669');
             return;
           } catch (err) {
-            showToast(err.message || 'No se pudo aplicar la firma del supervisor.', '#dc2626');
+            const msg = String(err.message || '');
+            const missingSig = /aún no tiene una firma cargada/i.test(msg);
+            if (!missingSig) {
+              showToast(msg || 'No se pudo aplicar la firma del supervisor.', '#dc2626');
+              return;
+            }
           }
         }
 
-        // Si no tiene firma aún (o usuario sin permiso de firma), guardar nombre en cabecera
-        scheduleHeaderSave({}, true);
-        if (state.canAdmin && !hasFirma) {
+        // Si el supervisor realmente no tiene firma cargada en la BD, guardar nombre (limpia firma previa) y abrir modal
+        scheduleHeaderSave({ facilitador: nombre }, true);
+        if (state.canAdmin) {
           showToast(`${nombre} aún no tiene firma cargada. Cárgala ahora para automatizarlo.`, '#d97706');
           openSignatureModal('facilitador', nombre);
         }
@@ -4628,6 +4636,13 @@
             renderFacilitadorDropdown();
             facDropdown.classList.remove('hidden');
             facPickBtn.setAttribute('aria-expanded', 'true');
+            if (state.canAdmin) {
+              loadSupervisoresFirmas().then(() => {
+                if (!facDropdown.classList.contains('hidden')) {
+                  renderFacilitadorDropdown();
+                }
+              });
+            }
           }
         });
         facDropdown.addEventListener('click', (ev) => {
@@ -4948,19 +4963,19 @@
 
         const isSupManage = mode === 'supervisores';
         const isFac = mode === 'facilitador';
-        const roleLabel = mode === 'analista' ? 'Analista de Calidad' : 'Facilitador / Supervisor';
+        const roleLabel = mode === 'analista' ? 'Calidad' : 'Producción';
 
         $('sig-dialog-title').textContent = isSupManage
           ? 'Firmas Digitales de Supervisores'
           : `Firmar Hoja como ${roleLabel}`;
         $('sig-dialog-subtitle').textContent = isSupManage
-          ? 'Selecciona cada supervisor y dibuja o sube su firma una sola vez. Luego podrás elegirlo en Facilitador y su firma se aplicará automáticamente.'
+          ? 'Selecciona cada supervisor y dibuja o sube su firma una sola vez. Luego podrás elegirlo en Producción y su firma se aplicará automáticamente.'
           : `Hoja ${state.hoja.linea} · ${state.hoja.turno} (${formatShortDMY(state.hoja.fecha)}) · ${state.registros.length} paleta(s). Si luego se edita una paleta, la firma se invalidará automáticamente.`;
         $('sig-save-default-row').classList.toggle('hidden', isSupManage);
         $('sig-sup-picker-box').classList.toggle('hidden', !(isSupManage || isFac));
         $('btn-sig-confirm').textContent = isSupManage
           ? '✓ Guardar firma del supervisor'
-          : `✓ Confirmar firma (${mode === 'analista' ? 'Analista' : 'Facilitador'})`;
+          : `✓ Confirmar firma (${mode === 'analista' ? 'Calidad' : 'Producción'})`;
 
         if (isSupManage || isFac) {
           await loadSupervisoresFirmas();
@@ -5035,6 +5050,7 @@
                 has_firma: Boolean(s.has_firma),
                 updated_at: s.updated_at || '',
               }));
+              sheetCache.clear();
             }
             resetSigPad();
             clearSigUpload();
@@ -5067,17 +5083,20 @@
             body.supervisor_nombre = supNameForFac;
           }
           if (customPng) body.firma_png = customPng;
+          const idemKey = `sig-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
           const res = await apiReq('/api/cuaderno/firmar', {
             method: 'POST',
+            headers: { 'X-Idempotency-Key': idemKey },
             body: JSON.stringify(body),
           });
           if (res.has_mi_firma) state.hasMiFirma = true;
           if (sigMode === 'facilitador' && body.guardar_como_mi_firma) {
             state.supervisoresFirmasFull = [];
+            sheetCache.clear();
           }
           applyPayload(res, false);
           closeSignatureModal();
-          showToast(`Hoja firmada digitalmente como ${sigMode === 'analista' ? 'Analista' : (supNameForFac || 'Facilitador')} (ID ${(res.firma_hash || '').slice(0, 8)}).`, '#059669');
+          showToast(`Hoja firmada digitalmente como ${sigMode === 'analista' ? 'Calidad' : (supNameForFac || 'Producción')} (ID ${(res.firma_hash || '').slice(0, 8)}).`, '#059669');
         } catch (err) {
           showSigErr(err.message || 'No se pudo registrar la firma.');
         } finally {

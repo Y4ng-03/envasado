@@ -10383,7 +10383,7 @@
           const resumen = list.slice(0, 4).map((p) => `${p.linea} ${p.turno} (${p.total_paletas} pal.)`).join(' · ');
           const extraTxt = list.length > 4 ? ` y ${list.length - 4} más` : '';
           box.innerHTML = `
-            <div style="font-weight:800;font-size:13px;color:#92400e;">⚠ ${list.length} cuaderno(s) de hoy sin firma de Facilitador</div>
+            <div style="font-weight:800;font-size:13px;color:#92400e;">⚠ ${list.length} cuaderno(s) de hoy sin firma de Producción</div>
             <div style="color:#78350f;line-height:1.35;">${resumen}${extraTxt}. Recuerda firmarlos hoy para poder cerrar el cuaderno.</div>
             <div style="display:flex;gap:8px;justify-content:flex-end;align-items:center;">
               <button id="btn-snooze-cuaderno-alert" type="button" style="border:1px solid #d97706;background:#ffffff;color:#92400e;border-radius:7px;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;">Recordar en 15 min</button>
