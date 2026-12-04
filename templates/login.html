@@ -604,7 +604,9 @@
         }
       }
 
-      if (window.PublicKeyCredential && bioSec && bioBtn) {
+      const isMobileBio = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+        || (navigator.maxTouchPoints > 1 && window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+      if (window.PublicKeyCredential && isMobileBio && bioSec && bioBtn) {
         bioSec.classList.remove('hidden');
         bioBtn.addEventListener('click', async function () {
           showBioErr('');

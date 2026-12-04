@@ -10407,9 +10407,11 @@
       setTimeout(checkCuadernoPendingSignatures, 2000);
       setInterval(checkCuadernoPendingSignatures, 5 * 60 * 1000);
 
-      // Activación rápida de acceso biométrico (Huella / Face ID) desde la Pizarra
+      // Activación rápida de acceso biométrico (Huella / Face ID) solo en teléfono/tablet
       const btnBioPizarra = document.getElementById('btn-activate-biometria');
-      if (window.PublicKeyCredential && btnBioPizarra) {
+      const isMobileBioPizarra = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+        || (navigator.maxTouchPoints > 1 && window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+      if (window.PublicKeyCredential && isMobileBioPizarra && btnBioPizarra) {
         btnBioPizarra.classList.remove('hidden');
         const _b64uToBuf = (b64u) => {
           const pad = '='.repeat((4 - (b64u.length % 4)) % 4);

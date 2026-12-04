@@ -45,7 +45,14 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         db_compat._auth_tables_ready.clear()
         app_module.init_db()
         with db_compat.get_db() as conn:
-            db_compat.upsert_user(conn, "sup_firmas", "SuperPass#2026", "Supervisor Turno", rol="supervisor")
+            db_compat.upsert_user(conn, "admin_firmas", "AdminPass#2026!", "Admin Envasado", rol="admin")
+            db_compat.upsert_user(
+                conn,
+                "jose.useche@empresas-polar.com",
+                "PolarPass#2026!",
+                "José Useche",
+                rol="supervisor",
+            )
         cls.app = app_module.app
         cls.app.config["TESTING"] = True
 
@@ -80,7 +87,7 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
 
     def test_crud_and_auto_sign_by_supervisor(self) -> None:
         client = self.app.test_client()
-        csrf = self._login(client, "sup_firmas", "SuperPass#2026")
+        csrf = self._login(client, "admin_firmas", "AdminPass#2026!")
         headers = {"X-CSRF-Token": csrf}
 
         # 1. Listar supervisores iniciales (semilla de supervisión)
@@ -232,6 +239,36 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         )
         self.assertEqual(r_sign_missing.status_code, 400)
         self.assertIn("aún no tiene una firma cargada", r_sign_missing.get_json()["error"])
+
+        # 8. Cuando José Useche inicia sesión con su propia cuenta de supervisor:
+        #    - Ya tiene su firma precargada automáticamente en /api/cuaderno/mi-firma
+        #    - No puede editar firmas de otros supervisores (403)
+        #    - Al firmar una hoja, siempre firma como José Useche con su firma precargada
+        sup_client = self.app.test_client()
+        sup_csrf = self._login(sup_client, "jose.useche@empresas-polar.com", "PolarPass#2026!")
+        sup_headers = {"X-CSRF-Token": sup_csrf}
+        r_my_sig = sup_client.get("/api/cuaderno/mi-firma")
+        self.assertEqual(r_my_sig.status_code, 200)
+        self.assertTrue(r_my_sig.get_json()["has_firma"])
+        self.assertEqual(r_my_sig.get_json()["firma_png"], by_name["José Useche"]["firma_png"])
+        self.assertEqual(sup_client.get("/api/cuaderno/firmas-supervisores").status_code, 403)
+
+        r_sup_sign = sup_client.post(
+            "/api/cuaderno/firmar",
+            json={
+                "fecha": fecha,
+                "linea": "L2",
+                "turno": "T1",
+                "tipo": "facilitador",
+                "supervisor_nombre": "Dany Blanco",  # intento de suplantación ignorado por servidor
+            },
+            headers=sup_headers,
+        )
+        self.assertEqual(r_sup_sign.status_code, 200)
+        p_sup = r_sup_sign.get_json()
+        self.assertEqual(p_sup["hoja"]["facilitador"], "José Useche")
+        self.assertEqual(p_sup["hoja"]["firma_facilitador_por"], "José Useche")
+        self.assertEqual(p_sup["hoja"]["firma_facilitador_img"], by_name["José Useche"]["firma_png"])
 
     def test_corporate_email_user_and_webauthn_passkey_options(self) -> None:
         # Crear usuario con correo corporativo de Empresas Polar

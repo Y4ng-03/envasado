@@ -2481,12 +2481,15 @@ def create_cuaderno_blueprint(
         user = session.get("user") or {}
         rol = str(user.get("rol") or "supervisor").strip().lower()
         can_admin = rol in ROLES_CUADERNO_ADMIN
+        can_manage_all_firmas = rol in ("admin", "gerencia")
         can_view_pizarra = rol != "escaner"
         is_read_only = rol == "tv"
 
         with get_db() as conn:
             initial_payload = build_cuaderno_payload(conn, fecha, linea, turno, actor)
             saved_sig = get_user_signature(conn, str(user.get("id") or "")) if can_admin and user.get("id") else ""
+            if not saved_sig and can_admin and user.get("nombre"):
+                _, saved_sig = _get_supervisor_signature(conn, str(user.get("nombre") or ""))
 
         login_ts = session.get("login_ts", 0)
         expira_en_s = max(0, int(SESION_MAX_S - (time.time() - login_ts))) if login_ts else 0
@@ -2494,6 +2497,7 @@ def create_cuaderno_blueprint(
         initial_payload["current_user"] = user
         initial_payload["actor_name"] = actor
         initial_payload["can_admin_cuaderno"] = can_admin
+        initial_payload["can_manage_all_firmas"] = can_manage_all_firmas
         initial_payload["can_view_pizarra"] = can_view_pizarra
         initial_payload["is_read_only"] = is_read_only
         initial_payload["has_mi_firma"] = bool(saved_sig)
@@ -3182,6 +3186,8 @@ def create_cuaderno_blueprint(
             return jsonify({"has_firma": False, "firma_png": ""})
         with get_db() as conn:
             sig = get_user_signature(conn, uid)
+            if not sig and user.get("nombre"):
+                _, sig = _get_supervisor_signature(conn, str(user.get("nombre") or ""))
         return jsonify({"has_firma": bool(sig), "firma_png": sig})
 
     @bp.route("/api/cuaderno/mi-firma", methods=["POST"])
@@ -3332,11 +3338,18 @@ def create_cuaderno_blueprint(
             return jsonify({"error": "Tipo de firma inválido. Usa 'facilitador' o 'analista'."}), 400
 
         actor = actor_fn(data)
-        supervisor_nombre = _clean_str(data.get("supervisor_nombre") or "", 80)
-        firmante_nombre = _clean_str(
-            supervisor_nombre or data.get("firmante_nombre") or user.get("nombre") or actor,
-            80,
-        ) or actor
+        rol = str(user.get("rol") or "").strip().lower()
+        can_sign_others = rol in ("admin", "gerencia")
+        if tipo == "facilitador" and not can_sign_others:
+            # Cada supervisor con su propio usuario firma únicamente con su identidad y firma precargada
+            supervisor_nombre = ""
+            firmante_nombre = _clean_str(user.get("nombre") or actor, 80) or actor
+        else:
+            supervisor_nombre = _clean_str(data.get("supervisor_nombre") or "", 80)
+            firmante_nombre = _clean_str(
+                supervisor_nombre or data.get("firmante_nombre") or user.get("nombre") or actor,
+                80,
+            ) or actor
         raw_png = str(data.get("firma_png") or "").strip()
         guardar_como_mi_firma = bool(data.get("guardar_como_mi_firma"))
 
@@ -3389,7 +3402,10 @@ def create_cuaderno_blueprint(
                 now_s = _now_iso()
 
                 if tipo == "facilitador":
-                    fac_name = _clean_str(supervisor_nombre or data.get("firmante_nombre") or hoja.get("facilitador") or firmante_nombre, 80) or firmante_nombre
+                    if can_sign_others:
+                        fac_name = _clean_str(supervisor_nombre or data.get("firmante_nombre") or hoja.get("facilitador") or firmante_nombre, 80) or firmante_nombre
+                    else:
+                        fac_name = firmante_nombre
                     conn.execute(
                         """
                         UPDATE cuaderno_hojas

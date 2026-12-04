@@ -2094,6 +2094,7 @@
         user: initial.current_user || null,
         actorName: initial.actor_name || '',
         canAdmin: Boolean(initial.can_admin_cuaderno),
+        canManageAllFirmas: Boolean(initial.can_manage_all_firmas),
         canViewPizarra: initial.can_view_pizarra !== false,
         isReadOnly: Boolean(initial.is_read_only),
         hasMiFirma: Boolean(initial.has_mi_firma),
@@ -2545,7 +2546,8 @@
         $('btn-export-dia').classList.toggle('hidden', !state.canAdmin);
         $('btn-open-import-xlsx').classList.toggle('hidden', !state.canAdmin);
         $('btn-print-sheet').classList.toggle('hidden', !state.canAdmin);
-        if ($('btn-open-mi-firma')) $('btn-open-mi-firma').classList.toggle('hidden', !state.canAdmin);
+        if ($('btn-open-mi-firma')) $('btn-open-mi-firma').classList.toggle('hidden', !state.canManageAllFirmas);
+        if ($('btn-pick-facilitador')) $('btn-pick-facilitador').classList.toggle('hidden', !state.canManageAllFirmas || state.isReadOnly);
         if ($('btn-sign-analista')) $('btn-sign-analista').classList.toggle('hidden', !state.canAdmin);
         if ($('btn-sign-facilitador')) $('btn-sign-facilitador').classList.toggle('hidden', !state.canAdmin);
         $('scanner-panel').classList.toggle('hidden', state.isReadOnly);
@@ -5001,12 +5003,12 @@
           ? 'Selecciona cada supervisor y dibuja o sube su firma una sola vez. Luego podrás elegirlo en Producción y su firma se aplicará automáticamente.'
           : `Hoja ${state.hoja.linea} · ${state.hoja.turno} (${formatShortDMY(state.hoja.fecha)}) · ${state.registros.length} paleta(s). Si luego se edita una paleta, la firma se invalidará automáticamente.`;
         $('sig-save-default-row').classList.toggle('hidden', isSupManage);
-        $('sig-sup-picker-box').classList.toggle('hidden', !(isSupManage || isFac));
+        $('sig-sup-picker-box').classList.toggle('hidden', !(isSupManage || (isFac && state.canManageAllFirmas)));
         $('btn-sig-confirm').textContent = isSupManage
           ? '✓ Guardar firma del supervisor'
           : `✓ Confirmar firma (${mode === 'analista' ? 'Calidad' : 'Producción'})`;
 
-        if (isSupManage || isFac) {
+        if (isSupManage || (isFac && state.canManageAllFirmas)) {
           await loadSupervisoresFirmas();
           const preferred = preselectSupervisorName || (isFac ? ($('hdr-facilitador')?.value || state.hoja?.facilitador || '') : '');
           populateSupervisorSelect(preferred);
@@ -5041,7 +5043,43 @@
       if ($('btn-sig-cancel')) $('btn-sig-cancel').addEventListener('click', closeSignatureModal);
       if ($('btn-open-mi-firma')) $('btn-open-mi-firma').addEventListener('click', () => openSignatureModal('supervisores'));
       if ($('btn-sign-analista')) $('btn-sign-analista').addEventListener('click', () => openSignatureModal('analista'));
-      if ($('btn-sign-facilitador')) $('btn-sign-facilitador').addEventListener('click', () => openSignatureModal('facilitador'));
+      if ($('btn-sign-facilitador')) {
+        $('btn-sign-facilitador').addEventListener('click', async () => {
+          // Si es un supervisor individual con su firma ya precargada en su perfil, firma directo en 1 clic
+          if (!state.canManageAllFirmas && state.canAdmin && state.hasMiFirma) {
+            const btn = $('btn-sign-facilitador');
+            if (btn) btn.disabled = true;
+            try {
+              const myName = (state.user && (state.user.nombre || state.user.username)) || '';
+              const idemKey = `sig-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+              const res = await apiReq('/api/cuaderno/firmar', {
+                method: 'POST',
+                headers: { 'X-Idempotency-Key': idemKey },
+                body: JSON.stringify({
+                  fecha: state.hoja.fecha,
+                  linea: state.hoja.linea,
+                  turno: state.hoja.turno,
+                  tipo: 'facilitador',
+                  firmante_nombre: myName,
+                }),
+              });
+              applyPayload(res, false);
+              showToast(`Hoja firmada automáticamente como ${myName} (ID ${(res.firma_hash || '').slice(0, 8)}).`, '#059669');
+              return;
+            } catch (err) {
+              const msg = String(err.message || '');
+              if (!/aún no tiene una firma cargada|No tienes una firma guardada/i.test(msg)) {
+                showToast(msg || 'No se pudo firmar la hoja.', '#dc2626');
+                return;
+              }
+              state.hasMiFirma = false;
+            } finally {
+              if (btn) btn.disabled = false;
+            }
+          }
+          openSignatureModal('facilitador');
+        });
+      }
 
       async function submitSheetSignature(firmaPngOverride) {
         showSigErr('');
@@ -5258,7 +5296,9 @@
         if (typeof bioModal.showModal === 'function') bioModal.showModal();
         else bioModal.setAttribute('open', 'open');
       }
-      if (window.PublicKeyCredential && bioOpenBtn) {
+      const isMobileBioCuad = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+        || (navigator.maxTouchPoints > 1 && window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+      if (window.PublicKeyCredential && isMobileBioCuad && bioOpenBtn) {
         bioOpenBtn.classList.remove('hidden');
         bioOpenBtn.addEventListener('click', openBiometriaModal);
       }
