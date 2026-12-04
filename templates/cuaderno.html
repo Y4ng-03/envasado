@@ -1742,9 +1742,7 @@
             <input id="hdr-sabor" type="text" placeholder="Ej. Limón / Natural" class="inline-line-inp" style="width:135px;" />
           </div>
           <div class="meta-line" style="font-size:11.5px;color:var(--muted);margin-bottom:0;">
-            <label for="hdr-material-sap">Material SAP:</label>
-            <input id="hdr-material-sap" type="text" placeholder="Ej. 50033037" class="inline-line-inp" style="width:105px;font-size:12px;" />
-            <span>· Paletas: <strong id="stat-total-paletas" style="color:#059669;font-size:14px;">0</strong></span>
+            <span>Paletas: <strong id="stat-total-paletas" style="color:#059669;font-size:14px;">0</strong></span>
           </div>
         </div>
       </div>
@@ -2585,7 +2583,6 @@
 
         setInputValueIfIdle('hdr-relevo', h.relevo || '');
         setInputValueIfIdle('hdr-sabor', h.sabor || '');
-        setInputValueIfIdle('hdr-material-sap', h.material_sap || '');
         setInputValueIfIdle('hdr-analista', h.analista_calidad || '');
         setInputValueIfIdle('hdr-facilitador', h.facilitador || (state.pizarra && state.pizarra.facilitador_sugerido) || '');
         $('lbl-foot-t-a').textContent = h.turno;
@@ -2870,7 +2867,6 @@
             proveedor_otro: state.hoja.proveedor_otro || '',
             presentacion: presVal,
             sabor: $('hdr-sabor').value.trim(),
-            material_sap: $('hdr-material-sap').value.trim(),
             analista_calidad: $('hdr-analista').value.trim(),
             facilitador: $('hdr-facilitador').value.trim(),
             ...extra,
@@ -2905,7 +2901,6 @@
           if (rawParsed.bull) $('inp-codigo-bull').value = rawParsed.bull;
           if (rawParsed.fechaProd && !$('inp-fecha-prod').value) $('inp-fecha-prod').value = rawParsed.fechaProd;
           if (rawParsed.horaProd && !$('inp-hora-prod').value) $('inp-hora-prod').value = rawParsed.horaProd;
-          if (rawParsed.sap && !$('hdr-material-sap').value) $('hdr-material-sap').value = rawParsed.sap;
         }
 
         let bullVal = $('inp-codigo-bull').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -2955,7 +2950,7 @@
           hora_prod: $('inp-hora-prod').value.trim(),
           cantidad: $('inp-cantidad').value.trim(),
           operador_proveedor: $('inp-operador-prov').value.trim().toUpperCase(),
-          material_sap: meta.sap || ($('hdr-material-sap') && $('hdr-material-sap').value.trim()) || '',
+          material_sap: meta.sap || '',
           linea_detectada: meta.linea || '',
           presentacion_detectada: meta.presentacion || '',
           proveedor_detectado: palProv,
@@ -3657,7 +3652,6 @@
         if (p.horaProd) $('inp-hora-prod').value = p.horaProd;
         if (p.loteSap) $('inp-lote-sap').value = p.loteSap;
         else syncAutoLoteSapInput();
-        if (p.sap && !$('hdr-material-sap').value) $('hdr-material-sap').value = p.sap;
 
         const fechaOk = Boolean($('inp-fecha-prod').value.trim());
         const horaOk = Boolean($('inp-hora-prod').value.trim());
@@ -3900,7 +3894,7 @@
         renderAll(false);
       });
 
-      ['hdr-operador', 'hdr-relevo', 'hdr-sabor', 'hdr-material-sap', 'hdr-analista', 'hdr-facilitador'].forEach((id) => {
+      ['hdr-operador', 'hdr-relevo', 'hdr-sabor', 'hdr-analista', 'hdr-facilitador'].forEach((id) => {
         const el = $(id);
         if (el) el.addEventListener('change', () => scheduleHeaderSave());
       });
@@ -3961,7 +3955,6 @@
           if (p.fechaProd) $('inp-fecha-prod').value = p.fechaProd;
           if (p.horaProd) $('inp-hora-prod').value = p.horaProd;
           if (p.loteSap) $('inp-lote-sap').value = p.loteSap;
-          if (p.sap && !$('hdr-material-sap').value) $('hdr-material-sap').value = p.sap;
           if (p.bull.length >= 7 && p.fechaProd && p.horaProd && state.turnoAbierto && !state.isReadOnly && !state.submittingScan) {
             quickAutoSubmitTimer = setTimeout(() => {
               const curVal = $('barcode-quick-input').value.trim();

@@ -1493,7 +1493,8 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
                 self.assertEqual(str(ws_l3["AN8"].value), "5 Litros (5L)")
                 self.assertEqual(ws_l3["AR8"].value or "", "")
                 self.assertEqual(str(ws_l4["AN8"].value), "500 ml")
-                self.assertEqual(str(ws_l4["AR11"].value), "50034396")
+                self.assertFalse(ws_l4["AN11"].value)
+                self.assertFalse(ws_l4["AR11"].value)
                 # Encabezados actualizados en 2 líneas, anchos calibrados, sin columna azul extra y Lote de Proveedor con espacio LT/VL
                 self.assertEqual(str(ws_l1["A16"].value), "N°")
                 self.assertEqual(str(ws_l1["C16"].value), "LOTE SAP")

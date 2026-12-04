@@ -1902,16 +1902,8 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
         ws["AN10"] = ""
         ws["AR10"] = ""
 
-    if hoja.get("material_sap"):
-        _ensure_merged_range(ws, "AN11:AP11")
-        ws["AN11"] = "SAP:"
-        ws["AN11"].font = Font(name="Calibri", size=10, bold=True, color="0F172A")
-        _ensure_merged_range(ws, "AR11:AV11")
-        ws["AR11"] = _excel_safe_text(hoja.get("material_sap") or "")
-        ws["AR11"].font = Font(name="Calibri", size=10, bold=False, color="0F172A")
-    else:
-        ws["AN11"] = ""
-        ws["AR11"] = ""
+    ws["AN11"] = ""
+    ws["AR11"] = ""
 
     # Encabezado unificado de tabla en 2 líneas (filas 16:17), llegando exactamente hasta OBSERVACIÓN (AG:AV), sin columna azul extra
     ws.row_dimensions[16].height = 18.0
