@@ -9945,6 +9945,7 @@
               </div>
               <div class="roster-row-actions">
                 <button type="button" data-user-edit="${u.id}" class="btn-action" style="height:28px;font-size:11px;">✎ Editar</button>
+                <button type="button" data-user-kick="${u.id}" class="btn-action" style="height:28px;font-size:11px;color:#b45309;border-color:#fcd34d;" title="Cerrar todas las demás sesiones abiertas de este usuario y revocar sus biometrías">🔒 Cerrar sesiones</button>
                 ${isSelf ? '' : `<button type="button" data-user-toggle="${u.id}" data-user-next="${isAct ? 0 : 1}" class="btn-action" style="height:28px;font-size:11px;">${isAct ? 'Desactivar' : 'Activar'}</button>`}
                 ${isSelf ? '' : `<button type="button" data-user-del="${u.id}" class="btn-action btn-destructive-soft" style="height:28px;font-size:11px;">Eliminar</button>`}
               </div>
@@ -10014,6 +10015,20 @@
               document.getElementById('user-form-password').value = '';
               document.getElementById('user-form-nombre').focus();
             }
+            return;
+          }
+          const kickBtn = e.target.closest('[data-user-kick]');
+          if (kickBtn) {
+            withButtonLock(kickBtn, async () => {
+              const uid = Number(kickBtn.getAttribute('data-user-kick'));
+              try {
+                const res = await apiRequest(`/api/usuarios/${uid}/cerrar-sesiones`, { method: 'POST', body: '{}' });
+                renderAdminUsersList(res.usuarios || []);
+                showToast('Sesiones anteriores y accesos biométricos expulsados.', 'success');
+              } catch (err) {
+                showToast(err.message || 'No se pudieron cerrar las sesiones.', 'error');
+              }
+            });
             return;
           }
           const togBtn = e.target.closest('[data-user-toggle]');
@@ -10426,7 +10441,7 @@
           for (let i = 0; i < bytes.length; i += 1) s += String.fromCharCode(bytes[i]);
           return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
         };
-        btnBioPizarra.addEventListener('click', async () => {
+        const registerPizarraBiometric = async () => {
           try {
             const optData = await apiRequest('/api/auth/passkeys/register/options', { method: 'POST', body: '{}' });
             const publicKey = {
@@ -10446,7 +10461,7 @@
               }));
             }
             const cred = await navigator.credentials.create({ publicKey });
-            if (!cred) return;
+            if (!cred) return false;
             const payload = {
               id: cred.id,
               rawId: _bufToB64u(cred.rawId),
@@ -10462,6 +10477,7 @@
               body: JSON.stringify({ credential: payload }),
             });
             showToast(`Huella / Face ID activado en ${ver.device_name || 'este dispositivo'}.`, 'success');
+            return true;
           } catch (err) {
             const msg = (err && err.name === 'InvalidStateError')
               ? 'Este dispositivo ya tiene Huella / Face ID activado.'
@@ -10469,8 +10485,43 @@
                 ? 'Activación biométrica cancelada.'
                 : (err && err.message ? err.message : 'No se pudo activar la biometría.');
             showToast(msg, 'error');
+            return false;
           }
-        });
+        };
+        btnBioPizarra.addEventListener('click', registerPizarraBiometric);
+
+        // Si el usuario entra en teléfono por primera vez sin biometría registrada, invitarlo a activarla de inmediato
+        setTimeout(async () => {
+          try {
+            if (sessionStorage.getItem('bio_prompt_dismissed')) return;
+            const r = await fetch('/api/auth/passkeys', { credentials: 'same-origin' });
+            if (!r.ok) return;
+            const d = await r.json();
+            if (!d || !d.webauthn_enabled || (Array.isArray(d.passkeys) && d.passkeys.length > 0)) return;
+            const card = document.createElement('div');
+            card.id = 'bio-first-login-card';
+            card.setAttribute('role', 'dialog');
+            card.setAttribute('aria-label', 'Activar acceso biométrico');
+            card.style.cssText = 'position:fixed;left:14px;right:14px;bottom:18px;z-index:95;max-width:420px;margin:0 auto;background:#ffffff;border:2px solid #16a34a;border-radius:14px;padding:14px 16px;box-shadow:0 16px 36px rgba(15,23,42,0.28);display:flex;flex-direction:column;gap:10px;color:#0f172a;font-size:13px;';
+            card.innerHTML = `
+              <div style="font-weight:800;font-size:14px;color:#166534;">🔐 Activa tu Huella / Face ID</div>
+              <div style="color:#334155;line-height:1.4;">Vincula este teléfono a tu cuenta ahora para desbloquear el sistema en 1 toque sin volver a escribir tu contraseña.</div>
+              <div style="display:flex;gap:8px;justify-content:flex-end;">
+                <button id="btn-bio-onboard-later" type="button" style="border:1px solid #cbd5e1;background:#f8fafc;color:#475569;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:700;cursor:pointer;">Más tarde</button>
+                <button id="btn-bio-onboard-now" type="button" style="border:0;background:#16a34a;color:#ffffff;border-radius:8px;padding:7px 14px;font-size:12.5px;font-weight:800;cursor:pointer;">✓ Activar ahora</button>
+              </div>
+            `;
+            document.body.appendChild(card);
+            document.getElementById('btn-bio-onboard-later')?.addEventListener('click', () => {
+              try { sessionStorage.setItem('bio_prompt_dismissed', '1'); } catch (_) {}
+              card.remove();
+            });
+            document.getElementById('btn-bio-onboard-now')?.addEventListener('click', async () => {
+              const ok = await registerPizarraBiometric();
+              if (ok) card.remove();
+            });
+          } catch (_) {}
+        }, 1200);
       }
     });
   </script>

@@ -670,7 +670,7 @@ def upsert_user(
     activo: int = 1,
 ) -> None:
     uname = str(username or "").strip().lower()
-    if not uname or len(uname) > 64:
+    if not uname or len(uname) > 120:
         raise ValueError("Usuario inválido.")
     if not password or len(password) < 8 or len(password) > 128:
         raise ValueError("La contraseña debe tener entre 8 y 128 caracteres.")

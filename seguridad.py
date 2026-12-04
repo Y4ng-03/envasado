@@ -170,6 +170,7 @@ PERMISOS = [
     ("GET", r"^/api/auditoria$", ROLES_ADMIN),
     ("GET", r"^/api/usuarios$", ROLES_ADMIN),
     ("POST", r"^/api/usuarios$", ROLES_ADMIN),
+    ("POST", r"^/api/usuarios/.+$", ROLES_ADMIN),
     ("PATCH", r"^/api/usuarios/.+$", ROLES_ADMIN),
     ("DELETE", r"^/api/usuarios/.+$", ROLES_ADMIN),
     ("DELETE", r"^/api/operadores/.+$", ROLES_ADMIN),

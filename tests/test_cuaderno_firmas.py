@@ -324,6 +324,46 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         self.assertTrue(auth_opts.get("challenge"))
         self.assertEqual(auth_opts.get("userVerification"), "required")
 
+    def test_admin_password_change_and_kick_revokes_other_sessions(self) -> None:
+        # Dos dispositivos inician sesión con la misma cuenta admin
+        admin_dev1 = self.app.test_client()
+        admin_dev2 = self.app.test_client()
+        csrf1 = self._login(admin_dev1, "admin_firmas", "AdminPass#2026!")
+        _ = self._login(admin_dev2, "admin_firmas", "AdminPass#2026!")
+
+        # Ambos tienen acceso inicialmente
+        self.assertEqual(admin_dev1.get("/api/usuarios").status_code, 200)
+        self.assertEqual(admin_dev2.get("/api/usuarios").status_code, 200)
+
+        # Dispositivo 1 cambia la contraseña de admin_firmas
+        r_chg = admin_dev1.post(
+            "/api/usuarios",
+            json={
+                "username": "admin_firmas",
+                "nombre": "Admin Envasado",
+                "rol": "admin",
+                "password": "NuevaClave#2026!",
+            },
+            headers={"X-CSRF-Token": csrf1},
+        )
+        self.assertEqual(r_chg.status_code, 200)
+
+        # Dispositivo 1 sigue conectado; Dispositivo 2 queda expulsado inmediatamente (401)
+        self.assertEqual(admin_dev1.get("/api/usuarios").status_code, 200)
+        self.assertEqual(admin_dev2.get("/api/usuarios").status_code, 401)
+
+        # Restaurar contraseña original para no afectar otros tests del módulo
+        admin_dev1.post(
+            "/api/usuarios",
+            json={
+                "username": "admin_firmas",
+                "nombre": "Admin Envasado",
+                "rol": "admin",
+                "password": "AdminPass#2026!",
+            },
+            headers={"X-CSRF-Token": csrf1},
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

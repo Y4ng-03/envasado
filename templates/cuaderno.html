@@ -5301,6 +5301,17 @@
       if (window.PublicKeyCredential && isMobileBioCuad && bioOpenBtn) {
         bioOpenBtn.classList.remove('hidden');
         bioOpenBtn.addEventListener('click', openBiometriaModal);
+        // Al iniciar por primera vez en teléfono sin biometría registrada, abrir automáticamente para activarla
+        setTimeout(async () => {
+          try {
+            if (sessionStorage.getItem('bio_prompt_dismissed')) return;
+            const res = await apiReq('/api/auth/passkeys', { method: 'GET' });
+            if (res && res.webauthn_enabled && (!res.passkeys || res.passkeys.length === 0)) {
+              sessionStorage.setItem('bio_prompt_dismissed', '1');
+              openBiometriaModal();
+            }
+          } catch (_) {}
+        }, 1200);
       }
       if ($('btn-bio-register-device')) {
         $('btn-bio-register-device').addEventListener('click', async () => {

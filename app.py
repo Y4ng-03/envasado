@@ -4700,6 +4700,16 @@ def api_guardar_usuario():
                     cargo=cargo or f"Rol {rol}",
                     activo=activo,
                 )
+                # Al cambiar contraseña de un usuario existente, revocar también sus passkeys previos
+                if existing:
+                    conn.execute("DELETE FROM user_passkeys WHERE user_id = ?", (str(existing["id"]),))
+                    if str(existing["id"]) == str(actor.get("id") or ""):
+                        sv_row = conn.execute(
+                            "SELECT COALESCE(session_version, 1) AS sv FROM usuarios WHERE id = ?",
+                            (existing["id"],),
+                        ).fetchone()
+                        if sv_row:
+                            session["sv"] = int(sv_row["sv"] or 1)
             elif existing:
                 conn.execute(
                     """
@@ -4737,6 +4747,42 @@ def api_estado_usuario(user_id: int):
             invalidate_user_auth_cache(user_id)
             users = list_users_safe(conn)
     return jsonify({"usuarios": users})
+
+
+@app.route("/api/usuarios/<int:user_id>/cerrar-sesiones", methods=["POST"])
+def api_cerrar_sesiones_usuario(user_id: int):
+    """Expulsa inmediatamente todas las demás sesiones activas y passkeys del usuario indicado."""
+    actor = session.get("user") or {}
+    with db_lock:
+        with get_db() as conn:
+            init_auth_tables(conn)
+            row = conn.execute("SELECT id, username FROM usuarios WHERE id = ?", (user_id,)).fetchone()
+            if not row:
+                return jsonify({"error": "Usuario no encontrado."}), 404
+            conn.execute(
+                "UPDATE usuarios SET session_version = COALESCE(session_version, 1) + 1 WHERE id = ?",
+                (user_id,),
+            )
+            conn.execute("DELETE FROM user_passkeys WHERE user_id = ?", (str(user_id),))
+            invalidate_user_auth_cache(user_id)
+            if str(user_id) == str(actor.get("id") or ""):
+                sv_row = conn.execute(
+                    "SELECT COALESCE(session_version, 1) AS sv FROM usuarios WHERE id = ?",
+                    (user_id,),
+                ).fetchone()
+                if sv_row:
+                    session["sv"] = int(sv_row["sv"] or 1)
+            registrar_auditoria(
+                evento="SESIONES_USUARIO_REVOCADAS",
+                usuario=actor.get("username"),
+                rol=actor.get("rol"),
+                ip=ip_cliente(),
+                ruta=request.path,
+                metodo="POST",
+                detalle=f"Sesiones y biometrías previas revocadas para usuario '{row['username']}'.",
+            )
+            users = list_users_safe(conn)
+    return jsonify({"ok": True, "usuarios": users})
 
 
 @app.route("/api/usuarios/<int:user_id>", methods=["DELETE"])
