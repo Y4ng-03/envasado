@@ -1782,10 +1782,12 @@
             <label for="hdr-relevo">RELEVO:</label>
             <input id="hdr-relevo" type="text" placeholder="Opcional" class="inline-line-inp" style="flex:0 1 130px;" />
           </div>
-          <div class="meta-line" style="gap:14px;margin-bottom:0;">
-            <label class="chk-box" for="chk-view-t1"><input id="chk-view-t1" type="checkbox" aria-label="Turno 1" disabled /> T1</label>
-            <label class="chk-box" for="chk-view-t2"><input id="chk-view-t2" type="checkbox" aria-label="Turno 2" disabled /> T2</label>
-            <label class="chk-box" for="chk-view-t3"><input id="chk-view-t3" type="checkbox" aria-label="Turno 3" disabled /> T3</label>
+          <div class="meta-line" style="gap:8px;margin-bottom:0;">
+            <span>TURNO:</span>
+            <label class="chk-box" for="chk-view-turno-actual" style="font-weight:800;color:#0369a1;">
+              <input id="chk-view-turno-actual" type="checkbox" aria-label="Turno actual de la hoja" checked disabled />
+              <span id="lbl-turno-hoja">T1</span>
+            </label>
           </div>
         </div>
 
@@ -2673,9 +2675,8 @@
         $('lbl-foot-t-a').textContent = h.turno;
         $('lbl-foot-t-f').textContent = h.turno;
 
-        $('chk-view-t1').checked = h.turno === 'T1';
-        $('chk-view-t2').checked = h.turno === 'T2';
-        $('chk-view-t3').checked = h.turno === 'T3';
+        if ($('lbl-turno-hoja')) $('lbl-turno-hoja').textContent = h.turno || 'T1';
+        if ($('chk-view-turno-actual')) $('chk-view-turno-actual').checked = true;
 
         renderPresentaciones();
 

@@ -1606,7 +1606,12 @@ _REMOVED_DRAWING_NAMES = frozenset({
     "Rectángulo redondeado 55",
     "Rectángulo redondeado 56",
     "Rectángulo redondeado 24",  # Checkbox de PROVEEDOR AMCOR (eliminado)
+    "Rectángulo redondeado 26",  # Checkbox T2 (solo se deja la casilla del turno actual)
+    "Rectángulo redondeado 27",  # Checkbox T3 (solo se deja la casilla del turno actual)
     "Imagen 8",                  # Imagen guía de etiqueta (eliminada)
+    "Imagen 3",                  # Logo/cinta inferior junto a firmas (eliminado; queda solo el logo superior)
+    "Imagen 23",                 # Logo inferior derecho (eliminado)
+    "Imagen 43",                 # Logo inferior derecho duplicado (eliminado)
     "Conector recto de flecha 12",
     "Conector recto de flecha 13",
     "Conector recto de flecha 28",
@@ -1636,21 +1641,11 @@ def _customize_drawing_xml(base_drawing_xml: bytes, meta: Dict[str, Any]) -> byt
             to_remove.append(anc)
             continue
         if name == "Rectángulo redondeado 25":
-            _set_shape_check_mark(anc, turno == "T1")
-        elif name == "Rectángulo redondeado 26":
-            _set_shape_check_mark(anc, turno == "T2")
-        elif name == "Rectángulo redondeado 27":
-            _set_shape_check_mark(anc, turno == "T3")
+            _set_shape_check_mark(anc, True)
         elif name == "Rectángulo redondeado 14":
             _set_shape_check_mark(anc, pres_idx == 0)
         elif name == "Rectángulo redondeado 15":
             _set_shape_check_mark(anc, pres_idx == 1)
-        elif extra_rows > 0 and name in ("Imagen 3", "Imagen 23", "Imagen 43"):
-            frm = anc.find(f"{{{_XDR_NS}}}from")
-            if frm is not None:
-                row_el = frm.find(f"{{{_XDR_NS}}}row")
-                if row_el is not None and row_el.text and row_el.text.isdigit():
-                    row_el.text = str(int(row_el.text) + extra_rows)
 
     for anc in to_remove:
         root.remove(anc)
@@ -1956,6 +1951,13 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
     ws["AN11"] = ""
     ws["AR11"] = ""
 
+    # Turno en cabecera (fila 13): dejar únicamente el turno actual de la hoja (limpiar T2 y T3)
+    turno_actual_hoja = str(hoja.get("turno") or "T1").upper()
+    ws["A13"] = turno_actual_hoja
+    ws["A13"].font = f_lbl
+    ws["E13"] = ""
+    ws["I13"] = ""
+
     # Encabezado unificado de tabla en 2 líneas (filas 16:17), llegando exactamente hasta OBSERVACIÓN (AG:AV), sin columna azul extra
     ws.row_dimensions[16].height = 18.0
     ws.row_dimensions[17].height = 18.0
@@ -2065,30 +2067,34 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
         c_obs.font = f_data if v_obs else f_void
         c_obs.alignment = Alignment(horizontal="left" if v_obs else "center", vertical="center", shrink_to_fit=True)
 
-    # Pie oficial: Analista y Facilitador (T1 / T2 / T3) con firma digital embebida y sello de integridad
+    # Pie oficial: Calidad y Producción — solo la celda del turno actual de la hoja (sin T2/T3 extra ni logo inferior)
     foot_r1 = 57 + extra_rows
     foot_r2 = 59 + extra_rows
     ws.row_dimensions[foot_r1].height = 34.0
     ws.row_dimensions[foot_r1 + 1].height = 12.0
     ws.row_dimensions[foot_r2].height = 34.0
     ws.row_dimensions[foot_r2 + 1].height = 12.0
-    ws.cell(foot_r1, 1, "Calidad").font = f_val
-    ws.cell(foot_r1, 1).alignment = Alignment(horizontal="left", vertical="bottom")
-    ws.cell(foot_r2, 1, "Producción").font = f_val
-    ws.cell(foot_r2, 1).alignment = Alignment(horizontal="left", vertical="bottom")
-    if extra_rows > 0:
-        for fr, label in ((foot_r1, "Calidad"), (foot_r2, "Producción")):
-            ws.cell(fr, 1, label).font = f_val
-            ws.cell(fr, 1).alignment = Alignment(horizontal="left", vertical="bottom")
-            ws.cell(fr, 10, "T 1").font = f_lbl
-            ws.cell(fr, 10).alignment = Alignment(horizontal="center", vertical="bottom")
-            _ensure_merged_range(ws, f"J{fr}:K{fr}")
-            ws.cell(fr, 17, "T 2").font = f_lbl
-            ws.cell(fr, 17).alignment = Alignment(horizontal="center", vertical="bottom")
-            _ensure_merged_range(ws, f"Q{fr}:R{fr}")
-            ws.cell(fr, 24, "T 3").font = f_lbl
-            ws.cell(fr, 24).alignment = Alignment(horizontal="center", vertical="bottom")
-            _ensure_merged_range(ws, f"X{fr}:Y{fr}")
+
+    # Limpiar posibles celdas combinadas y bordes previos en el bloque de firmas (cols J..AE)
+    for rng in [
+        str(m)
+        for m in ws.merged_cells.ranges
+        if m.min_row <= foot_r2 + 1 and m.max_row >= foot_r1 and m.min_col >= 10
+    ]:
+        ws.unmerge_cells(rng)
+    for fr in (foot_r1, foot_r1 + 1, foot_r2, foot_r2 + 1):
+        for cc in range(10, 35):
+            cell_f = ws.cell(fr, cc)
+            cell_f.value = None
+            cell_f.border = Border()
+
+    turno_lbl = str(hoja.get("turno") or "T1").upper()
+    for fr, label in ((foot_r1, "Calidad"), (foot_r2, "Producción")):
+        ws.cell(fr, 1, label).font = f_val
+        ws.cell(fr, 1).alignment = Alignment(horizontal="left", vertical="bottom")
+        ws.cell(fr, 10, turno_lbl).font = f_lbl
+        ws.cell(fr, 10).alignment = Alignment(horizontal="center", vertical="bottom")
+        _ensure_merged_range(ws, f"J{fr}:K{fr}")
 
     analista_val = _excel_safe_text(hoja.get("analista_calidad") or hoja.get("firma_analista_por") or "")
     facilitador_val = _excel_safe_text(hoja.get("facilitador") or hoja.get("firma_facilitador_por") or "")
@@ -2103,63 +2109,60 @@ def _populate_fo003_worksheet(ws: Any, hoja: Dict[str, Any], registros: List[Dic
     fac_png = _decode_sig_png_bytes(hoja.get("firma_facilitador_img") or "") if (fac_en and not fac_inv) else b""
 
     signatures_meta: List[Dict[str, Any]] = []
-    turno_col_map = {"T1": (12, 16), "T2": (19, 23), "T3": (26, 31)}
-    for t_key, (c_start, c_end) in turno_col_map.items():
-        c1_ltr = ws.cell(foot_r1, c_start).column_letter
-        c2_ltr = ws.cell(foot_r1, c_end).column_letter
-        for fr in (foot_r1, foot_r2):
-            _ensure_merged_range(ws, f"{c1_ltr}{fr}:{c2_ltr}{fr}")
-            _ensure_merged_range(ws, f"{c1_ltr}{fr + 1}:{c2_ltr}{fr + 1}")
-            for cc in range(c_start, c_end + 1):
-                ws.cell(fr, cc).border = b_bottom
+    c_start, c_end = 12, 23  # L..W: espacio único y amplio para la firma del turno actual
+    c1_ltr = ws.cell(foot_r1, c_start).column_letter
+    c2_ltr = ws.cell(foot_r1, c_end).column_letter
+    for fr in (foot_r1, foot_r2):
+        _ensure_merged_range(ws, f"{c1_ltr}{fr}:{c2_ltr}{fr}")
+        _ensure_merged_range(ws, f"{c1_ltr}{fr + 1}:{c2_ltr}{fr + 1}")
+        for cc in range(c_start, c_end + 1):
+            ws.cell(fr, cc).border = b_bottom
 
-        is_cur_turn = hoja["turno"] == t_key
-        c_ana = ws.cell(foot_r1, c_start, (analista_val if analista_val else _VOID_BLANK) if is_cur_turn else _VOID_BLANK)
-        c_ana.font = f_val if (is_cur_turn and analista_val) else f_void
-        c_ana.alignment = Alignment(horizontal="center", vertical="bottom", shrink_to_fit=True)
+    c_ana = ws.cell(foot_r1, c_start, analista_val if analista_val else _VOID_BLANK)
+    c_ana.font = f_val if analista_val else f_void
+    c_ana.alignment = Alignment(horizontal="center", vertical="bottom", shrink_to_fit=True)
 
-        c_fac = ws.cell(foot_r2, c_start, (facilitador_val if facilitador_val else _VOID_BLANK) if is_cur_turn else _VOID_BLANK)
-        c_fac.font = f_val if (is_cur_turn and facilitador_val) else f_void
-        c_fac.alignment = Alignment(horizontal="center", vertical="bottom", shrink_to_fit=True)
+    c_fac = ws.cell(foot_r2, c_start, facilitador_val if facilitador_val else _VOID_BLANK)
+    c_fac.font = f_val if facilitador_val else f_void
+    c_fac.alignment = Alignment(horizontal="center", vertical="bottom", shrink_to_fit=True)
 
-        c_ana_st = ws.cell(foot_r1 + 1, c_start, "")
-        c_fac_st = ws.cell(foot_r2 + 1, c_start, "")
-        if is_cur_turn:
-            if ana_en and not ana_inv:
-                c_ana_st.value = f"Firmado {_format_sig_short_ts(ana_en)} · {ana_hash[:8]}"
-                c_ana_st.font = f_sig_ok
-                c_ana_st.alignment = Alignment(horizontal="center", vertical="top", shrink_to_fit=True)
-                if ana_png:
-                    signatures_meta.append({
-                        "tipo": "analista",
-                        "rid": "rIdSig_analista",
-                        "png_bytes": ana_png,
-                        "col_from": c_start - 1,
-                        "col_to": c_end,
-                        "row_idx": foot_r1 - 1,
-                    })
-            elif ana_en and ana_inv:
-                c_ana_st.value = "Modificada · Re-firmar"
-                c_ana_st.font = f_sig_warn
-                c_ana_st.alignment = Alignment(horizontal="center", vertical="top", shrink_to_fit=True)
+    c_ana_st = ws.cell(foot_r1 + 1, c_start, "")
+    c_fac_st = ws.cell(foot_r2 + 1, c_start, "")
+    if ana_en and not ana_inv:
+        c_ana_st.value = f"Firmado {_format_sig_short_ts(ana_en)} · {ana_hash[:8]}"
+        c_ana_st.font = f_sig_ok
+        c_ana_st.alignment = Alignment(horizontal="center", vertical="top", shrink_to_fit=True)
+        if ana_png:
+            signatures_meta.append({
+                "tipo": "analista",
+                "rid": "rIdSig_analista",
+                "png_bytes": ana_png,
+                "col_from": c_start - 1,
+                "col_to": c_end,
+                "row_idx": foot_r1 - 1,
+            })
+    elif ana_en and ana_inv:
+        c_ana_st.value = "Modificada · Re-firmar"
+        c_ana_st.font = f_sig_warn
+        c_ana_st.alignment = Alignment(horizontal="center", vertical="top", shrink_to_fit=True)
 
-            if fac_en and not fac_inv:
-                c_fac_st.value = f"Firmado {_format_sig_short_ts(fac_en)} · {fac_hash[:8]}"
-                c_fac_st.font = f_sig_ok
-                c_fac_st.alignment = Alignment(horizontal="center", vertical="top", shrink_to_fit=True)
-                if fac_png:
-                    signatures_meta.append({
-                        "tipo": "facilitador",
-                        "rid": "rIdSig_facilitador",
-                        "png_bytes": fac_png,
-                        "col_from": c_start - 1,
-                        "col_to": c_end,
-                        "row_idx": foot_r2 - 1,
-                    })
-            elif fac_en and fac_inv:
-                c_fac_st.value = "Modificada · Re-firmar"
-                c_fac_st.font = f_sig_warn
-                c_fac_st.alignment = Alignment(horizontal="center", vertical="top", shrink_to_fit=True)
+    if fac_en and not fac_inv:
+        c_fac_st.value = f"Firmado {_format_sig_short_ts(fac_en)} · {fac_hash[:8]}"
+        c_fac_st.font = f_sig_ok
+        c_fac_st.alignment = Alignment(horizontal="center", vertical="top", shrink_to_fit=True)
+        if fac_png:
+            signatures_meta.append({
+                "tipo": "facilitador",
+                "rid": "rIdSig_facilitador",
+                "png_bytes": fac_png,
+                "col_from": c_start - 1,
+                "col_to": c_end,
+                "row_idx": foot_r2 - 1,
+            })
+    elif fac_en and fac_inv:
+        c_fac_st.value = "Modificada · Re-firmar"
+        c_fac_st.font = f_sig_warn
+        c_fac_st.alignment = Alignment(horizontal="center", vertical="top", shrink_to_fit=True)
 
     # Configurar vista, márgenes y área de impresión válidos (evita errores de paginación/cierre en Excel 2016)
     if ws.views and ws.views.sheetView:
