@@ -2136,6 +2136,7 @@
         supervisoresFirmasFull: [],
         pendientesFirmaDia: initial.pendientes_firma_dia || [],
         pendientesFirmaHoy: initial.pendientes_firma_hoy || initial.pendientes_firma_dia || [],
+        rotacionTurnos: initial.rotacion_turnos || {},
         hoja: initial.hoja || { fecha: initial.today || '', linea: 'L1', turno: 'T1', grupo: 'Grupo A' },
         today: initial.today || '',
         turnoActual: initial.turno_actual || '',
@@ -2580,7 +2581,7 @@
         $('btn-open-import-xlsx').classList.toggle('hidden', !state.canAdmin);
         $('btn-print-sheet').classList.toggle('hidden', !state.canAdmin);
         if ($('btn-open-mi-firma')) $('btn-open-mi-firma').classList.toggle('hidden', !state.canManageAllFirmas);
-        if ($('btn-pick-facilitador')) $('btn-pick-facilitador').classList.toggle('hidden', !state.canManageAllFirmas || state.isReadOnly);
+        if ($('btn-pick-facilitador')) $('btn-pick-facilitador').classList.add('hidden');
         if ($('btn-sign-analista')) $('btn-sign-analista').classList.toggle('hidden', !state.canAdmin);
         if ($('btn-sign-facilitador')) $('btn-sign-facilitador').classList.toggle('hidden', !state.canAdmin);
         $('scanner-panel').classList.toggle('hidden', state.isReadOnly);
@@ -2633,19 +2634,21 @@
 
         const pendDia = Array.isArray(state.pendientesFirmaDia) ? state.pendientesFirmaDia : [];
         const curLinea = state.hoja.linea || 'L1';
+        const rot = state.rotacionTurnos || {};
 
         document.querySelectorAll('[data-turno-btn]').forEach((btn) => {
           const tVal = btn.getAttribute('data-turno-btn');
+          const grpLbl = rot[tVal] ? ` · ${rot[tVal]}` : '';
           const isCur = tVal === curTurno && state.hoja.fecha === curToday;
           const hasUnsigned = pendDia.some((p) => p.linea === curLinea && p.turno === tVal);
           btn.classList.toggle('is-locked-shift', !isCur);
           btn.classList.toggle('is-unsigned-shift', !isCur && hasUnsigned);
           if (isCur) {
-            btn.textContent = `${tVal} ●`;
+            btn.textContent = `${tVal}${grpLbl} ●`;
           } else if (hasUnsigned) {
-            btn.textContent = `${tVal} · ⚠ Sin firma`;
+            btn.textContent = `${tVal}${grpLbl} · ⚠ Sin firma`;
           } else {
-            btn.textContent = `${tVal} · Cerrado`;
+            btn.textContent = `${tVal}${grpLbl} · Cerrado`;
           }
         });
 
@@ -2739,7 +2742,9 @@
         $('lbl-foot-t-a').textContent = h.turno;
         $('lbl-foot-t-f').textContent = h.turno;
 
-        if ($('lbl-turno-hoja')) $('lbl-turno-hoja').textContent = h.turno || 'T1';
+        const rotH = state.rotacionTurnos || {};
+        const grpTurnoH = rotH[h.turno] ? ` (${rotH[h.turno]})` : '';
+        if ($('lbl-turno-hoja')) $('lbl-turno-hoja').textContent = `${h.turno || 'T1'}${grpTurnoH}`;
         if ($('chk-view-turno-actual')) $('chk-view-turno-actual').checked = true;
 
         renderPresentaciones();
@@ -2971,6 +2976,7 @@
         if (Array.isArray(payload.supervisores_firmas)) state.supervisoresFirmas = payload.supervisores_firmas;
         if (Array.isArray(payload.pendientes_firma_dia)) state.pendientesFirmaDia = payload.pendientes_firma_dia;
         if (Array.isArray(payload.pendientes_firma_hoy)) state.pendientesFirmaHoy = payload.pendientes_firma_hoy;
+        if (payload.rotacion_turnos) state.rotacionTurnos = payload.rotacion_turnos;
         if (payload.registro_creado_id) state.lastScannedId = payload.registro_creado_id;
         sheetCache.set(`${state.hoja.fecha}|${state.hoja.linea}|${state.hoja.turno}`, payload);
         if (window.location.search) {
@@ -5030,33 +5036,33 @@
         const isFac = mode === 'facilitador';
         const roleLabel = mode === 'analista' ? 'Calidad' : 'Producción';
 
+        const myDisplayName = (state.user && (state.user.nombre || state.user.username)) || 'tu usuario';
         $('sig-dialog-title').textContent = isSupManage
-          ? 'Firmas Digitales de Supervisores'
-          : `Firmar Hoja como ${roleLabel}`;
+          ? 'Cargar Firmas de Supervisores'
+          : `Firmar Hoja como ${myDisplayName} (${roleLabel})`;
         $('sig-dialog-subtitle').textContent = isSupManage
-          ? 'Selecciona cada supervisor y dibuja o sube su firma una sola vez. Luego podrás elegirlo en Producción y su firma se aplicará automáticamente.'
-          : `Hoja ${state.hoja.linea} · ${state.hoja.turno} (${formatShortDMY(state.hoja.fecha)}) · ${state.registros.length} paleta(s). Si luego se edita una paleta, la firma se invalidará automáticamente.`;
+          ? 'Precarga la firma de cada supervisor una sola vez. Cuando cada uno inicie sesión con su cuenta, tendrá su propia firma lista automáticamente.'
+          : `Firmarás con tu sesión actual (${myDisplayName}) en ${state.hoja.linea} · ${state.hoja.turno} (${formatShortDMY(state.hoja.fecha)}).`;
         $('sig-save-default-row').classList.toggle('hidden', isSupManage);
-        $('sig-sup-picker-box').classList.toggle('hidden', !(isSupManage || (isFac && state.canManageAllFirmas)));
+        $('sig-sup-picker-box').classList.toggle('hidden', !isSupManage);
         $('btn-sig-confirm').textContent = isSupManage
           ? '✓ Guardar firma del supervisor'
-          : `✓ Confirmar firma (${mode === 'analista' ? 'Calidad' : 'Producción'})`;
+          : `✓ Confirmar firma como ${myDisplayName}`;
 
-        if (isSupManage || (isFac && state.canManageAllFirmas)) {
+        if (isSupManage) {
           await loadSupervisoresFirmas();
-          const preferred = preselectSupervisorName || (isFac ? ($('hdr-facilitador')?.value || state.hoja?.facilitador || '') : '');
-          populateSupervisorSelect(preferred);
+          populateSupervisorSelect(preselectSupervisorName || '');
         } else {
           await loadMySavedSignature();
           const savedBox = $('sig-saved-box');
           const savedLbl = $('sig-saved-label');
           const chkLbl = $('sig-save-default-row')?.querySelector('span');
-          if (chkLbl) chkLbl.textContent = 'Guardar también como mi firma predeterminada para próximos turnos';
+          if (chkLbl) chkLbl.textContent = `Guardar también como mi firma predeterminada (${myDisplayName})`;
           if (state.hasMiFirma && state.miFirmaPng) {
             savedBox.classList.remove('hidden');
-            if (savedLbl) savedLbl.textContent = 'Tienes una firma digital guardada en tu cuenta:';
+            if (savedLbl) savedLbl.textContent = `Tu firma digital guardada (${myDisplayName}):`;
             $('sig-saved-thumb').src = state.miFirmaPng;
-            $('btn-sig-use-saved').textContent = '✓ Firmar con mi firma guardada';
+            $('btn-sig-use-saved').textContent = `✓ Firmar con mi firma (${myDisplayName})`;
             $('btn-sig-use-saved').classList.remove('hidden');
             $('btn-sig-delete-saved').classList.add('hidden');
           } else {
@@ -5079,8 +5085,8 @@
       if ($('btn-sign-analista')) $('btn-sign-analista').addEventListener('click', () => openSignatureModal('analista'));
       if ($('btn-sign-facilitador')) {
         $('btn-sign-facilitador').addEventListener('click', async () => {
-          // Si es un supervisor individual con su firma ya precargada en su perfil, firma directo en 1 clic
-          if (!state.canManageAllFirmas && state.canAdmin && state.hasMiFirma) {
+          // La firma siempre está casada con el usuario de la sesión iniciada: si ya tiene firma guardada, firma en 1 clic
+          if (state.canAdmin && state.hasMiFirma) {
             const btn = $('btn-sign-facilitador');
             if (btn) btn.disabled = true;
             try {
@@ -5094,7 +5100,6 @@
                   linea: state.hoja.linea,
                   turno: state.hoja.turno,
                   tipo: 'facilitador',
-                  firmante_nombre: myName,
                 }),
               });
               applyPayload(res, false);
@@ -5102,7 +5107,7 @@
               return;
             } catch (err) {
               const msg = String(err.message || '');
-              if (!/aún no tiene una firma cargada|No tienes una firma guardada/i.test(msg)) {
+              if (!/aún no tiene una firma|No tienes una firma guardada/i.test(msg)) {
                 showToast(msg || 'No se pudo firmar la hoja.', '#dc2626');
                 return;
               }
@@ -5167,22 +5172,15 @@
             showSigErr('Dibuja tu firma, sube una foto o usa la firma guardada.');
             return;
           }
-          const supNameForFac = sigMode === 'facilitador'
-            ? (getSelectedModalSupervisorName() || ($('hdr-facilitador')?.value || '').trim())
-            : '';
+          const myNameForSign = (state.user && (state.user.nombre || state.user.username)) || '';
           const body = {
             fecha: state.hoja.fecha,
             linea: state.hoja.linea,
             turno: state.hoja.turno,
             tipo: sigMode,
-            firmante_nombre: sigMode === 'analista'
-              ? ($('hdr-analista')?.value || '')
-              : supNameForFac,
+            firmante_nombre: myNameForSign,
             guardar_como_mi_firma: Boolean($('chk-guardar-mi-firma')?.checked && customPng),
           };
-          if (sigMode === 'facilitador' && supNameForFac) {
-            body.supervisor_nombre = supNameForFac;
-          }
           if (customPng) body.firma_png = customPng;
           const idemKey = `sig-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
           const res = await apiReq('/api/cuaderno/firmar', {
@@ -5191,13 +5189,9 @@
             body: JSON.stringify(body),
           });
           if (res.has_mi_firma) state.hasMiFirma = true;
-          if (sigMode === 'facilitador' && body.guardar_como_mi_firma) {
-            state.supervisoresFirmasFull = [];
-            sheetCache.clear();
-          }
           applyPayload(res, false);
           closeSignatureModal();
-          showToast(`Hoja firmada digitalmente como ${sigMode === 'analista' ? 'Calidad' : (supNameForFac || 'Producción')} (ID ${(res.firma_hash || '').slice(0, 8)}).`, '#059669');
+          showToast(`Hoja firmada digitalmente como ${myNameForSign || (sigMode === 'analista' ? 'Calidad' : 'Producción')} (ID ${(res.firma_hash || '').slice(0, 8)}).`, '#059669');
         } catch (err) {
           showSigErr(err.message || 'No se pudo registrar la firma.');
         } finally {

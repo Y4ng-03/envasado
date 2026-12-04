@@ -78,6 +78,60 @@ def plant_now() -> datetime:
     return datetime.now(PLANT_TZ).replace(tzinfo=None)
 
 
+# Semana base (lunes 2026-11-30): Grupo A en T1, Grupo B en T2; alterna cada lunes.
+_ROTATION_REF_MONDAY_ORDINAL = datetime(2026, 11, 30).date().toordinal()
+
+
+def infer_current_turno(now_dt: Optional[datetime] = None) -> str:
+    """T1: 06:00–14:30, T2: 14:30–22:30, T3: 22:30–06:00."""
+    dt = now_dt or plant_now()
+    mins = dt.hour * 60 + dt.minute
+    if 6 * 60 <= mins < 14 * 60 + 30:
+        return "T1"
+    if 14 * 60 + 30 <= mins < 22 * 60 + 30:
+        return "T2"
+    return "T3"
+
+
+def get_weekly_group_shift_schedule(target_date: Optional[Any] = None) -> Dict[str, Any]:
+    """
+    Calcula qué grupo (Grupo A / Grupo B) corresponde a T1 y T2 en la semana de `target_date`.
+    Alterna automáticamente cada lunes:
+      - Semana par desde 2026-11-30: T1 = Grupo A, T2 = Grupo B
+      - Semana impar desde 2026-11-30: T1 = Grupo B, T2 = Grupo A
+    """
+    if target_date is None:
+        d = plant_now().date()
+    elif isinstance(target_date, datetime):
+        d = target_date.date()
+    elif isinstance(target_date, str):
+        try:
+            d = datetime.strptime(target_date[:10], "%Y-%m-%d").date()
+        except ValueError:
+            d = plant_now().date()
+    else:
+        d = target_date
+    monday_ord = d.toordinal() - d.weekday()
+    monday = datetime.fromordinal(monday_ord).date()
+    sunday = datetime.fromordinal(monday_ord + 6).date()
+    weeks_diff = (monday_ord - _ROTATION_REF_MONDAY_ORDINAL) // 7
+    a_is_t1 = (weeks_diff % 2) == 0
+    t1_group = "Grupo A" if a_is_t1 else "Grupo B"
+    t2_group = "Grupo B" if a_is_t1 else "Grupo A"
+    cur_turno = infer_current_turno()
+    return {
+        "semana_inicio": monday.strftime("%Y-%m-%d"),
+        "semana_fin": sunday.strftime("%Y-%m-%d"),
+        "T1": t1_group,
+        "T2": t2_group,
+        "T3": "",
+        "Grupo A": "T1" if a_is_t1 else "T2",
+        "Grupo B": "T2" if a_is_t1 else "T1",
+        "turno_actual": cur_turno,
+        "grupo_en_turno": t1_group if cur_turno == "T1" else (t2_group if cur_turno == "T2" else ""),
+    }
+
+
 def _now_iso() -> str:
     return plant_now().strftime("%Y-%m-%d %H:%M:%S")
 

@@ -125,46 +125,31 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         self.assertTrue(by_name["José Useche"]["firma_png"].startswith("data:image/png;base64,"))
         self.assertNotEqual(by_name["José Useche"]["firma_png"], by_name["Dany Blanco"]["firma_png"])
 
-        # 3. Firmar hoja seleccionando a José Useche (incluso sin acento) sin enviar firma_png
+        # 3. Cada supervisor inicia sesión con su propia cuenta y firma estrictamente con su sesión y firma precargada
         fecha = "2026-12-04"
-        r_sign1 = client.post(
+        jose_client = self.app.test_client()
+        jose_csrf = self._login(jose_client, "jose.useche@empresas-polar.com", "PolarPass#2026!")
+        jose_headers = {"X-CSRF-Token": jose_csrf}
+
+        r_sign1 = jose_client.post(
             "/api/cuaderno/firmar",
             json={
                 "fecha": fecha,
                 "linea": "L1",
                 "turno": "T1",
                 "tipo": "facilitador",
-                "supervisor_nombre": "Jose Useche",
             },
-            headers=headers,
+            headers=jose_headers,
         )
         self.assertEqual(r_sign1.status_code, 200)
         p1 = r_sign1.get_json()
+        self.assertEqual(p1["hoja"]["facilitador"], "José Useche")
         self.assertEqual(p1["hoja"]["firma_facilitador_por"], "José Useche")
         self.assertEqual(p1["hoja"]["firma_facilitador_img"], by_name["José Useche"]["firma_png"])
         self.assertEqual(p1["hoja"]["firma_facilitador_invalida"], 0)
-        self.assertIn("supervisores_firmas", p1)
+        self.assertIn("rotacion_turnos", p1)
 
-        # 4. Cambiar de supervisor a Dany Blanco en la misma hoja: debe actualizar nombre y firma
-        r_sign2 = client.post(
-            "/api/cuaderno/firmar",
-            json={
-                "fecha": fecha,
-                "linea": "L1",
-                "turno": "T1",
-                "tipo": "facilitador",
-                "supervisor_nombre": "Dany Blanco",
-            },
-            headers=headers,
-        )
-        self.assertEqual(r_sign2.status_code, 200)
-        p2 = r_sign2.get_json()
-        self.assertEqual(p2["hoja"]["facilitador"], "Dany Blanco")
-        self.assertEqual(p2["hoja"]["firma_facilitador_por"], "Dany Blanco")
-        self.assertEqual(p2["hoja"]["firma_facilitador_img"], by_name["Dany Blanco"]["firma_png"])
-
-        # 5. Cambiar facilitador a otro supervisor SIN firma (Saúl Colmenares):
-        #    debe limpiar la firma anterior de Dany Blanco para no mostrar una firma ajena
+        # 4. Cambiar facilitador manualmente a otro supervisor SIN firma limpia la firma anterior
         r_chg = client.patch(
             "/api/cuaderno/hoja",
             json={"fecha": fecha, "linea": "L1", "turno": "T1", "facilitador": "Saúl Colmenares"},
@@ -177,7 +162,7 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         self.assertEqual(p_chg["hoja"]["firma_facilitador_en"], "")
         self.assertEqual(p_chg["hoja"]["firma_facilitador_img"], "")
 
-        # 6. Registrar una paleta en la hoja activa y verificar que aparece en pendientes-firma hasta firmarse
+        # 5. Registrar una paleta en la hoja activa y verificar que aparece en pendientes-firma hasta firmarse
         import cuaderno_envases as ce
 
         today_s = ce._today_ymd()
@@ -201,17 +186,16 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         pend_list = r_pend.get_json()["pendientes"]
         self.assertTrue(any(p["linea"] == "L1" and p["turno"] == turno_s for p in pend_list))
 
-        # Firmar esa hoja con José Useche y comprobar que sale de pendientes-firma
-        r_sign_today = client.post(
+        # José Useche firma con su sesión y la hoja sale de pendientes-firma
+        r_sign_today = jose_client.post(
             "/api/cuaderno/firmar",
             json={
                 "fecha": today_s,
                 "linea": "L1",
                 "turno": turno_s,
                 "tipo": "facilitador",
-                "supervisor_nombre": "José Useche",
             },
-            headers=headers,
+            headers=jose_headers,
         )
         self.assertEqual(r_sign_today.status_code, 200)
         r_pend2 = client.get(f"/api/cuaderno/pendientes-firma?fecha={today_s}")
@@ -219,7 +203,7 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         pend_list2 = r_pend2.get_json()["pendientes"]
         self.assertFalse(any(p["linea"] == "L1" and p["turno"] == turno_s for p in pend_list2))
 
-        # 7. Eliminar la firma de Dany Blanco y verificar error claro al intentar firmar sin firma
+        # 6. Admin sin firma propia cargada recibe error claro (no usa firma de otro supervisor)
         r_del = client.delete(
             "/api/cuaderno/firmas-supervisores",
             json={"nombre": "Dany Blanco"},
@@ -233,12 +217,22 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
                 "linea": "L1",
                 "turno": "T2",
                 "tipo": "facilitador",
-                "supervisor_nombre": "Dany Blanco",
             },
             headers=headers,
         )
         self.assertEqual(r_sign_missing.status_code, 400)
-        self.assertIn("aún no tiene una firma cargada", r_sign_missing.get_json()["error"])
+        self.assertIn("aún no tiene una firma guardada", r_sign_missing.get_json()["error"])
+
+        # 7. Verificar rotación semanal Grupo A / Grupo B (esta semana A=T1/B=T2, próximo lunes B=T1/A=T2)
+        rot_sem1 = db_compat.get_weekly_group_shift_schedule("2026-12-04")
+        self.assertEqual(rot_sem1["T1"], "Grupo A")
+        self.assertEqual(rot_sem1["T2"], "Grupo B")
+        rot_sem2 = db_compat.get_weekly_group_shift_schedule("2026-12-07")
+        self.assertEqual(rot_sem2["T1"], "Grupo B")
+        self.assertEqual(rot_sem2["T2"], "Grupo A")
+        rot_sem3 = db_compat.get_weekly_group_shift_schedule("2026-12-14")
+        self.assertEqual(rot_sem3["T1"], "Grupo A")
+        self.assertEqual(rot_sem3["T2"], "Grupo B")
 
         # 8. Cuando José Useche inicia sesión con su propia cuenta de supervisor:
         #    - Ya tiene su firma precargada automáticamente en /api/cuaderno/mi-firma

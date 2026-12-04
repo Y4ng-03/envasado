@@ -32,7 +32,14 @@ except ImportError:  # pragma: no cover
     _PILImage = None
     _PILImageOps = None
 
-from db_compat import get_db, get_user_signature, plant_now, registrar_auditoria, set_user_signature
+from db_compat import (
+    get_db,
+    get_user_signature,
+    get_weekly_group_shift_schedule,
+    plant_now,
+    registrar_auditoria,
+    set_user_signature,
+)
 from observabilidad import compute_etag, etag_matches
 from seguridad import (
     ROLES_CUADERNO_ADMIN,
@@ -1265,12 +1272,14 @@ def _ensure_or_load_hoja(
 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
     hoja_id = make_hoja_id(fecha, linea, turno)
     row = conn.execute("SELECT * FROM cuaderno_hojas WHERE id = ?", (hoja_id,)).fetchone()
-    pizarra_info = resolve_pizarra_link(conn, linea, row["grupo"] if row else "")
+    rotacion_sem = get_weekly_group_shift_schedule(fecha)
+    grupo_por_turno = rotacion_sem.get(turno) or ""
+    pizarra_info = resolve_pizarra_link(conn, linea, (row["grupo"] if row else "") or grupo_por_turno)
 
     if not row:
         cfg = LINEA_DEFAULTS.get(linea, LINEA_DEFAULTS["L1"])
         now_s = _now_iso()
-        grupo_ini = pizarra_info["grupo_activo"] or "Grupo A"
+        grupo_ini = grupo_por_turno or pizarra_info["grupo_activo"] or "Grupo A"
         op_ini = pizarra_info["operador_sugerido"] or ""
         rel_ini = pizarra_info["relevo_sugerido"] or ""
         fac_ini = ""
@@ -1519,6 +1528,7 @@ def build_cuaderno_payload(
         "supervisores_firmas": _list_supervisores_con_firmas(conn, include_png=False),
         "pendientes_firma_dia": _get_pendientes_firma_dia(conn, fecha),
         "pendientes_firma_hoy": _get_pendientes_firma_dia(conn, today_now),
+        "rotacion_turnos": get_weekly_group_shift_schedule(fecha),
         "server_time": _now_iso(),
         "hora_planta": plant_now().strftime("%H:%M:%S"),
         "today": today_now,
@@ -3326,18 +3336,8 @@ def create_cuaderno_blueprint(
             return jsonify({"error": "Tipo de firma inválido. Usa 'facilitador' o 'analista'."}), 400
 
         actor = actor_fn(data)
-        rol = str(user.get("rol") or "").strip().lower()
-        can_sign_others = rol in ("admin", "gerencia")
-        if tipo == "facilitador" and not can_sign_others:
-            # Cada supervisor con su propio usuario firma únicamente con su identidad y firma precargada
-            supervisor_nombre = ""
-            firmante_nombre = _clean_str(user.get("nombre") or actor, 80) or actor
-        else:
-            supervisor_nombre = _clean_str(data.get("supervisor_nombre") or "", 80)
-            firmante_nombre = _clean_str(
-                supervisor_nombre or data.get("firmante_nombre") or user.get("nombre") or actor,
-                80,
-            ) or actor
+        # La firma siempre está estrictamente casada con el usuario de la sesión iniciada
+        firmante_nombre = _clean_str(user.get("nombre") or user.get("username") or actor, 80) or actor
         raw_png = str(data.get("firma_png") or "").strip()
         guardar_como_mi_firma = bool(data.get("guardar_como_mi_firma"))
 
@@ -3348,29 +3348,27 @@ def create_cuaderno_blueprint(
         else:
             sig_png = ""
             with get_db() as conn:
-                if tipo == "facilitador" and firmante_nombre:
+                if uid:
+                    sig_png = get_user_signature(conn, uid)
+                if not sig_png and firmante_nombre:
                     canon_name, sup_png = _get_supervisor_signature(conn, firmante_nombre)
                     if sup_png:
                         sig_png = sup_png
                         if canon_name:
                             firmante_nombre = canon_name
-                if not sig_png and uid and not supervisor_nombre:
-                    sig_png = get_user_signature(conn, uid)
             if not sig_png:
-                if tipo == "facilitador" and (supervisor_nombre or firmante_nombre):
-                    return jsonify({
-                        "error": f"El supervisor '{firmante_nombre}' aún no tiene una firma cargada. Cárgala en 'Cargar firmas' o dibújala ahora.",
-                        "needs_signature": True,
-                    }), 400
-                return jsonify({"error": "No tienes una firma guardada. Dibuja tu firma o sube una foto para firmar esta hoja."}), 400
+                return jsonify({
+                    "error": f"Tu usuario ({firmante_nombre}) aún no tiene una firma guardada. Dibújala o súbela ahora.",
+                    "needs_signature": True,
+                }), 400
 
         with db_lock:
             with get_db() as conn:
                 if guardar_como_mi_firma and raw_png:
-                    if tipo == "facilitador" and firmante_nombre:
-                        _set_supervisor_signature(conn, firmante_nombre, "Supervisor", sig_png, actor)
-                    elif uid:
+                    if uid:
                         set_user_signature(conn, uid, sig_png)
+                    if firmante_nombre:
+                        _set_supervisor_signature(conn, firmante_nombre, str(user.get("cargo") or "Supervisor"), sig_png, actor)
                 hoja, _ = _ensure_or_load_hoja(conn, fecha, linea, turno, actor, create_if_missing=True)
                 hoja_id = hoja["id"]
                 regs = [
@@ -3390,10 +3388,7 @@ def create_cuaderno_blueprint(
                 now_s = _now_iso()
 
                 if tipo == "facilitador":
-                    if can_sign_others:
-                        fac_name = _clean_str(supervisor_nombre or data.get("firmante_nombre") or hoja.get("facilitador") or firmante_nombre, 80) or firmante_nombre
-                    else:
-                        fac_name = firmante_nombre
+                    fac_name = firmante_nombre
                     conn.execute(
                         """
                         UPDATE cuaderno_hojas
@@ -3410,7 +3405,7 @@ def create_cuaderno_blueprint(
                         (fac_name, firmante_nombre, now_s, sig_hash, sig_png, now_s, actor, hoja_id),
                     )
                 else:
-                    ana_name = _clean_str(data.get("firmante_nombre") or hoja.get("analista_calidad") or firmante_nombre, 80) or firmante_nombre
+                    ana_name = firmante_nombre
                     conn.execute(
                         """
                         UPDATE cuaderno_hojas

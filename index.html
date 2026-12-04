@@ -5347,17 +5347,32 @@
         const todosOnly = appState.groupFilter === 'ALL' && grupos.length > 0;
         document.body.classList.toggle('view-only-todos', todosOnly);
 
+        const rot = appState.rotacionTurnos || {};
+        const grupoEnTurno = rot.grupo_en_turno || '';
+        const turnoActual = rot.turno_actual || '';
+
         const pillsHtml = ['ALL', ...grupos]
           .map((g) => {
             const active = appState.groupFilter === g ? 'active' : '';
-            const label = g === 'ALL' ? 'Todos' : g;
-            return `<button type="button" data-group-filter="${escapeHtml(g)}" class="filter-pill ${active}">${escapeHtml(label)}</button>`;
+            if (g === 'ALL') {
+              return `<button type="button" data-group-filter="ALL" class="filter-pill ${active}">Todos</button>`;
+            }
+            const turnoDelGrupo = rot[g] ? ` · ${rot[g]}` : '';
+            const enTurnoDot = grupoEnTurno && g === grupoEnTurno
+              ? ' <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#10b981;margin-left:3px;vertical-align:middle;" title="Grupo actualmente en turno"></span>'
+              : '';
+            return `<button type="button" data-group-filter="${escapeHtml(g)}" class="filter-pill ${active}">${escapeHtml(g + turnoDelGrupo)}${enTurnoDot}</button>`;
           })
           .join('');
+        const shiftLivePill = grupoEnTurno && turnoActual
+          ? `<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;font-size:11px;font-weight:800;white-space:nowrap;">● En turno ahora: ${escapeHtml(turnoActual)} (${escapeHtml(grupoEnTurno)})</span>`
+          : (turnoActual === 'T3'
+              ? `<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;font-size:11px;font-weight:700;white-space:nowrap;">Turno actual: T3</span>`
+              : '');
         const viewOnlyPill = todosOnly
           ? `<span class="todos-readonly-pill">👁️ Solo lectura · Elige Grupo A/B</span>`
           : '';
-        groupFilterBarEl.innerHTML = pillsHtml + viewOnlyPill;
+        groupFilterBarEl.innerHTML = pillsHtml + shiftLivePill + viewOnlyPill;
 
         colVisibilityBarEl.innerHTML = COLUMN_ORDER.map((col) => {
           const cfg = CONFIG_COLUMNAS[col];
@@ -6744,6 +6759,7 @@
           appState.serverClockOffsetMs = payload.server_epoch_ms - Date.now();
         }
         if (payload.today) appState.lastCheckedDate = payload.today;
+        if (payload.rotacion_turnos) appState.rotacionTurnos = payload.rotacion_turnos;
         if (payload.proximo_cierre_semanal) appState.proximoCierreSemanal = payload.proximo_cierre_semanal;
         if (Array.isArray(payload.historial)) {
           appState.historial = payload.historial;

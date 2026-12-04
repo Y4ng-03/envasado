@@ -763,46 +763,34 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             self.assertEqual(r_board.status_code, 200)
             b = r_board.get_json()
 
-        # Todas las columnas de líneas y barras superiores en 0
-        for col in app_module.COLUMNAS_TABLERO:
-            self.assertEqual(b["tablero"][col], [], f"La columna {col} debió quedar en 0 tras viernes 23:30")
-        self.assertEqual(b["supervision"], [])
-        self.assertEqual(b["mantenimiento"], [])
-        self.assertEqual(b["resumen"]["en_lineas"], 0)
-        self.assertEqual(b["resumen"]["supervision"], 0)
-        self.assertEqual(b["resumen"]["mantenimiento"], 0)
+        # Las rotaciones/asignaciones de la pizarra se conservan intactas tras viernes 23:30 (solo se archiva respaldo)
+        self.assertTrue(any(o["id"] == op_l1 for o in b["tablero"]["L1"]))
+        self.assertTrue(any(o["id"] == op_sup_id for o in b["supervision"]))
+        self.assertTrue(any(o["id"] == op_mant_id for o in b["mantenimiento"]))
+        self.assertGreaterEqual(b["resumen"]["en_lineas"], 1)
 
-        # Activos volvieron a POOL en estado 'normal' sin cambio_grupo
-        pool_map = {o["id"]: o for o in b["pool"]}
-        self.assertEqual(pool_map[op_l1]["estado"], "normal")
-        self.assertEqual(pool_map[op_cambio_id]["estado"], "normal")
-        self.assertEqual(pool_map[op_cambio_id]["cambio_grupo"], "")
-        self.assertEqual(pool_map[op_sup_id]["tipo_personal"], "supervision")
-        self.assertEqual(pool_map[op_mant_id]["tipo_personal"], "mantenimiento")
-
-        # Vacaciones, ausencias, licencias y vacaciones programadas a futuro conservadas
-        self.assertEqual(pool_map[op_vac_id]["estado"], "vacaciones")
-        self.assertEqual(pool_map[op_vac_id]["vacaciones_fin"], "2026-12-10")
-        self.assertEqual(pool_map[op_vac_id]["nota_estado"], "Vacaciones anuales")
-        self.assertEqual(pool_map[op_aus_id]["estado"], "ausente")
-        self.assertEqual(pool_map[op_aus_id]["nota_estado"], "Reposo médico")
-        self.assertEqual(pool_map[op_lic_id]["estado"], "licencia")
-        self.assertEqual(pool_map[op_lic_id]["nota_estado"], "Permiso")
-        self.assertEqual(pool_map[op_fut_id]["vacaciones_inicio"], "2026-12-15")
-        self.assertEqual(pool_map[op_fut_id]["nota_estado"], "Programadas dic")
+        # Vacaciones, ausencias, licencias y vacaciones programadas a futuro también conservadas
+        all_map = {o["id"]: o for o in b["pool"]}
+        for col_items in b["tablero"].values():
+            for o in col_items:
+                all_map[o["id"]] = o
+        self.assertEqual(all_map[op_vac_id]["estado"], "vacaciones")
+        self.assertEqual(all_map[op_vac_id]["vacaciones_fin"], "2026-12-10")
+        self.assertEqual(all_map[op_vac_id]["nota_estado"], "Vacaciones anuales")
+        self.assertEqual(all_map[op_aus_id]["estado"], "ausente")
+        self.assertEqual(all_map[op_aus_id]["nota_estado"], "Reposo médico")
+        self.assertEqual(all_map[op_lic_id]["estado"], "licencia")
+        self.assertEqual(all_map[op_lic_id]["nota_estado"], "Permiso")
+        self.assertEqual(all_map[op_fut_id]["vacaciones_inicio"], "2026-12-15")
+        self.assertEqual(all_map[op_fut_id]["nota_estado"], "Programadas dic")
 
         self.assertTrue(any("Cierre semanal automático" in h["descripcion"] for h in b["historial"]))
 
-        # Si el domingo/lunes arman de nuevo una línea, no se vuelve a borrar hasta el próximo viernes 23:30
-        self.client.post(
-            "/api/asignaciones/mover",
-            json={"operador_id": op_l1, "destino": "L1", "posicion": 0},
-            headers={"X-CSRF-Token": csrf},
-        )
+        # El lunes siguiente las rotaciones siguen exactamente ahí sin borrarse
         with patch.object(app_module, "plant_now", return_value=datetime(2026, 11, 30, 7, 0, 0)):
             app_module.invalidate_board_cache()
             r_mon = self.client.get("/api/tablero").get_json()
-        self.assertEqual(len(r_mon["tablero"]["L1"]), 1)
+        self.assertTrue(any(o["id"] == op_l1 for o in r_mon["tablero"]["L1"]))
         self.assertEqual(r_mon["tablero"]["L1"][0]["id"], op_l1)
 
     def test_cross_turn_swap_and_pass_to_pool_and_ui_updates(self):

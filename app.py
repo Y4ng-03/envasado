@@ -42,6 +42,7 @@ from db_compat import (
     get_db,
     get_sqlite_path,
     get_user_auth_state,
+    get_weekly_group_shift_schedule,
     init_auth_tables,
     invalidate_user_auth_cache,
     is_postgres,
@@ -1565,8 +1566,10 @@ def capture_board_snapshot(
 
 
 def _perform_weekly_board_reset(conn: Any, cutoff_str: str, now_str: str) -> None:
-    """Vacía todas las líneas y barras de turno dejando a activos disponibles en POOL (0) y conservando vacaciones/ausencias/licencias."""
-    # Archivar automáticamente la alineación de la semana antes de poner las líneas en 0
+    """
+    Cierre semanal de viernes (11:30 PM): archiva automáticamente el respaldo histórico
+    de la semana en el Calendario SIN borrar ni vaciar las rotaciones/asignaciones de la pizarra.
+    """
     capture_board_snapshot(
         conn,
         fecha_str=cutoff_str[:10],
@@ -1574,47 +1577,6 @@ def _perform_weekly_board_reset(conn: Any, cutoff_str: str, now_str: str) -> Non
         actor="Cierre Semanal",
         force_if_empty=False,
     )
-    board_count_row = conn.execute(
-        "SELECT COUNT(*) AS c FROM operadores WHERE columna != 'POOL' AND estado NOT IN ('vacaciones', 'ausente', 'licencia')"
-    ).fetchone()
-    states_count_row = conn.execute(
-        "SELECT COUNT(*) AS c FROM operadores WHERE estado IN ('relevo', 'cambio_turno') OR prevenido_hasta != ''"
-    ).fetchone()
-
-    conn.execute(
-        "UPDATE operadores SET columna = 'POOL', updated_at = ? WHERE estado IN ('vacaciones', 'ausente', 'licencia') AND columna != 'POOL'",
-        (now_str,),
-    )
-    conn.execute(
-        """
-        UPDATE operadores
-        SET columna_origen = CASE
-                WHEN columna IN ('L1','L2','L3','L4','RELEVO','SIAT','MONTACARGAS') THEN columna
-                ELSE columna_origen
-            END,
-            columna = 'POOL',
-            estado = CASE WHEN estado IN ('relevo', 'cambio_turno') THEN 'normal' ELSE estado END,
-            cambio_grupo = '',
-            nota_estado = CASE
-                WHEN vacaciones_inicio != '' OR vacaciones_fin != '' THEN nota_estado
-                ELSE ''
-            END,
-            prevenido_hasta = '',
-            prevenido_motivo = '',
-            updated_at = ?,
-            updated_by = 'Cierre Semanal'
-        WHERE estado NOT IN ('vacaciones', 'ausente', 'licencia')
-          AND (
-              columna != 'POOL'
-              OR estado IN ('relevo', 'cambio_turno')
-              OR cambio_grupo != ''
-              OR prevenido_hasta != ''
-              OR prevenido_motivo != ''
-          )
-        """,
-        (now_str,),
-    )
-    reindex_column(conn, "POOL")
     conn.execute(
         """
         INSERT INTO config_meta (key, value) VALUES (?, ?)
@@ -1622,16 +1584,10 @@ def _perform_weekly_board_reset(conn: Any, cutoff_str: str, now_str: str) -> Non
         """,
         (WEEKLY_RESET_META_KEY, cutoff_str),
     )
-
-    released_count = int((board_count_row["c"] if board_count_row else 0) or 0)
-    reset_states = int((states_count_row["c"] if states_count_row else 0) or 0)
-    if released_count > 0 or reset_states > 0:
-        msg = (
-            f"Cierre semanal automático (viernes 11:30 PM): pizarra puesta en 0 "
-            f"({released_count} trabajador(es) pasaron a Disponible); vacaciones, ausencias y licencias conservadas."
-        )
-    else:
-        msg = "Cierre semanal automático (viernes 11:30 PM): pizarra en 0 verificada; vacaciones, ausencias y licencias conservadas."
+    msg = (
+        "Cierre semanal automático (viernes 11:30 PM): respaldo histórico archivado; "
+        "las rotaciones y asignaciones de la pizarra se conservan intactas."
+    )
     log_event(conn, msg, "Sistema", "sistema")
 
 
@@ -2020,6 +1976,7 @@ def build_state_payload(conn: Any, sync_vacations: bool = True) -> Dict[str, Any
         "server_epoch_ms": int(time.time() * 1000),
         "plant_tz_suffix": PLANT_TZ_ISO_SUFFIX,
         "today": today_str,
+        "rotacion_turnos": get_weekly_group_shift_schedule(now_dt.date()),
         "proximo_cierre_semanal": next_friday_reset_cutoff(now_dt).strftime("%Y-%m-%d %H:%M"),
     }
 
