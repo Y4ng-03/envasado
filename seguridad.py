@@ -1481,7 +1481,7 @@ def init_seguridad(app) -> None:
             return jsonify({"error": "El desafío biométrico expiró. Intenta nuevamente."}), 400
         data = request.get_json(silent=True) or {}
         cred_payload = data.get("credential") if isinstance(data.get("credential"), dict) else data
-        next_url = _next_url_segura(data.get("next") or "/")
+        next_url = next_url_seguro(data.get("next") or "/")
         cred_id_b64 = str(cred_payload.get("id") or cred_payload.get("rawId") or "").strip()
         if not cred_id_b64:
             _registrar_fallo(_login_fallos_ip, ip)
