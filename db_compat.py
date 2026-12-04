@@ -598,7 +598,7 @@ def list_passkey_ids_for_username(conn: CompatConnection, username: str) -> List
         """
         SELECT p.credential_id, p.transports
         FROM user_passkeys p
-        JOIN usuarios u ON u.id = p.user_id
+        JOIN usuarios u ON CAST(u.id AS TEXT) = p.user_id
         WHERE LOWER(u.username) = ? AND u.activo = 1
         """,
         (uname,),
@@ -613,9 +613,9 @@ def get_passkey_with_user(conn: CompatConnection, credential_id: str) -> Optiona
     row = conn.execute(
         """
         SELECT p.credential_id, p.user_id, p.public_key, p.sign_count, p.device_name,
-               u.username, u.nombre, u.rol, u.cargo, u.activo, COALESCE(u.session_version, 1) AS session_version
+               u.id AS uid, u.username, u.nombre, u.rol, u.cargo, u.activo, COALESCE(u.session_version, 1) AS session_version
         FROM user_passkeys p
-        JOIN usuarios u ON u.id = p.user_id
+        JOIN usuarios u ON CAST(u.id AS TEXT) = p.user_id
         WHERE p.credential_id = ? AND u.activo = 1
         LIMIT 1
         """,
@@ -630,7 +630,7 @@ def get_passkey_with_user(conn: CompatConnection, credential_id: str) -> Optiona
         "sign_count": int(row["sign_count"] or 0),
         "device_name": str(row["device_name"] or ""),
         "user": {
-            "id": str(row["user_id"]),
+            "id": int(row["uid"]),
             "username": str(row["username"]),
             "nombre": str(row["nombre"]),
             "rol": str(row["rol"]),
@@ -648,7 +648,7 @@ def update_passkey_usage(conn: CompatConnection, credential_id: str, new_sign_co
     )
     conn.execute(
         "UPDATE usuarios SET ultimo_login = ? WHERE id = ?",
-        (ts, str(user_id)),
+        (ts, int(user_id)),
     )
 
 
