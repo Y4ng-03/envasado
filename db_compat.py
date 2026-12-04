@@ -47,6 +47,7 @@ _ALLOWED_PRAGMA_SQL: Dict[str, str] = {
     "cuaderno_hojas": "PRAGMA table_info(cuaderno_hojas)",
     "cuaderno_registros": "PRAGMA table_info(cuaderno_registros)",
     "cuaderno_firmas_supervisores": "PRAGMA table_info(cuaderno_firmas_supervisores)",
+    "user_passkeys": "PRAGMA table_info(user_passkeys)",
 }
 
 PASSWORD_HASH_METHOD = "scrypt:32768:8:1"
@@ -500,6 +501,21 @@ def init_auth_tables(conn: CompatConnection) -> None:
                 )
                 """
             )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS user_passkeys (
+                credential_id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                public_key TEXT NOT NULL,
+                sign_count INTEGER NOT NULL DEFAULT 0,
+                transports TEXT NOT NULL DEFAULT '',
+                device_name TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                last_used_at TEXT NOT NULL DEFAULT ''
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_user_passkeys_user_id ON user_passkeys (user_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_usuarios_activo_username ON usuarios (activo, username)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_auditoria_evento_id ON auditoria_seguridad (evento, id DESC)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_auditoria_usuario_id ON auditoria_seguridad (usuario, id DESC)")
@@ -514,6 +530,134 @@ def ensure_auth_tables_ready() -> None:
         return
     with get_db() as conn:
         init_auth_tables(conn)
+
+
+def save_user_passkey(
+    conn: CompatConnection,
+    user_id: str,
+    credential_id: str,
+    public_key_b64: str,
+    sign_count: int = 0,
+    transports: str = "",
+    device_name: str = "",
+) -> None:
+    ts = _now_iso()
+    conn.execute(
+        """
+        INSERT INTO user_passkeys (credential_id, user_id, public_key, sign_count, transports, device_name, created_at, last_used_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (credential_id) DO UPDATE SET
+            user_id = EXCLUDED.user_id,
+            public_key = EXCLUDED.public_key,
+            sign_count = EXCLUDED.sign_count,
+            transports = EXCLUDED.transports,
+            device_name = EXCLUDED.device_name,
+            last_used_at = EXCLUDED.last_used_at
+        """,
+        (
+            str(credential_id),
+            str(user_id),
+            str(public_key_b64),
+            int(sign_count or 0),
+            str(transports or "")[:120],
+            str(device_name or "Dispositivo biométrico")[:80],
+            ts,
+            ts,
+        ),
+    )
+
+
+def list_user_passkeys(conn: CompatConnection, user_id: str) -> List[Dict[str, Any]]:
+    rows = conn.execute(
+        """
+        SELECT credential_id, device_name, transports, sign_count, created_at, last_used_at
+        FROM user_passkeys
+        WHERE user_id = ?
+        ORDER BY created_at DESC
+        """,
+        (str(user_id),),
+    ).fetchall()
+    return [
+        {
+            "credential_id": str(r["credential_id"]),
+            "device_name": str(r["device_name"] or "Dispositivo biométrico"),
+            "transports": str(r["transports"] or ""),
+            "sign_count": int(r["sign_count"] or 0),
+            "created_at": str(r["created_at"] or ""),
+            "last_used_at": str(r["last_used_at"] or ""),
+        }
+        for r in rows
+    ]
+
+
+def list_passkey_ids_for_username(conn: CompatConnection, username: str) -> List[Dict[str, Any]]:
+    uname = str(username or "").strip().lower()
+    if not uname:
+        return []
+    rows = conn.execute(
+        """
+        SELECT p.credential_id, p.transports
+        FROM user_passkeys p
+        JOIN usuarios u ON u.id = p.user_id
+        WHERE LOWER(u.username) = ? AND u.activo = 1
+        """,
+        (uname,),
+    ).fetchall()
+    return [
+        {"credential_id": str(r["credential_id"]), "transports": str(r["transports"] or "")}
+        for r in rows
+    ]
+
+
+def get_passkey_with_user(conn: CompatConnection, credential_id: str) -> Optional[Dict[str, Any]]:
+    row = conn.execute(
+        """
+        SELECT p.credential_id, p.user_id, p.public_key, p.sign_count, p.device_name,
+               u.username, u.nombre, u.rol, u.cargo, u.activo, COALESCE(u.session_version, 1) AS session_version
+        FROM user_passkeys p
+        JOIN usuarios u ON u.id = p.user_id
+        WHERE p.credential_id = ? AND u.activo = 1
+        LIMIT 1
+        """,
+        (str(credential_id),),
+    ).fetchone()
+    if not row:
+        return None
+    return {
+        "credential_id": str(row["credential_id"]),
+        "user_id": str(row["user_id"]),
+        "public_key": str(row["public_key"]),
+        "sign_count": int(row["sign_count"] or 0),
+        "device_name": str(row["device_name"] or ""),
+        "user": {
+            "id": str(row["user_id"]),
+            "username": str(row["username"]),
+            "nombre": str(row["nombre"]),
+            "rol": str(row["rol"]),
+            "cargo": str(row["cargo"] or ""),
+            "session_version": int(row["session_version"] or 1),
+        },
+    }
+
+
+def update_passkey_usage(conn: CompatConnection, credential_id: str, new_sign_count: int, user_id: str) -> None:
+    ts = _now_iso()
+    conn.execute(
+        "UPDATE user_passkeys SET sign_count = ?, last_used_at = ? WHERE credential_id = ?",
+        (int(new_sign_count or 0), ts, str(credential_id)),
+    )
+    conn.execute(
+        "UPDATE usuarios SET ultimo_login = ? WHERE id = ?",
+        (ts, str(user_id)),
+    )
+
+
+def delete_user_passkey(conn: CompatConnection, user_id: str, credential_id: str) -> bool:
+    cur = conn.execute(
+        "DELETE FROM user_passkeys WHERE user_id = ? AND credential_id = ?",
+        (str(user_id), str(credential_id)),
+    )
+    return bool(cur.rowcount)
 
 
 def upsert_user(

@@ -233,6 +233,60 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         self.assertEqual(r_sign_missing.status_code, 400)
         self.assertIn("aún no tiene una firma cargada", r_sign_missing.get_json()["error"])
 
+    def test_corporate_email_user_and_webauthn_passkey_options(self) -> None:
+        # Crear usuario con correo corporativo de Empresas Polar
+        with db_compat.get_db() as conn:
+            db_compat.upsert_user(
+                conn,
+                "jose.useche@empresas-polar.com",
+                "PolarPass#2026!",
+                "José Useche",
+                rol="supervisor",
+            )
+
+        client = self.app.test_client()
+        # Sin sesión, /api/auth/passkeys requiere autenticación
+        self.assertEqual(client.get("/api/auth/passkeys").status_code, 401)
+
+        # Login normal con correo corporativo
+        csrf = self._login(client, "jose.useche@empresas-polar.com", "PolarPass#2026!")
+        headers = {"X-CSRF-Token": csrf}
+
+        # Listar passkeys del usuario
+        r_list = client.get("/api/auth/passkeys")
+        self.assertEqual(r_list.status_code, 200)
+        self.assertTrue(r_list.get_json()["webauthn_enabled"])
+        self.assertEqual(r_list.get_json()["passkeys"], [])
+
+        # Generar opciones de registro biométrico (plataforma + residentKey + userVerification required)
+        r_reg = client.post("/api/auth/passkeys/register/options", json={}, headers=headers)
+        self.assertEqual(r_reg.status_code, 200)
+        opts = r_reg.get_json()
+        self.assertEqual(opts["user"]["name"], "jose.useche@empresas-polar.com")
+        self.assertEqual(opts["authenticatorSelection"]["authenticatorAttachment"], "platform")
+        self.assertEqual(opts["authenticatorSelection"]["userVerification"], "required")
+        self.assertEqual(opts["authenticatorSelection"]["residentKey"], "required")
+
+        # En un cliente sin sesión (pantalla de login), opciones de login biométrico funcionan con login_csrf
+        anon = self.app.test_client()
+        r_login_page = anon.get("/login")
+        self.assertEqual(r_login_page.status_code, 200)
+        html = r_login_page.get_data(as_text=True)
+        self.assertIn("btn-biometric-login", html)
+        marker = 'name="csrf_token" value="'
+        start = html.find(marker) + len(marker)
+        login_csrf = html[start : html.find('"', start)]
+
+        r_auth_opt = anon.post(
+            "/api/auth/passkeys/login/options",
+            json={},
+            headers={"X-CSRF-Token": login_csrf},
+        )
+        self.assertEqual(r_auth_opt.status_code, 200)
+        auth_opts = r_auth_opt.get_json()
+        self.assertTrue(auth_opts.get("challenge"))
+        self.assertEqual(auth_opts.get("userVerification"), "required")
+
 
 if __name__ == "__main__":
     unittest.main()

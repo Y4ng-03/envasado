@@ -3263,6 +3263,9 @@
                 <button id="btn-manage-users" type="button" data-icon="◎" class="topbar-more-item hidden">
                   <span>Usuarios y Roles</span>
                 </button>
+                <button id="btn-activate-biometria" type="button" data-icon="🔐" class="topbar-more-item hidden">
+                  <span>Activar Huella / Face ID</span>
+                </button>
                 <hr />
                 <form method="POST" action="/logout" style="margin:0;">
                   <input type="hidden" name="csrf_token" class="csrf-token-input" value="__CSRF_TOKEN__" />
@@ -4095,8 +4098,8 @@
         <form id="form-save-usuario" style="background:var(--surface-alt);border:1px solid var(--hairline);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px;">
           <div class="grid-2" style="gap:8px;">
             <div>
-              <label for="user-form-username" class="form-label">Usuario (login)</label>
-              <input id="user-form-username" type="text" required maxlength="64" class="form-control" style="background:#fff;" placeholder="Ej. mant_sup o sup_jefe" />
+              <label for="user-form-username" class="form-label">Correo corporativo o usuario</label>
+              <input id="user-form-username" type="text" required maxlength="120" class="form-control" style="background:#fff;" placeholder="Ej. nombre.apellido@empresas-polar.com" />
             </div>
             <div>
               <label for="user-form-nombre" class="form-label">Nombre visible</label>
@@ -10403,6 +10406,70 @@
 
       setTimeout(checkCuadernoPendingSignatures, 2000);
       setInterval(checkCuadernoPendingSignatures, 5 * 60 * 1000);
+
+      // Activación rápida de acceso biométrico (Huella / Face ID) desde la Pizarra
+      const btnBioPizarra = document.getElementById('btn-activate-biometria');
+      if (window.PublicKeyCredential && btnBioPizarra) {
+        btnBioPizarra.classList.remove('hidden');
+        const _b64uToBuf = (b64u) => {
+          const pad = '='.repeat((4 - (b64u.length % 4)) % 4);
+          const bin = atob((b64u + pad).replace(/-/g, '+').replace(/_/g, '/'));
+          const arr = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i);
+          return arr.buffer;
+        };
+        const _bufToB64u = (buf) => {
+          const bytes = new Uint8Array(buf);
+          let s = '';
+          for (let i = 0; i < bytes.length; i += 1) s += String.fromCharCode(bytes[i]);
+          return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        };
+        btnBioPizarra.addEventListener('click', async () => {
+          try {
+            const optData = await apiRequest('/api/auth/passkeys/register/options', { method: 'POST', body: '{}' });
+            const publicKey = {
+              challenge: _b64uToBuf(optData.challenge),
+              rp: optData.rp,
+              user: { id: _b64uToBuf(optData.user.id), name: optData.user.name, displayName: optData.user.displayName },
+              pubKeyCredParams: optData.pubKeyCredParams,
+              timeout: optData.timeout || 60000,
+              attestation: optData.attestation || 'none',
+              authenticatorSelection: optData.authenticatorSelection,
+            };
+            if (Array.isArray(optData.excludeCredentials) && optData.excludeCredentials.length) {
+              publicKey.excludeCredentials = optData.excludeCredentials.map((c) => ({
+                type: c.type || 'public-key',
+                id: _b64uToBuf(c.id),
+                transports: c.transports,
+              }));
+            }
+            const cred = await navigator.credentials.create({ publicKey });
+            if (!cred) return;
+            const payload = {
+              id: cred.id,
+              rawId: _bufToB64u(cred.rawId),
+              type: cred.type,
+              response: {
+                attestationObject: _bufToB64u(cred.response.attestationObject),
+                clientDataJSON: _bufToB64u(cred.response.clientDataJSON),
+                transports: typeof cred.response.getTransports === 'function' ? cred.response.getTransports() : [],
+              },
+            };
+            const ver = await apiRequest('/api/auth/passkeys/register/verify', {
+              method: 'POST',
+              body: JSON.stringify({ credential: payload }),
+            });
+            showToast(`Huella / Face ID activado en ${ver.device_name || 'este dispositivo'}.`, 'success');
+          } catch (err) {
+            const msg = (err && err.name === 'InvalidStateError')
+              ? 'Este dispositivo ya tiene Huella / Face ID activado.'
+              : (err && err.name === 'NotAllowedError')
+                ? 'Activación biométrica cancelada.'
+                : (err && err.message ? err.message : 'No se pudo activar la biometría.');
+            showToast(msg, 'error');
+          }
+        });
+      }
     });
   </script>
 </body>

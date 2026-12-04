@@ -35,6 +35,27 @@ try:
 except Exception:
     _PILImage = None
 
+try:
+    import webauthn as _webauthn
+    from webauthn.helpers import base64url_to_bytes, bytes_to_base64url, options_to_json
+    from webauthn.helpers.structs import (
+        AuthenticatorAttachment,
+        AuthenticatorSelectionCriteria,
+        PublicKeyCredentialDescriptor,
+        ResidentKeyRequirement,
+        UserVerificationRequirement,
+    )
+except Exception:  # pragma: no cover
+    _webauthn = None
+    base64url_to_bytes = None
+    bytes_to_base64url = None
+    options_to_json = None
+    AuthenticatorAttachment = None
+    AuthenticatorSelectionCriteria = None
+    PublicKeyCredentialDescriptor = None
+    ResidentKeyRequirement = None
+    UserVerificationRequirement = None
+
 from flask import (
     current_app,
     g,
@@ -52,12 +73,18 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from db_compat import (
     BASE_DIR,
     bump_user_session_version,
+    delete_user_passkey,
     ensure_auth_tables_ready,
     flush_auditoria,
     get_db,
+    get_passkey_with_user,
     get_user_auth_state,
     invalidate_user_auth_cache,
+    list_passkey_ids_for_username,
+    list_user_passkeys,
     registrar_auditoria,
+    save_user_passkey,
+    update_passkey_usage,
     verificar_usuario,
 )
 from observabilidad import record_timing
@@ -117,6 +144,7 @@ ROLES_SUPERVISOR = {"admin", "gerencia", "supervisor", "supervision", "mantenimi
 ROLES_CUADERNO_ADMIN = {"admin", "gerencia", "supervisor", "supervision", "coordinador"}
 ROLES_CUADERNO_ESCRITURA = {"admin", "gerencia", "supervisor", "supervision", "coordinador", "escaner"}
 ROLES_PIZARRA_LECTURA = {"admin", "gerencia", "supervisor", "supervision", "mantenimiento", "coordinador", "tv"}
+ROLES_PASSKEY = ROLES_CUADERNO_ESCRITURA | ROLES_PIZARRA_LECTURA
 
 
 def allowed_tipos_for_role(rol: str) -> set:
@@ -145,6 +173,9 @@ PERMISOS = [
     ("PATCH", r"^/api/usuarios/.+$", ROLES_ADMIN),
     ("DELETE", r"^/api/usuarios/.+$", ROLES_ADMIN),
     ("DELETE", r"^/api/operadores/.+$", ROLES_ADMIN),
+    ("GET", r"^/api/auth/passkeys$", ROLES_PASSKEY),
+    ("POST", r"^/api/auth/passkeys/register/(options|verify)$", ROLES_PASSKEY),
+    ("DELETE", r"^/api/auth/passkeys/.+$", ROLES_PASSKEY),
     ("GET", r"^/api/(tablero|operadores|historial)(/.*)?$", ROLES_PIZARRA_LECTURA),
     ("GET", r"^/api/cuaderno/exportar$", ROLES_CUADERNO_ADMIN),
     ("POST", r"^/api/cuaderno/importar$", ROLES_CUADERNO_ADMIN),
@@ -177,6 +208,8 @@ _RUTAS_PUBLICAS = {
     "/healthz",
     "/favicon.ico",
     "/api/auth/me",
+    "/api/auth/passkeys/login/options",
+    "/api/auth/passkeys/login/verify",
     "/terminos",
     "/privacidad",
     "/cookies",
@@ -1019,7 +1052,7 @@ def init_seguridad(app) -> None:
                     ),
                     400,
                 )
-            if len(username) > 64 or len(password) > 128:
+            if len(username) > 120 or len(password) > 128:
                 login_csrf = session.get("login_csrf_token") or secrets.token_urlsafe(24)
                 session["login_csrf_token"] = login_csrf
                 return (
@@ -1032,7 +1065,7 @@ def init_seguridad(app) -> None:
                     ),
                     400,
                 )
-            ukey = username.lower()[:64]
+            ukey = username.lower()[:120]
             if (
                 _fallos_recientes(_login_fallos_ip, ip) >= LOGIN_MAX_FALLOS_IP
                 or _fallos_recientes(_login_fallos_user, ukey) >= LOGIN_MAX_FALLOS_USUARIO
@@ -1144,6 +1177,282 @@ def init_seguridad(app) -> None:
                 "csrf_token": get_csrf_token(),
             })
         return jsonify({"authenticated": False, "user": None})
+
+    def _webauthn_rp_info() -> Tuple[str, List[str]]:
+        """Determina rp_id y orígenes válidos para WebAuthn (Render/Cloudflare HTTPS y localhost)."""
+        host = (request.host or "localhost").strip()
+        rp_id = host.split(":")[0].lower() or "localhost"
+        scheme = "https" if _is_https_request() else (request.scheme or "http")
+        expected_origins = [f"{scheme}://{host}"]
+        req_origin = (request.headers.get("Origin") or "").strip().rstrip("/")
+        if req_origin:
+            parsed_o = urlparse(req_origin)
+            if parsed_o.hostname and parsed_o.hostname.lower() == rp_id and req_origin not in expected_origins:
+                expected_origins.append(req_origin)
+        if CANONICAL_PUBLIC_URL:
+            parsed_c = urlparse(CANONICAL_PUBLIC_URL)
+            if parsed_c.hostname and parsed_c.hostname.lower() == rp_id and CANONICAL_PUBLIC_URL not in expected_origins:
+                expected_origins.append(CANONICAL_PUBLIC_URL)
+        return rp_id, expected_origins
+
+    def _infer_device_name(raw_name: str = "") -> str:
+        clean = str(raw_name or "").strip()[:80]
+        if clean:
+            return clean
+        ua = (request.headers.get("User-Agent") or "").lower()
+        if "iphone" in ua:
+            return "iPhone (Face ID / Touch ID)"
+        if "ipad" in ua:
+            return "iPad (Face ID / Touch ID)"
+        if "android" in ua:
+            return "Android (Huella / Rostro)"
+        if "windows" in ua:
+            return "Windows Hello"
+        if "mac os" in ua or "macintosh" in ua:
+            return "Mac (Touch ID)"
+        return "Dispositivo biométrico"
+
+    def _establish_authenticated_session(user: Dict[str, Any], next_url: str, evento: str, ruta: str) -> None:
+        now_ts = int(time.time())
+        sv = int(user.get("session_version", 1) or 1)
+        clean_user = {k: v for k, v in user.items() if k != "session_version"}
+        session.clear()
+        session.permanent = True
+        session["user"] = clean_user
+        session["sv"] = sv
+        session["sid"] = secrets.token_urlsafe(16)
+        session["csrf_token"] = secrets.token_urlsafe(24)
+        session["login_ts"] = now_ts
+        session["last_seen"] = now_ts
+        session["rotated_at"] = now_ts
+        registrar_auditoria(
+            evento,
+            usuario=clean_user.get("username"),
+            rol=clean_user.get("rol"),
+            ip=ip_cliente(),
+            ruta=ruta,
+            metodo="POST",
+            detalle=f"next={next_url}",
+        )
+
+    @app.route("/api/auth/passkeys", methods=["GET"])
+    def api_list_my_passkeys():
+        u = _sesion_vigente()
+        if not u:
+            return jsonify({"error": "Sesión requerida"}), 401
+        ensure_auth_tables_ready()
+        with get_db() as conn:
+            items = list_user_passkeys(conn, str(u["id"]))
+        return jsonify({"passkeys": items, "webauthn_enabled": bool(_webauthn is not None)})
+
+    @app.route("/api/auth/passkeys/register/options", methods=["POST"])
+    def api_passkey_register_options():
+        if _webauthn is None:
+            return jsonify({"error": "Módulo WebAuthn no disponible en el servidor."}), 503
+        u = _sesion_vigente()
+        if not u:
+            return jsonify({"error": "Sesión requerida"}), 401
+        ensure_auth_tables_ready()
+        rp_id, _ = _webauthn_rp_info()
+        with get_db() as conn:
+            existing = list_user_passkeys(conn, str(u["id"]))
+        exclude_creds = []
+        for item in existing:
+            try:
+                exclude_creds.append(PublicKeyCredentialDescriptor(id=base64url_to_bytes(item["credential_id"])))
+            except Exception:
+                continue
+        options = _webauthn.generate_registration_options(
+            rp_id=rp_id,
+            rp_name="Pizarra y Cuaderno de Envasado · Minalba",
+            user_id=str(u["id"]).encode("utf-8"),
+            user_name=str(u.get("username") or ""),
+            user_display_name=str(u.get("nombre") or u.get("username") or ""),
+            exclude_credentials=exclude_creds or None,
+            authenticator_selection=AuthenticatorSelectionCriteria(
+                authenticator_attachment=AuthenticatorAttachment.PLATFORM,
+                resident_key=ResidentKeyRequirement.REQUIRED,
+                user_verification=UserVerificationRequirement.REQUIRED,
+            ),
+        )
+        session["webauthn_reg_challenge"] = bytes_to_base64url(options.challenge)
+        session["webauthn_reg_ts"] = int(time.time())
+        return current_app.response_class(options_to_json(options), mimetype="application/json")
+
+    @app.route("/api/auth/passkeys/register/verify", methods=["POST"])
+    def api_passkey_register_verify():
+        if _webauthn is None:
+            return jsonify({"error": "Módulo WebAuthn no disponible en el servidor."}), 503
+        u = _sesion_vigente()
+        if not u:
+            return jsonify({"error": "Sesión requerida"}), 401
+        challenge_b64 = str(session.pop("webauthn_reg_challenge", "") or "")
+        reg_ts = int(session.pop("webauthn_reg_ts", 0) or 0)
+        if not challenge_b64 or (int(time.time()) - reg_ts) > 300:
+            return jsonify({"error": "El desafío biométrico expiró. Intenta nuevamente."}), 400
+        data = request.get_json(silent=True) or {}
+        cred_payload = data.get("credential") if isinstance(data.get("credential"), dict) else data
+        device_name = _infer_device_name(data.get("device_name") or "")
+        rp_id, expected_origins = _webauthn_rp_info()
+        try:
+            verified = _webauthn.verify_registration_response(
+                credential=cred_payload,
+                expected_challenge=base64url_to_bytes(challenge_b64),
+                expected_rp_id=rp_id,
+                expected_origin=expected_origins,
+                require_user_verification=True,
+            )
+        except Exception as exc:
+            registrar_auditoria(
+                "PASSKEY_REGISTRO_ERROR",
+                usuario=u.get("username"),
+                rol=u.get("rol"),
+                ip=ip_cliente(),
+                ruta=request.path,
+                metodo="POST",
+                detalle=str(exc)[:180],
+            )
+            return jsonify({"error": "No se pudo verificar el registro biométrico. Intenta nuevamente."}), 400
+
+        cred_id_b64 = bytes_to_base64url(verified.credential_id)
+        pub_key_b64 = bytes_to_base64url(verified.credential_public_key)
+        transports = ",".join(
+            str(t) for t in ((cred_payload.get("response") or {}).get("transports") or []) if t
+        )
+        ensure_auth_tables_ready()
+        with get_db() as conn:
+            save_user_passkey(
+                conn,
+                user_id=str(u["id"]),
+                credential_id=cred_id_b64,
+                public_key_b64=pub_key_b64,
+                sign_count=int(verified.sign_count or 0),
+                transports=transports,
+                device_name=device_name,
+            )
+            items = list_user_passkeys(conn, str(u["id"]))
+        registrar_auditoria(
+            "PASSKEY_REGISTRADA",
+            usuario=u.get("username"),
+            rol=u.get("rol"),
+            ip=ip_cliente(),
+            ruta=request.path,
+            metodo="POST",
+            detalle=f"Dispositivo biométrico registrado: {device_name}",
+        )
+        return jsonify({"ok": True, "device_name": device_name, "passkeys": items})
+
+    @app.route("/api/auth/passkeys/<path:cred_id>", methods=["DELETE"])
+    def api_delete_my_passkey(cred_id: str):
+        u = _sesion_vigente()
+        if not u:
+            return jsonify({"error": "Sesión requerida"}), 401
+        ensure_auth_tables_ready()
+        with get_db() as conn:
+            deleted = delete_user_passkey(conn, str(u["id"]), cred_id.strip())
+            items = list_user_passkeys(conn, str(u["id"]))
+        if not deleted:
+            return jsonify({"error": "Dispositivo biométrico no encontrado."}), 404
+        registrar_auditoria(
+            "PASSKEY_ELIMINADA",
+            usuario=u.get("username"),
+            rol=u.get("rol"),
+            ip=ip_cliente(),
+            ruta=request.path,
+            metodo="DELETE",
+            detalle=f"Credencial biométrica eliminada ({cred_id[:16]}...)",
+        )
+        return jsonify({"ok": True, "passkeys": items})
+
+    @app.route("/api/auth/passkeys/login/options", methods=["POST"])
+    def api_passkey_login_options():
+        if _webauthn is None:
+            return jsonify({"error": "Acceso biométrico no disponible en el servidor."}), 503
+        ip = ip_cliente()
+        if _fallos_recientes(_login_fallos_ip, ip) >= LOGIN_MAX_FALLOS_IP:
+            return jsonify({"error": "Demasiados intentos fallidos. Espera unos minutos."}), 429
+        expected_login_csrf = session.get("login_csrf_token") or ""
+        supplied_csrf = request.headers.get("X-CSRF-Token") or ""
+        if expected_login_csrf and (not supplied_csrf or not secrets.compare_digest(expected_login_csrf, supplied_csrf)):
+            return jsonify({"error": "Sesión de formulario expirada. Recarga la página."}), 403
+        data = request.get_json(silent=True) or {}
+        username = str(data.get("username") or "").strip().lower()[:120]
+        rp_id, _ = _webauthn_rp_info()
+        allow_creds = None
+        if username:
+            ensure_auth_tables_ready()
+            with get_db() as conn:
+                rows = list_passkey_ids_for_username(conn, username)
+            if not rows:
+                return jsonify({"error": "Este usuario aún no tiene huella/Face ID activado en este navegador. Ingresa con contraseña primero y actívalo."}), 404
+            allow_creds = [PublicKeyCredentialDescriptor(id=base64url_to_bytes(r["credential_id"])) for r in rows]
+        options = _webauthn.generate_authentication_options(
+            rp_id=rp_id,
+            allow_credentials=allow_creds,
+            user_verification=UserVerificationRequirement.REQUIRED,
+        )
+        session["webauthn_auth_challenge"] = bytes_to_base64url(options.challenge)
+        session["webauthn_auth_ts"] = int(time.time())
+        return current_app.response_class(options_to_json(options), mimetype="application/json")
+
+    @app.route("/api/auth/passkeys/login/verify", methods=["POST"])
+    def api_passkey_login_verify():
+        if _webauthn is None:
+            return jsonify({"error": "Acceso biométrico no disponible en el servidor."}), 503
+        ip = ip_cliente()
+        if _fallos_recientes(_login_fallos_ip, ip) >= LOGIN_MAX_FALLOS_IP:
+            return jsonify({"error": "Demasiados intentos fallidos. Espera unos minutos."}), 429
+        expected_login_csrf = session.get("login_csrf_token") or ""
+        supplied_csrf = request.headers.get("X-CSRF-Token") or ""
+        if expected_login_csrf and (not supplied_csrf or not secrets.compare_digest(expected_login_csrf, supplied_csrf)):
+            return jsonify({"error": "Sesión de formulario expirada. Recarga la página."}), 403
+        challenge_b64 = str(session.pop("webauthn_auth_challenge", "") or "")
+        auth_ts = int(session.pop("webauthn_auth_ts", 0) or 0)
+        if not challenge_b64 or (int(time.time()) - auth_ts) > 300:
+            return jsonify({"error": "El desafío biométrico expiró. Intenta nuevamente."}), 400
+        data = request.get_json(silent=True) or {}
+        cred_payload = data.get("credential") if isinstance(data.get("credential"), dict) else data
+        next_url = _next_url_segura(data.get("next") or "/")
+        cred_id_b64 = str(cred_payload.get("id") or cred_payload.get("rawId") or "").strip()
+        if not cred_id_b64:
+            _registrar_fallo(_login_fallos_ip, ip)
+            return jsonify({"error": "Credencial biométrica incompleta."}), 400
+        ensure_auth_tables_ready()
+        with get_db() as conn:
+            rec = get_passkey_with_user(conn, cred_id_b64)
+        if not rec:
+            _registrar_fallo(_login_fallos_ip, ip)
+            return jsonify({"error": "Esta huella/Face ID no está registrada o el usuario está desactivado."}), 401
+        rp_id, expected_origins = _webauthn_rp_info()
+        try:
+            verified = _webauthn.verify_authentication_response(
+                credential=cred_payload,
+                expected_challenge=base64url_to_bytes(challenge_b64),
+                expected_rp_id=rp_id,
+                expected_origin=expected_origins,
+                credential_public_key=base64url_to_bytes(rec["public_key"]),
+                credential_current_sign_count=int(rec["sign_count"] or 0),
+                require_user_verification=True,
+            )
+        except Exception as exc:
+            _registrar_fallo(_login_fallos_ip, ip)
+            registrar_auditoria(
+                "LOGIN_PASSKEY_FAIL",
+                usuario=rec["user"].get("username"),
+                ip=ip,
+                ruta=request.path,
+                metodo="POST",
+                detalle=str(exc)[:180],
+            )
+            return jsonify({"error": "Verificación biométrica rechazada. Intenta nuevamente o usa tu contraseña."}), 401
+
+        with get_db() as conn:
+            update_passkey_usage(conn, cred_id_b64, int(verified.new_sign_count or 0), rec["user_id"])
+        with _lock:
+            _login_fallos_ip.pop(ip, None)
+            _login_fallos_user.pop(str(rec["user"].get("username") or "").lower(), None)
+        _establish_authenticated_session(rec["user"], next_url, "LOGIN_PASSKEY_OK", request.path)
+        return jsonify({"ok": True, "redirect": next_url, "user": session.get("user")})
 
     @app.route("/api/auditoria", methods=["GET"])
     def api_auditoria():

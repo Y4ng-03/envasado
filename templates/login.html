@@ -244,6 +244,59 @@
       cursor: wait;
     }
 
+    .bio-divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 14px 0 12px;
+      color: var(--ink-muted);
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .bio-divider::before,
+    .bio-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border-strong);
+    }
+
+    .btn-biometric {
+      width: 100%;
+      height: 44px;
+      background: #f0fdf4;
+      border: 1.5px solid #16a34a;
+      border-radius: var(--radius-sm);
+      color: #166534;
+      font-size: 14px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background-color 160ms var(--ease), transform 120ms var(--ease), opacity 140ms var(--ease);
+    }
+
+    .btn-biometric:hover:not(:disabled) {
+      background: #dcfce7;
+    }
+
+    .btn-biometric:active:not(:disabled) {
+      transform: scale(0.99);
+    }
+
+    .btn-biometric:disabled {
+      opacity: 0.7;
+      cursor: wait;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
     .footer-copy {
       margin-top: 20px;
       padding-top: 16px;
@@ -383,7 +436,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token or '' }}" />
 
       <div class="form-group">
-        <label class="form-label" for="username">Usuario</label>
+        <label class="form-label" for="username">Usuario o correo corporativo</label>
         <div class="input-wrapper">
           <span class="input-icon" aria-hidden="true">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
@@ -392,8 +445,8 @@
               <circle cx="12" cy="7" r="4"></circle>
             </svg>
           </span>
-          <input type="text" id="username" name="username" class="form-input" maxlength="64"
-            placeholder="Nombre de usuario" required autofocus autocomplete="username" autocorrect="off"
+          <input type="text" id="username" name="username" class="form-input" maxlength="120"
+            placeholder="usuario@empresas-polar.com" required autofocus autocomplete="username webauthn" autocorrect="off"
             autocapitalize="none" spellcheck="false" enterkeyhint="next" />
         </div>
       </div>
@@ -429,6 +482,22 @@
           <polyline points="12 5 19 12 12 19"></polyline>
         </svg>
       </button>
+
+      <div id="bio-login-section" class="hidden">
+        <div class="bio-divider"><span>o en tu teléfono / dispositivo</span></div>
+        <div id="bio-err-banner" class="error-banner hidden" role="alert" style="margin-bottom:10px;"></div>
+        <button type="button" id="btn-biometric-login" class="btn-biometric">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 11c0 3.517-1.009 6.799-2.753 9.571"></path>
+            <path d="M15.17 16.5A18.5 18.5 0 0 1 12 22"></path>
+            <path d="M8.5 8.5a4 4 0 0 1 7 2.5c0 1.4-.2 2.7-.6 4"></path>
+            <path d="M5 12a7 7 0 0 1 13.7-2"></path>
+            <path d="M2 12a10 10 0 0 1 19.6-2.8"></path>
+          </svg>
+          <span id="btn-bio-label">Ingresar con Huella / Face ID</span>
+        </button>
+      </div>
     </form>
 
     <footer class="footer-copy">
@@ -503,6 +572,115 @@
       const btnEss = document.getElementById('btn-cookie-essential');
       if (btnAccept) btnAccept.addEventListener('click', function () { saveConsent('all'); });
       if (btnEss) btnEss.addEventListener('click', function () { saveConsent('essential'); });
+
+      // Acceso biométrico (WebAuthn / Passkeys: Huella, Face ID, Desbloqueo del teléfono)
+      function b64uToBuf(b64u) {
+        const pad = '='.repeat((4 - (b64u.length % 4)) % 4);
+        const b64 = (b64u + pad).replace(/-/g, '+').replace(/_/g, '/');
+        const bin = atob(b64);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i += 1) arr[i] = bin.charCodeAt(i);
+        return arr.buffer;
+      }
+      function bufToB64u(buf) {
+        const bytes = new Uint8Array(buf);
+        let str = '';
+        for (let i = 0; i < bytes.length; i += 1) str += String.fromCharCode(bytes[i]);
+        return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }
+
+      const bioSec = document.getElementById('bio-login-section');
+      const bioBtn = document.getElementById('btn-biometric-login');
+      const bioLbl = document.getElementById('btn-bio-label');
+      const bioErr = document.getElementById('bio-err-banner');
+      function showBioErr(msg) {
+        if (!bioErr) return;
+        if (msg) {
+          bioErr.textContent = msg;
+          bioErr.classList.remove('hidden');
+        } else {
+          bioErr.textContent = '';
+          bioErr.classList.add('hidden');
+        }
+      }
+
+      if (window.PublicKeyCredential && bioSec && bioBtn) {
+        bioSec.classList.remove('hidden');
+        bioBtn.addEventListener('click', async function () {
+          showBioErr('');
+          bioBtn.disabled = true;
+          if (bioLbl) bioLbl.textContent = 'Esperando huella / Face ID...';
+          try {
+            const csrfInp = loginForm ? loginForm.querySelector('input[name="csrf_token"]') : null;
+            const nextInp = loginForm ? loginForm.querySelector('input[name="next"]') : null;
+            const userInp = document.getElementById('username');
+            const csrfTok = csrfInp ? csrfInp.value : '';
+            const optRes = await fetch('/api/auth/passkeys/login/options', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': csrfTok,
+              },
+              body: JSON.stringify({ username: userInp ? userInp.value.trim() : '' }),
+            });
+            const optData = await optRes.json().catch(function () { return {}; });
+            if (!optRes.ok) {
+              throw new Error(optData.error || 'No se pudo iniciar el acceso biométrico.');
+            }
+            const publicKey = {
+              challenge: b64uToBuf(optData.challenge),
+              rpId: optData.rpId,
+              timeout: optData.timeout || 60000,
+              userVerification: optData.userVerification || 'required',
+            };
+            if (Array.isArray(optData.allowCredentials) && optData.allowCredentials.length) {
+              publicKey.allowCredentials = optData.allowCredentials.map(function (c) {
+                return { type: c.type || 'public-key', id: b64uToBuf(c.id), transports: c.transports };
+              });
+            }
+            const assertion = await navigator.credentials.get({ publicKey: publicKey });
+            if (!assertion) throw new Error('Autenticación biométrica cancelada.');
+
+            const credPayload = {
+              id: assertion.id,
+              rawId: bufToB64u(assertion.rawId),
+              type: assertion.type,
+              response: {
+                authenticatorData: bufToB64u(assertion.response.authenticatorData),
+                clientDataJSON: bufToB64u(assertion.response.clientDataJSON),
+                signature: bufToB64u(assertion.response.signature),
+                userHandle: assertion.response.userHandle ? bufToB64u(assertion.response.userHandle) : null,
+              },
+            };
+            const verRes = await fetch('/api/auth/passkeys/login/verify', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': csrfTok,
+              },
+              body: JSON.stringify({
+                credential: credPayload,
+                next: nextInp ? nextInp.value : '/',
+              }),
+            });
+            const verData = await verRes.json().catch(function () { return {}; });
+            if (!verRes.ok) {
+              throw new Error(verData.error || 'No se pudo validar tu huella / Face ID.');
+            }
+            window.location.href = verData.redirect || '/';
+          } catch (err) {
+            const msg = (err && err.name === 'NotAllowedError')
+              ? 'Verificación biométrica cancelada o no encontrada en este dispositivo. Si es tu primera vez aquí, ingresa con tu correo y contraseña y activa Biometría.'
+              : (err && err.message ? err.message : 'No se pudo iniciar sesión con biometría.');
+            showBioErr(msg);
+          } finally {
+            bioBtn.disabled = false;
+            if (bioLbl) bioLbl.textContent = 'Ingresar con Huella / Face ID';
+          }
+        });
+      }
     })();
   </script>
 </body>

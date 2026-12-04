@@ -4650,7 +4650,7 @@ ROLES_CATALOGO = [
     {"id": "escaner", "nombre": "Operador Escáner / Cuaderno", "desc": "Acceso exclusivo al Cuaderno Digital de Envases (escaneo en vivo en teléfono/lector)"},
     {"id": "tv", "nombre": "Pantalla TV", "desc": "Solo lectura en tiempo real"},
 ]
-_USERNAME_RE = re.compile(r"^[a-zA-Z0-9._-]{2,64}$")
+_USERNAME_RE = re.compile(r"^[a-zA-Z0-9._%+-]{2,64}(?:@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,24})?$")
 
 
 @app.route("/api/usuarios", methods=["GET"])
