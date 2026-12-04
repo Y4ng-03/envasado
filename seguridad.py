@@ -368,6 +368,9 @@ def next_url_seguro(destino: str) -> str:
     parsed = urlsplit(d)
     if parsed.scheme or parsed.netloc:
         return "/"
+    path_low = (parsed.path or "").lower()
+    if path_low in ("/logout", "/login") or path_low.startswith("/api/"):
+        return "/"
     return d
 
 
@@ -840,6 +843,8 @@ def init_seguridad(app) -> None:
                     return None
                 if p.startswith("/api/"):
                     return jsonify({"error": "Sesión requerida o vencida", "login": "/login"}), 401
+                if p in ("/logout", "/login"):
+                    return redirect(url_for("login"))
                 destino = request.full_path.rstrip("?")
                 return redirect(url_for("login", next=destino))
 
