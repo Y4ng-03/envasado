@@ -1864,7 +1864,7 @@
             <div class="meta-line" style="margin:0;flex:1 1 180px;">
               <label for="hdr-facilitador">Producción (<span id="lbl-foot-t-f">T1</span>):</label>
               <div class="fac-picker-wrap">
-                <input id="hdr-facilitador" type="text" placeholder="Automático (Pizarra)" class="inline-line-inp" style="flex:1 1 110px;min-width:0;" />
+                <input id="hdr-facilitador" type="text" placeholder="Pendiente de firma" class="inline-line-inp" style="flex:1 1 110px;min-width:0;" />
                 <button id="btn-pick-facilitador" type="button" class="fac-arrow-btn no-print" title="Desplegar supervisores y aplicar su firma digital" aria-haspopup="listbox" aria-expanded="false" aria-controls="facilitador-dropdown-menu">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
                 </button>
@@ -2734,7 +2734,8 @@
         setInputValueIfIdle('hdr-relevo', h.relevo || '');
         setInputValueIfIdle('hdr-sabor', h.sabor || '');
         setInputValueIfIdle('hdr-analista', h.analista_calidad || '');
-        setInputValueIfIdle('hdr-facilitador', h.facilitador || (state.pizarra && state.pizarra.facilitador_sugerido) || '');
+        const facDisplayVal = (!h.firma_facilitador_en && (h.facilitador || '').includes(' / ')) ? '' : (h.facilitador || '');
+        setInputValueIfIdle('hdr-facilitador', facDisplayVal);
         $('lbl-foot-t-a').textContent = h.turno;
         $('lbl-foot-t-f').textContent = h.turno;
 

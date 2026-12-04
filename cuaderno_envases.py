@@ -1273,7 +1273,7 @@ def _ensure_or_load_hoja(
         grupo_ini = pizarra_info["grupo_activo"] or "Grupo A"
         op_ini = pizarra_info["operador_sugerido"] or ""
         rel_ini = pizarra_info["relevo_sugerido"] or ""
-        fac_ini = pizarra_info.get("facilitador_sugerido") or ""
+        fac_ini = ""
         if not create_if_missing:
             virtual_hoja = {
                 "id": hoja_id,
@@ -1334,28 +1334,25 @@ def _ensure_or_load_hoja(
         row = conn.execute("SELECT * FROM cuaderno_hojas WHERE id = ?", (hoja_id,)).fetchone()
     else:
         is_auto = int(row["operador_auto"] if "operador_auto" in row.keys() and row["operador_auto"] is not None else 1) == 1
-        # Si es hoja del día y está casada automáticamente (operador_auto=1), reflejar Operador y Facilitador actual de la Pizarra
+        # Si es hoja del día y está casada automáticamente (operador_auto=1), reflejar Operador actual de la Pizarra (sin pisar la firma/nombre de Producción)
         if fecha == _today_ymd() and is_auto:
             live_op = pizarra_info["operador_sugerido"]
-            live_fac = pizarra_info.get("facilitador_sugerido") or (row["facilitador"] if "facilitador" in row.keys() else "") or ""
             new_grp = row["grupo"] or pizarra_info["grupo_activo"] or "Grupo A"
-            cur_fac = (row["facilitador"] if "facilitador" in row.keys() else "") or ""
-            if live_op != (row["operador"] or "") or new_grp != (row["grupo"] or "") or live_fac != cur_fac:
+            if live_op != (row["operador"] or "") or new_grp != (row["grupo"] or ""):
                 if create_if_missing:
                     conn.execute(
                         """
                         UPDATE cuaderno_hojas
-                        SET operador = ?, grupo = ?, facilitador = ?, updated_at = ?
+                        SET operador = ?, grupo = ?, updated_at = ?
                         WHERE id = ?
                         """,
-                        (live_op, new_grp, live_fac, _now_iso(), hoja_id),
+                        (live_op, new_grp, _now_iso(), hoja_id),
                     )
                     row = conn.execute("SELECT * FROM cuaderno_hojas WHERE id = ?", (hoja_id,)).fetchone()
                 else:
                     d_row = dict(row)
                     d_row["operador"] = live_op
                     d_row["grupo"] = new_grp
-                    d_row["facilitador"] = live_fac
                     return d_row, pizarra_info
 
     return dict(row), pizarra_info
@@ -1382,12 +1379,11 @@ def sync_cuaderno_with_pizarra(db_lock: threading.RLock, broadcast_fn: Callable[
                         continue
                     piz = resolve_pizarra_link(conn, h["linea"], h["grupo"] or "")
                     nuevo_op = piz["operador_sugerido"]
-                    nuevo_fac = piz.get("facilitador_sugerido") or (h["facilitador"] or "")
                     nuevo_grp = h["grupo"] or piz["grupo_activo"] or "Grupo A"
-                    if nuevo_op != (h["operador"] or "") or nuevo_grp != (h["grupo"] or "") or nuevo_fac != (h["facilitador"] or ""):
+                    if nuevo_op != (h["operador"] or "") or nuevo_grp != (h["grupo"] or ""):
                         conn.execute(
-                            "UPDATE cuaderno_hojas SET operador = ?, grupo = ?, facilitador = ?, updated_at = ? WHERE id = ?",
-                            (nuevo_op, nuevo_grp, nuevo_fac, _now_iso(), h["id"]),
+                            "UPDATE cuaderno_hojas SET operador = ?, grupo = ?, updated_at = ? WHERE id = ?",
+                            (nuevo_op, nuevo_grp, _now_iso(), h["id"]),
                         )
                         updated_payloads.append(build_cuaderno_payload(conn, h["fecha"], h["linea"], h["turno"], "Pizarra"))
         for p in updated_payloads:
@@ -2613,18 +2609,10 @@ def create_cuaderno_blueprint(
                 material_sap = _clean_str(data.get("material_sap", hoja["material_sap"]), 30)
                 if rol in ROLES_CUADERNO_ADMIN:
                     analista_calidad = _clean_str(data.get("analista_calidad", hoja.get("analista_calidad", "")), 80)
-                    facilitador = (
-                        pizarra_info.get("facilitador_sugerido") or _clean_str(data.get("facilitador", hoja.get("facilitador", "")), 80)
-                        if (sync_from_pizarra or grupo_changed)
-                        else _clean_str(data.get("facilitador", hoja.get("facilitador", "")), 80)
-                    )
+                    facilitador = _clean_str(data.get("facilitador", hoja.get("facilitador", "")), 80)
                 else:
                     analista_calidad = hoja.get("analista_calidad", "") or ""
-                    facilitador = (
-                        pizarra_info.get("facilitador_sugerido") or (hoja.get("facilitador", "") or "")
-                        if (sync_from_pizarra or grupo_changed)
-                        else (hoja.get("facilitador", "") or "")
-                    )
+                    facilitador = hoja.get("facilitador", "") or ""
 
                 clear_fac_sig = bool(
                     (hoja.get("firma_facilitador_en") or "").strip()

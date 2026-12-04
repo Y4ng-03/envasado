@@ -2287,7 +2287,8 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             )
             self.assertEqual(r_f_fac.status_code, 200)
             h_fac = r_f_fac.get_json()["hoja"]
-            self.assertEqual(h_fac["firma_facilitador_por"], "Facilitador Demo")
+            self.assertEqual(h_fac["firma_facilitador_por"], "Supervisor Prueba")
+            self.assertEqual(h_fac["facilitador"], "Supervisor Prueba")
             self.assertEqual(int(h_fac["firma_facilitador_invalida"]), 0)
             self.assertTrue(len(h_fac["firma_facilitador_hash"]) == 12)
 
