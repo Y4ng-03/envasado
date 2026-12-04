@@ -174,6 +174,11 @@ def _normalize_signature_png_data_url(raw_data_url: str) -> Tuple[str, str]:
                             # Preservar tono azul/negro del bolígrafo oscureciendo ligeramente para nitidez al imprimir
                             new_data.append((int(r * 0.55), int(g * 0.58), int(b * 0.72), alpha_out))
                 rgba.putdata(new_data)
+                # Limpiar posible sombra/borde del escáner en los márgenes extremos de la hoja
+                if w > 120 and h > 60:
+                    margin_x = max(4, int(round(w * 0.015)))
+                    margin_y = max(4, int(round(h * 0.02)))
+                    rgba = rgba.crop((margin_x, margin_y, w - margin_x, h - margin_y))
 
             alpha_mask = rgba.getchannel("A").point(lambda v: 255 if v > 18 else 0)
             bbox = alpha_mask.getbbox()

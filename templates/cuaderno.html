@@ -4613,21 +4613,81 @@
           showSigErr('');
         });
       }
+      function compressSignatureImageFile(file) {
+        return new Promise((resolve, reject) => {
+          const objUrl = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const maxW = 900;
+              const maxH = 450;
+              const natW = img.naturalWidth || img.width || 1;
+              const natH = img.naturalHeight || img.height || 1;
+              const scale = Math.min(1, maxW / natW, maxH / natH);
+              const outW = Math.max(1, Math.round(natW * scale));
+              const outH = Math.max(1, Math.round(natH * scale));
+              const c = document.createElement('canvas');
+              c.width = outW;
+              c.height = outH;
+              const ctx = c.getContext('2d');
+              const isPng = String(file.type || '').toLowerCase() === 'image/png';
+              if (!isPng) {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, outW, outH);
+              }
+              ctx.drawImage(img, 0, 0, outW, outH);
+
+              // Si es PNG transparente y pesa poco (<240 KB en base64), mantener PNG
+              if (isPng) {
+                const pngUrl = c.toDataURL('image/png');
+                if (pngUrl.length <= 320000) {
+                  URL.revokeObjectURL(objUrl);
+                  resolve(pngUrl);
+                  return;
+                }
+              }
+              // Para fotos/escaneos (JPG/WebP o PNG pesados), exportar JPEG compacto con fondo blanco
+              const cJpg = document.createElement('canvas');
+              cJpg.width = outW;
+              cJpg.height = outH;
+              const ctxJ = cJpg.getContext('2d');
+              ctxJ.fillStyle = '#ffffff';
+              ctxJ.fillRect(0, 0, outW, outH);
+              ctxJ.drawImage(img, 0, 0, outW, outH);
+              let outUrl = cJpg.toDataURL('image/jpeg', 0.86);
+              if (outUrl.length > 320000) outUrl = cJpg.toDataURL('image/jpeg', 0.72);
+              if (outUrl.length > 320000) outUrl = cJpg.toDataURL('image/jpeg', 0.55);
+              URL.revokeObjectURL(objUrl);
+              resolve(outUrl);
+            } catch (e) {
+              URL.revokeObjectURL(objUrl);
+              reject(e);
+            }
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(objUrl);
+            reject(new Error('No se pudo leer la imagen seleccionada.'));
+          };
+          img.src = objUrl;
+        });
+      }
+
       if ($('inp-firma-archivo')) {
-        $('inp-firma-archivo').addEventListener('change', (ev) => {
+        $('inp-firma-archivo').addEventListener('change', async (ev) => {
           const f = ev.target.files && ev.target.files[0];
           if (!f) {
             clearSigUpload();
             return;
           }
           showSigErr('');
-          const reader = new FileReader();
-          reader.onload = () => {
-            sigUploadedDataUrl = String(reader.result || '');
+          try {
+            sigUploadedDataUrl = await compressSignatureImageFile(f);
             if ($('sig-upload-preview-img')) $('sig-upload-preview-img').src = sigUploadedDataUrl;
             if ($('sig-upload-preview-wrap')) $('sig-upload-preview-wrap').classList.remove('hidden');
-          };
-          reader.readAsDataURL(f);
+          } catch (err) {
+            clearSigUpload();
+            showSigErr(err.message || 'No se pudo procesar la imagen seleccionada.');
+          }
         });
       }
 
