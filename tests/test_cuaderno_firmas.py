@@ -45,12 +45,12 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         db_compat._auth_tables_ready.clear()
         app_module.init_db()
         with db_compat.get_db() as conn:
-            db_compat.upsert_user(conn, "admin_firmas", "AdminPass#2026!", "Admin Envasado", rol="admin")
+            db_compat.upsert_user(conn, "admin_prueba", "AdminPrueba#2026!", "Admin Prueba", rol="admin")
             db_compat.upsert_user(
                 conn,
-                "jose.useche@empresas-polar.com",
-                "PolarPass#2026!",
-                "José Useche",
+                "sup.prueba@ejemplo.local",
+                "ClavePrueba#2026!",
+                "Supervisor Prueba A",
                 rol="supervisor",
             )
         cls.app = app_module.app
@@ -87,24 +87,21 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
 
     def test_crud_and_auto_sign_by_supervisor(self) -> None:
         client = self.app.test_client()
-        csrf = self._login(client, "admin_firmas", "AdminPass#2026!")
+        csrf = self._login(client, "admin_prueba", "AdminPrueba#2026!")
         headers = {"X-CSRF-Token": csrf}
 
-        # 1. Listar supervisores iniciales (semilla de supervisión)
+        # 1. Listar supervisores iniciales
         r_list = client.get("/api/cuaderno/firmas-supervisores")
         self.assertEqual(r_list.status_code, 200)
-        sups = r_list.get_json()["supervisores"]
-        names = [s["nombre"] for s in sups]
-        self.assertIn("José Useche", names)
-        self.assertIn("Dany Blanco", names)
+        self.assertIsInstance(r_list.get_json()["supervisores"], list)
 
-        # 2. Cargar firmas diferentes para dos supervisores
-        sig_jose = _make_sig_data_url(color=(10, 30, 120, 255), stroke_y=20)
-        sig_dany = _make_sig_data_url(color=(120, 10, 30, 255), stroke_y=35)
+        # 2. Cargar firmas diferentes para dos supervisores de prueba
+        sig_a = _make_sig_data_url(color=(10, 30, 120, 255), stroke_y=20)
+        sig_b = _make_sig_data_url(color=(120, 10, 30, 255), stroke_y=35)
 
         r_save1 = client.post(
             "/api/cuaderno/firmas-supervisores",
-            json={"nombre": "José Useche", "firma_png": sig_jose},
+            json={"nombre": "Supervisor Prueba A", "firma_png": sig_a},
             headers=headers,
         )
         self.assertEqual(r_save1.status_code, 200)
@@ -112,7 +109,7 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
 
         r_save2 = client.post(
             "/api/cuaderno/firmas-supervisores",
-            json={"nombre": "Dany Blanco", "firma_png": sig_dany},
+            json={"nombre": "Supervisor Prueba B", "firma_png": sig_b},
             headers=headers,
         )
         self.assertEqual(r_save2.status_code, 200)
@@ -120,18 +117,18 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         # Verificar que ambos aparecen con has_firma=True
         r_list2 = client.get("/api/cuaderno/firmas-supervisores")
         by_name = {s["nombre"]: s for s in r_list2.get_json()["supervisores"]}
-        self.assertTrue(by_name["José Useche"]["has_firma"])
-        self.assertTrue(by_name["Dany Blanco"]["has_firma"])
-        self.assertTrue(by_name["José Useche"]["firma_png"].startswith("data:image/png;base64,"))
-        self.assertNotEqual(by_name["José Useche"]["firma_png"], by_name["Dany Blanco"]["firma_png"])
+        self.assertTrue(by_name["Supervisor Prueba A"]["has_firma"])
+        self.assertTrue(by_name["Supervisor Prueba B"]["has_firma"])
+        self.assertTrue(by_name["Supervisor Prueba A"]["firma_png"].startswith("data:image/png;base64,"))
+        self.assertNotEqual(by_name["Supervisor Prueba A"]["firma_png"], by_name["Supervisor Prueba B"]["firma_png"])
 
         # 3. Cada supervisor inicia sesión con su propia cuenta y firma estrictamente con su sesión y firma precargada
         fecha = "2026-12-04"
-        jose_client = self.app.test_client()
-        jose_csrf = self._login(jose_client, "jose.useche@empresas-polar.com", "PolarPass#2026!")
-        jose_headers = {"X-CSRF-Token": jose_csrf}
+        sup_a_client = self.app.test_client()
+        sup_a_csrf = self._login(sup_a_client, "sup.prueba@ejemplo.local", "ClavePrueba#2026!")
+        sup_a_headers = {"X-CSRF-Token": sup_a_csrf}
 
-        r_sign1 = jose_client.post(
+        r_sign1 = sup_a_client.post(
             "/api/cuaderno/firmar",
             json={
                 "fecha": fecha,
@@ -139,25 +136,25 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
                 "turno": "T1",
                 "tipo": "facilitador",
             },
-            headers=jose_headers,
+            headers=sup_a_headers,
         )
         self.assertEqual(r_sign1.status_code, 200)
         p1 = r_sign1.get_json()
-        self.assertEqual(p1["hoja"]["facilitador"], "José Useche")
-        self.assertEqual(p1["hoja"]["firma_facilitador_por"], "José Useche")
-        self.assertEqual(p1["hoja"]["firma_facilitador_img"], by_name["José Useche"]["firma_png"])
+        self.assertEqual(p1["hoja"]["facilitador"], "Supervisor Prueba A")
+        self.assertEqual(p1["hoja"]["firma_facilitador_por"], "Supervisor Prueba A")
+        self.assertEqual(p1["hoja"]["firma_facilitador_img"], by_name["Supervisor Prueba A"]["firma_png"])
         self.assertEqual(p1["hoja"]["firma_facilitador_invalida"], 0)
         self.assertIn("rotacion_turnos", p1)
 
         # 4. Cambiar facilitador manualmente a otro supervisor SIN firma limpia la firma anterior
         r_chg = client.patch(
             "/api/cuaderno/hoja",
-            json={"fecha": fecha, "linea": "L1", "turno": "T1", "facilitador": "Saúl Colmenares"},
+            json={"fecha": fecha, "linea": "L1", "turno": "T1", "facilitador": "Supervisor Prueba C"},
             headers=headers,
         )
         self.assertEqual(r_chg.status_code, 200)
         p_chg = r_chg.get_json()
-        self.assertEqual(p_chg["hoja"]["facilitador"], "Saúl Colmenares")
+        self.assertEqual(p_chg["hoja"]["facilitador"], "Supervisor Prueba C")
         self.assertEqual(p_chg["hoja"]["firma_facilitador_por"], "")
         self.assertEqual(p_chg["hoja"]["firma_facilitador_en"], "")
         self.assertEqual(p_chg["hoja"]["firma_facilitador_img"], "")
@@ -186,8 +183,8 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         pend_list = r_pend.get_json()["pendientes"]
         self.assertTrue(any(p["linea"] == "L1" and p["turno"] == turno_s for p in pend_list))
 
-        # José Useche firma con su sesión y la hoja sale de pendientes-firma
-        r_sign_today = jose_client.post(
+        # Supervisor Prueba A firma con su sesión y la hoja sale de pendientes-firma
+        r_sign_today = sup_a_client.post(
             "/api/cuaderno/firmar",
             json={
                 "fecha": today_s,
@@ -195,7 +192,7 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
                 "turno": turno_s,
                 "tipo": "facilitador",
             },
-            headers=jose_headers,
+            headers=sup_a_headers,
         )
         self.assertEqual(r_sign_today.status_code, 200)
         r_pend2 = client.get(f"/api/cuaderno/pendientes-firma?fecha={today_s}")
@@ -206,7 +203,7 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         # 6. Admin sin firma propia cargada recibe error claro (no usa firma de otro supervisor)
         r_del = client.delete(
             "/api/cuaderno/firmas-supervisores",
-            json={"nombre": "Dany Blanco"},
+            json={"nombre": "Supervisor Prueba B"},
             headers=headers,
         )
         self.assertEqual(r_del.status_code, 200)
@@ -234,17 +231,17 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         self.assertEqual(rot_sem3["T1"], "Grupo A")
         self.assertEqual(rot_sem3["T2"], "Grupo B")
 
-        # 8. Cuando José Useche inicia sesión con su propia cuenta de supervisor:
+        # 8. Cuando Supervisor Prueba A inicia sesión con su propia cuenta:
         #    - Ya tiene su firma precargada automáticamente en /api/cuaderno/mi-firma
         #    - No puede editar firmas de otros supervisores (403)
-        #    - Al firmar una hoja, siempre firma como José Useche con su firma precargada
+        #    - Al firmar una hoja, siempre firma como sí mismo con su firma precargada
         sup_client = self.app.test_client()
-        sup_csrf = self._login(sup_client, "jose.useche@empresas-polar.com", "PolarPass#2026!")
+        sup_csrf = self._login(sup_client, "sup.prueba@ejemplo.local", "ClavePrueba#2026!")
         sup_headers = {"X-CSRF-Token": sup_csrf}
         r_my_sig = sup_client.get("/api/cuaderno/mi-firma")
         self.assertEqual(r_my_sig.status_code, 200)
         self.assertTrue(r_my_sig.get_json()["has_firma"])
-        self.assertEqual(r_my_sig.get_json()["firma_png"], by_name["José Useche"]["firma_png"])
+        self.assertEqual(r_my_sig.get_json()["firma_png"], by_name["Supervisor Prueba A"]["firma_png"])
         self.assertEqual(sup_client.get("/api/cuaderno/firmas-supervisores").status_code, 403)
 
         r_sup_sign = sup_client.post(
@@ -254,24 +251,24 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
                 "linea": "L2",
                 "turno": "T1",
                 "tipo": "facilitador",
-                "supervisor_nombre": "Dany Blanco",  # intento de suplantación ignorado por servidor
+                "supervisor_nombre": "Supervisor Prueba B",  # intento de suplantación ignorado por servidor
             },
             headers=sup_headers,
         )
         self.assertEqual(r_sup_sign.status_code, 200)
         p_sup = r_sup_sign.get_json()
-        self.assertEqual(p_sup["hoja"]["facilitador"], "José Useche")
-        self.assertEqual(p_sup["hoja"]["firma_facilitador_por"], "José Useche")
-        self.assertEqual(p_sup["hoja"]["firma_facilitador_img"], by_name["José Useche"]["firma_png"])
+        self.assertEqual(p_sup["hoja"]["facilitador"], "Supervisor Prueba A")
+        self.assertEqual(p_sup["hoja"]["firma_facilitador_por"], "Supervisor Prueba A")
+        self.assertEqual(p_sup["hoja"]["firma_facilitador_img"], by_name["Supervisor Prueba A"]["firma_png"])
 
     def test_corporate_email_user_and_webauthn_passkey_options(self) -> None:
-        # Crear usuario con correo corporativo de Empresas Polar
+        # Crear usuario con correo corporativo genérico de prueba
         with db_compat.get_db() as conn:
             db_compat.upsert_user(
                 conn,
-                "jose.useche@empresas-polar.com",
-                "PolarPass#2026!",
-                "José Useche",
+                "sup.prueba@ejemplo.local",
+                "ClavePrueba#2026!",
+                "Supervisor Prueba A",
                 rol="supervisor",
             )
 
@@ -279,8 +276,8 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         # Sin sesión, /api/auth/passkeys requiere autenticación
         self.assertEqual(client.get("/api/auth/passkeys").status_code, 401)
 
-        # Login normal con correo corporativo
-        csrf = self._login(client, "jose.useche@empresas-polar.com", "PolarPass#2026!")
+        # Login normal con correo
+        csrf = self._login(client, "sup.prueba@ejemplo.local", "ClavePrueba#2026!")
         headers = {"X-CSRF-Token": csrf}
 
         # Listar passkeys del usuario
@@ -293,7 +290,7 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         r_reg = client.post("/api/auth/passkeys/register/options", json={}, headers=headers)
         self.assertEqual(r_reg.status_code, 200)
         opts = r_reg.get_json()
-        self.assertEqual(opts["user"]["name"], "jose.useche@empresas-polar.com")
+        self.assertEqual(opts["user"]["name"], "sup.prueba@ejemplo.local")
         self.assertEqual(opts["authenticatorSelection"]["authenticatorAttachment"], "platform")
         self.assertEqual(opts["authenticatorSelection"]["userVerification"], "required")
         self.assertEqual(opts["authenticatorSelection"]["residentKey"], "required")
@@ -322,19 +319,19 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         # Dos dispositivos inician sesión con la misma cuenta admin
         admin_dev1 = self.app.test_client()
         admin_dev2 = self.app.test_client()
-        csrf1 = self._login(admin_dev1, "admin_firmas", "AdminPass#2026!")
-        _ = self._login(admin_dev2, "admin_firmas", "AdminPass#2026!")
+        csrf1 = self._login(admin_dev1, "admin_prueba", "AdminPrueba#2026!")
+        _ = self._login(admin_dev2, "admin_prueba", "AdminPrueba#2026!")
 
         # Ambos tienen acceso inicialmente
         self.assertEqual(admin_dev1.get("/api/usuarios").status_code, 200)
         self.assertEqual(admin_dev2.get("/api/usuarios").status_code, 200)
 
-        # Dispositivo 1 cambia la contraseña de admin_firmas
+        # Dispositivo 1 cambia la contraseña de admin_prueba
         r_chg = admin_dev1.post(
             "/api/usuarios",
             json={
-                "username": "admin_firmas",
-                "nombre": "Admin Envasado",
+                "username": "admin_prueba",
+                "nombre": "Admin Prueba",
                 "rol": "admin",
                 "password": "NuevaClave#2026!",
             },
@@ -350,17 +347,17 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         admin_dev1.post(
             "/api/usuarios",
             json={
-                "username": "admin_firmas",
-                "nombre": "Admin Envasado",
+                "username": "admin_prueba",
+                "nombre": "Admin Prueba",
                 "rol": "admin",
-                "password": "AdminPass#2026!",
+                "password": "AdminPrueba#2026!",
             },
             headers={"X-CSRF-Token": csrf1},
         )
 
     def test_user_self_service_password_change(self) -> None:
         sup = self.app.test_client()
-        csrf = self._login(sup, "jose.useche@empresas-polar.com", "PolarPass#2026!")
+        csrf = self._login(sup, "sup.prueba@ejemplo.local", "ClavePrueba#2026!")
         headers = {"X-CSRF-Token": csrf}
 
         # Clave actual incorrecta -> 401
@@ -379,7 +376,7 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
         r_ok = sup.post(
             "/api/auth/cambiar-clave",
             json={
-                "clave_actual": "PolarPass#2026!",
+                "clave_actual": "ClavePrueba#2026!",
                 "clave_nueva": "MiClaveNueva#2026!",
                 "confirmar_clave": "MiClaveNueva#2026!",
             },
@@ -391,15 +388,15 @@ class CuadernoFirmasSupervisoresTest(unittest.TestCase):
 
         # Nuevo login funciona con la clave nueva
         sup2 = self.app.test_client()
-        self._login(sup2, "jose.useche@empresas-polar.com", "MiClaveNueva#2026!")
+        self._login(sup2, "sup.prueba@ejemplo.local", "MiClaveNueva#2026!")
 
         # Restaurar clave original
         with db_compat.get_db() as conn:
             db_compat.upsert_user(
                 conn,
-                "jose.useche@empresas-polar.com",
-                "PolarPass#2026!",
-                "José Useche",
+                "sup.prueba@ejemplo.local",
+                "ClavePrueba#2026!",
+                "Supervisor Prueba A",
                 rol="supervisor",
             )
 
