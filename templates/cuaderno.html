@@ -1064,6 +1064,123 @@
       padding: 4px 8px;
       align-self: flex-start;
     }
+    .fac-picker-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 1 1 130px;
+      min-width: 0;
+    }
+    .fac-arrow-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      flex: 0 0 auto;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      background: #f8fafc;
+      color: #0f172a;
+      cursor: pointer;
+      padding: 0;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .fac-arrow-btn:hover {
+      background: #e0f2fe;
+      border-color: #0284c7;
+      color: #0369a1;
+    }
+    .fac-dropdown-menu {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: calc(100% + 6px);
+      min-width: 240px;
+      max-height: 270px;
+      overflow-y: auto;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+      z-index: 65;
+      padding: 4px;
+    }
+    .fac-dropdown-item {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+      text-align: left;
+      font-size: 12.5px;
+      color: var(--ink);
+    }
+    .fac-dropdown-item:hover {
+      background: #f1f5f9;
+    }
+    .fac-dropdown-item.is-active {
+      background: #e0f2fe;
+    }
+    .fac-dd-name {
+      font-weight: 700;
+      line-height: 1.2;
+    }
+    .fac-dd-role {
+      font-size: 10.5px;
+      color: var(--slate);
+      line-height: 1.2;
+    }
+    .fac-dd-badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .fac-dd-badge-ok {
+      background: #dcfce7;
+      color: #166534;
+      border: 1px solid #86efac;
+    }
+    .fac-dd-badge-none {
+      background: #f1f5f9;
+      color: #64748b;
+      border: 1px solid #e2e8f0;
+    }
+    .fac-dropdown-footer {
+      border-top: 1px solid #e2e8f0;
+      margin-top: 4px;
+      padding-top: 4px;
+    }
+    .fac-dropdown-manage {
+      width: 100%;
+      border: 0;
+      background: #f8fafc;
+      color: #0369a1;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 6px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      text-align: center;
+    }
+    .fac-dropdown-manage:hover {
+      background: #e0f2fe;
+    }
+    .sig-sup-picker-box {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
     @media (max-width: 760px) {
       .fo003-footer {
         grid-template-columns: 1fr;
@@ -1339,9 +1456,9 @@
           <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
           <span>Imprimir</span>
         </button>
-        <button id="btn-open-mi-firma" type="button" class="btn {% if not can_admin %}hidden{% endif %}" title="Dibujar o subir tu firma digital guardada">
+        <button id="btn-open-mi-firma" type="button" class="btn {% if not can_admin %}hidden{% endif %}" title="Cargar o editar la firma digital de cada supervisor">
           <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-          <span>Mi firma</span>
+          <span>Cargar firmas</span>
         </button>
         <form method="POST" action="/logout" style="margin:0;">
           <input type="hidden" name="csrf_token" id="logout-csrf-token" value="{{ csrf_token }}" />
@@ -1678,7 +1795,13 @@
           <div class="sig-card-hdr">
             <div class="meta-line" style="margin:0;flex:1 1 180px;">
               <label for="hdr-facilitador">Facilitador (<span id="lbl-foot-t-f">T1</span>):</label>
-              <input id="hdr-facilitador" type="text" placeholder="Automático (Pizarra)" class="inline-line-inp" style="flex:1 1 130px;" />
+              <div class="fac-picker-wrap">
+                <input id="hdr-facilitador" type="text" placeholder="Automático (Pizarra)" class="inline-line-inp" style="flex:1 1 110px;min-width:0;" />
+                <button id="btn-pick-facilitador" type="button" class="fac-arrow-btn no-print" title="Desplegar supervisores y aplicar su firma digital" aria-haspopup="listbox" aria-expanded="false" aria-controls="facilitador-dropdown-menu">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div id="facilitador-dropdown-menu" class="fac-dropdown-menu hidden no-print" role="listbox" aria-label="Seleccionar supervisor"></div>
+              </div>
             </div>
             <button id="btn-sign-facilitador" type="button" class="btn btn-emerald no-print {% if not can_admin %}hidden{% endif %}" style="font-size:11.5px;padding:4px 10px;min-block-size:30px;">
               ✍ Firmar Facilitador
@@ -1816,8 +1939,17 @@
     <div class="photo-dialog-body">
       <p id="sig-dialog-subtitle" style="margin:0;font-size:12.5px;color:var(--slate);"></p>
 
+      <div id="sig-sup-picker-box" class="sig-sup-picker-box hidden">
+        <label for="sig-sup-select" class="form-lbl" style="margin:0 0 4px;font-weight:700;">Supervisor / Facilitador:</label>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <select id="sig-sup-select" class="form-inp" style="flex:1 1 200px;"></select>
+          <input id="sig-sup-custom" type="text" aria-label="Nombre del supervisor" class="form-inp hidden" placeholder="Escribe nombre del supervisor..." style="flex:1 1 200px;" />
+        </div>
+        <div id="sig-sup-status-hint" style="font-size:11.5px;color:var(--slate);margin-top:4px;"></div>
+      </div>
+
       <div id="sig-saved-box" class="sig-saved-box hidden">
-        <div style="font-size:12px;font-weight:700;color:#065f46;">Tienes una firma digital guardada en tu cuenta:</div>
+        <div id="sig-saved-label" style="font-size:12px;font-weight:700;color:#065f46;">Tienes una firma digital guardada en tu cuenta:</div>
         <img id="sig-saved-thumb" src="/static/img/minalba_logo.webp" alt="Vista previa de mi firma digital guardada" class="sig-saved-thumb" />
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button id="btn-sig-use-saved" type="button" class="btn btn-emerald" style="font-size:12.5px;">✓ Firmar con mi firma guardada</button>
@@ -1878,6 +2010,8 @@
         isReadOnly: Boolean(initial.is_read_only),
         hasMiFirma: Boolean(initial.has_mi_firma),
         miFirmaPng: '',
+        supervisoresFirmas: initial.supervisores_firmas || [],
+        supervisoresFirmasFull: [],
         hoja: initial.hoja || { fecha: initial.today || '', linea: 'L1', turno: 'T1', grupo: 'Grupo A' },
         today: initial.today || '',
         turnoActual: initial.turno_actual || '',
@@ -2331,6 +2465,7 @@
             el.disabled = true;
           });
           $('btn-sync-pizarra').classList.add('hidden');
+          if ($('btn-pick-facilitador')) $('btn-pick-facilitador').classList.add('hidden');
         }
       }
 
@@ -2645,6 +2780,7 @@
         if (typeof payload.turno_abierto === 'boolean') state.turnoAbierto = payload.turno_abierto;
         if (payload.catalogo_lineas) state.catalogoLineas = payload.catalogo_lineas;
         if (payload.sap_catalogo) state.sapCatalogo = payload.sap_catalogo;
+        if (Array.isArray(payload.supervisores_firmas)) state.supervisoresFirmas = payload.supervisores_firmas;
         if (payload.registro_creado_id) state.lastScannedId = payload.registro_creado_id;
         sheetCache.set(`${state.hoja.fecha}|${state.hoja.linea}|${state.hoja.turno}`, payload);
         if (window.location.search) {
@@ -4256,14 +4392,147 @@
       window.addEventListener('focus', () => refreshSheetThrottled());
       window.addEventListener('online', () => refreshCurrentSheetSilent(true));
 
-      // ── Firma Digital (Facilitador / Analista / Mi firma predeterminada) ──
+      // ── Firma Digital (Supervisores / Facilitador / Analista) ──
       const sigModal = $('modal-firma-digital');
       const sigCanvas = $('sig-pad-canvas');
       const sigCtx = sigCanvas ? sigCanvas.getContext('2d') : null;
-      let sigMode = 'facilitador'; // 'facilitador' | 'analista' | 'mi-firma'
+      const facPickBtn = $('btn-pick-facilitador');
+      const facDropdown = $('facilitador-dropdown-menu');
+      let sigMode = 'facilitador'; // 'facilitador' | 'analista' | 'supervisores'
       let sigDrawing = false;
       let sigHasInk = false;
       let sigUploadedDataUrl = '';
+
+      function normalizeSupKeyClient(name) {
+        return String(name || '')
+          .normalize('NFKD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .toLowerCase();
+      }
+
+      function getSupervisoresList() {
+        if (Array.isArray(state.supervisoresFirmasFull) && state.supervisoresFirmasFull.length) {
+          return state.supervisoresFirmasFull;
+        }
+        return Array.isArray(state.supervisoresFirmas) ? state.supervisoresFirmas : [];
+      }
+
+      function findSupervisorByName(name) {
+        const key = normalizeSupKeyClient(name);
+        if (!key) return null;
+        return getSupervisoresList().find((s) => normalizeSupKeyClient(s.nombre) === key) || null;
+      }
+
+      function closeFacilitadorDropdown() {
+        if (!facDropdown || !facPickBtn) return;
+        facDropdown.classList.add('hidden');
+        facPickBtn.setAttribute('aria-expanded', 'false');
+      }
+
+      function renderFacilitadorDropdown() {
+        if (!facDropdown) return;
+        const list = Array.isArray(state.supervisoresFirmas) ? state.supervisoresFirmas : [];
+        const currentKey = normalizeSupKeyClient($('hdr-facilitador')?.value || state.hoja?.facilitador || '');
+        if (!list.length) {
+          facDropdown.innerHTML = '<div style="padding:10px;font-size:12px;color:var(--slate);text-align:center;">No hay supervisores registrados aún.</div>';
+        } else {
+          facDropdown.innerHTML = list.map((sup) => {
+            const isActive = currentKey && normalizeSupKeyClient(sup.nombre) === currentKey;
+            const badge = sup.has_firma
+              ? '<span class="fac-dd-badge fac-dd-badge-ok">✓ Firma lista</span>'
+              : '<span class="fac-dd-badge fac-dd-badge-none">Sin firma</span>';
+            return `
+              <button type="button" class="fac-dropdown-item ${isActive ? 'is-active' : ''}" role="option" aria-selected="${isActive ? 'true' : 'false'}" data-sup-pick="${escapeHtml(sup.nombre)}" data-sup-has-sig="${sup.has_firma ? '1' : '0'}">
+                <div>
+                  <div class="fac-dd-name">${escapeHtml(sup.nombre)}</div>
+                  <div class="fac-dd-role">${escapeHtml(sup.puesto || 'Supervisor')}</div>
+                </div>
+                ${badge}
+              </button>
+            `;
+          }).join('');
+        }
+        if (state.canAdmin) {
+          facDropdown.innerHTML += `
+            <div class="fac-dropdown-footer">
+              <button type="button" class="fac-dropdown-manage" data-sup-manage="1">✍ Cargar / editar firmas de supervisores</button>
+            </div>
+          `;
+        }
+      }
+
+      async function applySelectedFacilitador(nombre, hasFirma) {
+        closeFacilitadorDropdown();
+        const inp = $('hdr-facilitador');
+        if (inp) inp.value = nombre;
+
+        if (hasFirma && state.canAdmin) {
+          try {
+            const res = await apiReq('/api/cuaderno/firmar', {
+              method: 'POST',
+              body: JSON.stringify({
+                fecha: state.hoja.fecha,
+                linea: state.hoja.linea,
+                turno: state.hoja.turno,
+                tipo: 'facilitador',
+                supervisor_nombre: nombre,
+                firmante_nombre: nombre,
+              }),
+            });
+            applyPayload(res, false);
+            showToast(`Facilitador ${nombre} y su firma digital aplicados.`, '#059669');
+            return;
+          } catch (err) {
+            showToast(err.message || 'No se pudo aplicar la firma del supervisor.', '#dc2626');
+          }
+        }
+
+        // Si no tiene firma aún (o usuario sin permiso de firma), guardar nombre en cabecera
+        scheduleHeaderSave({}, true);
+        if (state.canAdmin && !hasFirma) {
+          showToast(`${nombre} aún no tiene firma cargada. Cárgala ahora para automatizarlo.`, '#d97706');
+          openSignatureModal('facilitador', nombre);
+        }
+      }
+
+      if (facPickBtn && facDropdown) {
+        facPickBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const isOpen = !facDropdown.classList.contains('hidden');
+          if (isOpen) {
+            closeFacilitadorDropdown();
+          } else {
+            renderFacilitadorDropdown();
+            facDropdown.classList.remove('hidden');
+            facPickBtn.setAttribute('aria-expanded', 'true');
+          }
+        });
+        facDropdown.addEventListener('click', (ev) => {
+          const manageBtn = ev.target.closest('[data-sup-manage]');
+          if (manageBtn) {
+            closeFacilitadorDropdown();
+            openSignatureModal('supervisores');
+            return;
+          }
+          const item = ev.target.closest('[data-sup-pick]');
+          if (!item) return;
+          const supName = item.getAttribute('data-sup-pick') || '';
+          const hasSig = item.getAttribute('data-sup-has-sig') === '1';
+          if (supName) applySelectedFacilitador(supName, hasSig);
+        });
+        document.addEventListener('click', (ev) => {
+          if (!facDropdown.classList.contains('hidden') && !ev.target.closest('.fac-picker-wrap')) {
+            closeFacilitadorDropdown();
+          }
+        });
+        document.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Escape' && !facDropdown.classList.contains('hidden')) {
+            closeFacilitadorDropdown();
+          }
+        });
+      }
 
       function resetSigPad() {
         if (sigCtx && sigCanvas) {
@@ -4364,7 +4633,7 @@
 
       async function loadMySavedSignature() {
         try {
-          const res = await apiJson('/api/cuaderno/mi-firma', { method: 'GET' });
+          const res = await apiReq('/api/cuaderno/mi-firma', { method: 'GET' });
           state.hasMiFirma = Boolean(res && res.has_firma);
           state.miFirmaPng = (res && res.firma_png) || '';
         } catch (_) {
@@ -4372,33 +4641,166 @@
         }
       }
 
-      async function openSignatureModal(mode) {
+      async function loadSupervisoresFirmas() {
+        try {
+          const res = await apiReq('/api/cuaderno/firmas-supervisores', { method: 'GET' });
+          const items = Array.isArray(res && res.supervisores) ? res.supervisores : [];
+          state.supervisoresFirmasFull = items;
+          state.supervisoresFirmas = items.map((s) => ({
+            supervisor_key: s.supervisor_key,
+            nombre: s.nombre,
+            puesto: s.puesto,
+            has_firma: Boolean(s.has_firma),
+            updated_at: s.updated_at || '',
+          }));
+        } catch (_) {
+          // Mantener lista actual si falla
+        }
+      }
+
+      function getSelectedModalSupervisorName() {
+        const sel = $('sig-sup-select');
+        const custom = $('sig-sup-custom');
+        if (!sel) return ($('hdr-facilitador')?.value || '').trim();
+        if (sel.value === '__CUSTOM__') {
+          return (custom?.value || '').trim();
+        }
+        return (sel.value || '').trim();
+      }
+
+      function populateSupervisorSelect(preferredName) {
+        const sel = $('sig-sup-select');
+        const custom = $('sig-sup-custom');
+        if (!sel) return;
+        const list = getSupervisoresList();
+        const prefKey = normalizeSupKeyClient(preferredName);
+        let matchedName = '';
+
+        const opts = list.map((s) => {
+          const statusTxt = s.has_firma ? '✓ Firma cargada' : 'Sin firma';
+          if (prefKey && normalizeSupKeyClient(s.nombre) === prefKey) {
+            matchedName = s.nombre;
+          }
+          return `<option value="${escapeHtml(s.nombre)}">${escapeHtml(s.nombre)} (${escapeHtml(s.puesto || 'Supervisor')}) — ${statusTxt}</option>`;
+        });
+        opts.push('<option value="__CUSTOM__">+ Otro supervisor (escribir nombre)...</option>');
+        sel.innerHTML = opts.join('');
+
+        if (matchedName) {
+          sel.value = matchedName;
+          if (custom) { custom.value = ''; custom.classList.add('hidden'); }
+        } else if (preferredName && preferredName.trim()) {
+          sel.value = '__CUSTOM__';
+          if (custom) { custom.value = preferredName.trim(); custom.classList.remove('hidden'); }
+        } else if (list.length) {
+          sel.value = list[0].nombre;
+          if (custom) { custom.value = ''; custom.classList.add('hidden'); }
+        } else {
+          sel.value = '__CUSTOM__';
+          if (custom) { custom.value = ''; custom.classList.remove('hidden'); }
+        }
+        syncSupervisorModalPreview();
+      }
+
+      function syncSupervisorModalPreview() {
+        const isSupManage = sigMode === 'supervisores';
+        const isFac = sigMode === 'facilitador';
+        if (!isSupManage && !isFac) return;
+
+        const sel = $('sig-sup-select');
+        const custom = $('sig-sup-custom');
+        if (sel && custom) {
+          custom.classList.toggle('hidden', sel.value !== '__CUSTOM__');
+        }
+        const supName = getSelectedModalSupervisorName();
+        const supObj = findSupervisorByName(supName);
+        const savedBox = $('sig-saved-box');
+        const savedLbl = $('sig-saved-label');
+        const hintEl = $('sig-sup-status-hint');
+        const totalLoaded = getSupervisoresList().filter((s) => s.has_firma).length;
+        const totalAll = getSupervisoresList().length;
+
+        if (hintEl) {
+          hintEl.textContent = `${totalLoaded} de ${totalAll} supervisor(es) con firma digital cargada.`;
+        }
+        if (isFac) {
+          const chkLbl = $('sig-save-default-row')?.querySelector('span');
+          if (chkLbl) {
+            chkLbl.textContent = supName
+              ? `Guardar también como firma predeterminada de ${supName}`
+              : 'Guardar también como firma predeterminada del supervisor';
+          }
+        }
+
+        if (supObj && supObj.has_firma && supObj.firma_png) {
+          savedBox.classList.remove('hidden');
+          if (savedLbl) savedLbl.textContent = `Firma digital guardada de ${supObj.nombre}:`;
+          $('sig-saved-thumb').src = supObj.firma_png;
+          $('btn-sig-use-saved').textContent = `✓ Firmar con firma de ${supObj.nombre}`;
+          $('btn-sig-use-saved').classList.toggle('hidden', isSupManage);
+          $('btn-sig-delete-saved').classList.toggle('hidden', !isSupManage);
+        } else {
+          savedBox.classList.add('hidden');
+        }
+      }
+
+      if ($('sig-sup-select')) {
+        $('sig-sup-select').addEventListener('change', () => {
+          resetSigPad();
+          clearSigUpload();
+          showSigErr('');
+          syncSupervisorModalPreview();
+        });
+      }
+      if ($('sig-sup-custom')) {
+        $('sig-sup-custom').addEventListener('input', () => {
+          syncSupervisorModalPreview();
+        });
+      }
+
+      async function openSignatureModal(mode, preselectSupervisorName = '') {
         if (!state.canAdmin || !sigModal) return;
         sigMode = mode;
         resetSigPad();
         clearSigUpload();
         showSigErr('');
 
-        const isManage = mode === 'mi-firma';
+        const isSupManage = mode === 'supervisores';
+        const isFac = mode === 'facilitador';
         const roleLabel = mode === 'analista' ? 'Analista de Calidad' : 'Facilitador / Supervisor';
-        $('sig-dialog-title').textContent = isManage
-          ? 'Mi Firma Digital Guardada'
-          : `Firmar Hoja como ${roleLabel}`;
-        $('sig-dialog-subtitle').textContent = isManage
-          ? 'Guarda tu firma una sola vez (dibujada o foto en papel) para firmar hojas FO003 con un clic.'
-          : `Hoja ${state.hoja.linea} · ${state.hoja.turno} (${formatShortDMY(state.hoja.fecha)}) · ${state.registros.length} paleta(s). Si luego se edita una paleta, la firma se invalidará automáticamente.`;
-        $('sig-save-default-row').classList.toggle('hidden', isManage);
-        $('btn-sig-confirm').textContent = isManage ? '✓ Guardar mi firma' : `✓ Confirmar firma (${mode === 'analista' ? 'Analista' : 'Facilitador'})`;
 
-        await loadMySavedSignature();
-        const savedBox = $('sig-saved-box');
-        if (state.hasMiFirma && state.miFirmaPng) {
-          savedBox.classList.remove('hidden');
-          $('sig-saved-thumb').src = state.miFirmaPng;
-          $('btn-sig-use-saved').classList.toggle('hidden', isManage);
-          $('btn-sig-delete-saved').classList.toggle('hidden', !isManage);
+        $('sig-dialog-title').textContent = isSupManage
+          ? 'Firmas Digitales de Supervisores'
+          : `Firmar Hoja como ${roleLabel}`;
+        $('sig-dialog-subtitle').textContent = isSupManage
+          ? 'Selecciona cada supervisor y dibuja o sube su firma una sola vez. Luego podrás elegirlo en Facilitador y su firma se aplicará automáticamente.'
+          : `Hoja ${state.hoja.linea} · ${state.hoja.turno} (${formatShortDMY(state.hoja.fecha)}) · ${state.registros.length} paleta(s). Si luego se edita una paleta, la firma se invalidará automáticamente.`;
+        $('sig-save-default-row').classList.toggle('hidden', isSupManage);
+        $('sig-sup-picker-box').classList.toggle('hidden', !(isSupManage || isFac));
+        $('btn-sig-confirm').textContent = isSupManage
+          ? '✓ Guardar firma del supervisor'
+          : `✓ Confirmar firma (${mode === 'analista' ? 'Analista' : 'Facilitador'})`;
+
+        if (isSupManage || isFac) {
+          await loadSupervisoresFirmas();
+          const preferred = preselectSupervisorName || (isFac ? ($('hdr-facilitador')?.value || state.hoja?.facilitador || '') : '');
+          populateSupervisorSelect(preferred);
         } else {
-          savedBox.classList.add('hidden');
+          await loadMySavedSignature();
+          const savedBox = $('sig-saved-box');
+          const savedLbl = $('sig-saved-label');
+          const chkLbl = $('sig-save-default-row')?.querySelector('span');
+          if (chkLbl) chkLbl.textContent = 'Guardar también como mi firma predeterminada para próximos turnos';
+          if (state.hasMiFirma && state.miFirmaPng) {
+            savedBox.classList.remove('hidden');
+            if (savedLbl) savedLbl.textContent = 'Tienes una firma digital guardada en tu cuenta:';
+            $('sig-saved-thumb').src = state.miFirmaPng;
+            $('btn-sig-use-saved').textContent = '✓ Firmar con mi firma guardada';
+            $('btn-sig-use-saved').classList.remove('hidden');
+            $('btn-sig-delete-saved').classList.add('hidden');
+          } else {
+            savedBox.classList.add('hidden');
+          }
         }
 
         if (typeof sigModal.showModal === 'function') sigModal.showModal();
@@ -4412,7 +4814,7 @@
       }
 
       if ($('btn-sig-cancel')) $('btn-sig-cancel').addEventListener('click', closeSignatureModal);
-      if ($('btn-open-mi-firma')) $('btn-open-mi-firma').addEventListener('click', () => openSignatureModal('mi-firma'));
+      if ($('btn-open-mi-firma')) $('btn-open-mi-firma').addEventListener('click', () => openSignatureModal('supervisores'));
       if ($('btn-sign-analista')) $('btn-sign-analista').addEventListener('click', () => openSignatureModal('analista'));
       if ($('btn-sign-facilitador')) $('btn-sign-facilitador').addEventListener('click', () => openSignatureModal('facilitador'));
 
@@ -4423,20 +4825,40 @@
         if (btnConfirm) btnConfirm.disabled = true;
         if (btnSaved) btnSaved.disabled = true;
         try {
-          if (sigMode === 'mi-firma') {
-            const payloadPng = firmaPngOverride || sigUploadedDataUrl || (sigHasInk ? sigCanvas.toDataURL('image/png') : '');
-            if (!payloadPng) {
-              showSigErr('Dibuja tu firma en el recuadro o sube una foto de tu firma.');
+          if (sigMode === 'supervisores') {
+            const supName = getSelectedModalSupervisorName();
+            if (!supName) {
+              showSigErr('Selecciona un supervisor o escribe su nombre.');
               return;
             }
-            const res = await apiJson('/api/cuaderno/mi-firma', {
+            const payloadPng = firmaPngOverride || sigUploadedDataUrl || (sigHasInk ? sigCanvas.toDataURL('image/png') : '');
+            if (!payloadPng) {
+              showSigErr('Dibuja la firma en el recuadro o sube una foto de la firma.');
+              return;
+            }
+            const supObj = findSupervisorByName(supName);
+            const res = await apiReq('/api/cuaderno/firmas-supervisores', {
               method: 'POST',
-              body: JSON.stringify({ firma_png: payloadPng }),
+              body: JSON.stringify({
+                nombre: supName,
+                puesto: (supObj && supObj.puesto) || 'Supervisor',
+                firma_png: payloadPng,
+              }),
             });
-            state.hasMiFirma = true;
-            state.miFirmaPng = res.firma_png || '';
-            closeSignatureModal();
-            showToast('Firma digital guardada en tu cuenta.');
+            if (Array.isArray(res.supervisores)) {
+              state.supervisoresFirmasFull = res.supervisores;
+              state.supervisoresFirmas = res.supervisores.map((s) => ({
+                supervisor_key: s.supervisor_key,
+                nombre: s.nombre,
+                puesto: s.puesto,
+                has_firma: Boolean(s.has_firma),
+                updated_at: s.updated_at || '',
+              }));
+            }
+            resetSigPad();
+            clearSigUpload();
+            populateSupervisorSelect(supName);
+            showToast(`Firma digital guardada para ${supName}.`, '#059669');
             return;
           }
 
@@ -4444,9 +4866,12 @@
             ? ''
             : (sigUploadedDataUrl || (sigHasInk ? sigCanvas.toDataURL('image/png') : ''));
           if (firmaPngOverride !== '__USE_SAVED__' && !customPng) {
-            showSigErr('Dibuja tu firma, sube una foto o pulsa "Firmar con mi firma guardada".');
+            showSigErr('Dibuja tu firma, sube una foto o usa la firma guardada.');
             return;
           }
+          const supNameForFac = sigMode === 'facilitador'
+            ? (getSelectedModalSupervisorName() || ($('hdr-facilitador')?.value || '').trim())
+            : '';
           const body = {
             fecha: state.hoja.fecha,
             linea: state.hoja.linea,
@@ -4454,18 +4879,24 @@
             tipo: sigMode,
             firmante_nombre: sigMode === 'analista'
               ? ($('hdr-analista')?.value || '')
-              : ($('hdr-facilitador')?.value || ''),
+              : supNameForFac,
             guardar_como_mi_firma: Boolean($('chk-guardar-mi-firma')?.checked && customPng),
           };
+          if (sigMode === 'facilitador' && supNameForFac) {
+            body.supervisor_nombre = supNameForFac;
+          }
           if (customPng) body.firma_png = customPng;
-          const res = await apiJson('/api/cuaderno/firmar', {
+          const res = await apiReq('/api/cuaderno/firmar', {
             method: 'POST',
             body: JSON.stringify(body),
           });
           if (res.has_mi_firma) state.hasMiFirma = true;
+          if (sigMode === 'facilitador' && body.guardar_como_mi_firma) {
+            state.supervisoresFirmasFull = [];
+          }
           applyPayload(res, false);
           closeSignatureModal();
-          showToast(`Hoja firmada digitalmente como ${sigMode === 'analista' ? 'Analista' : 'Facilitador'} (ID ${(res.firma_hash || '').slice(0, 8)}).`);
+          showToast(`Hoja firmada digitalmente como ${sigMode === 'analista' ? 'Analista' : (supNameForFac || 'Facilitador')} (ID ${(res.firma_hash || '').slice(0, 8)}).`, '#059669');
         } catch (err) {
           showSigErr(err.message || 'No se pudo registrar la firma.');
         } finally {
@@ -4483,11 +4914,32 @@
       if ($('btn-sig-delete-saved')) {
         $('btn-sig-delete-saved').addEventListener('click', async () => {
           try {
-            await apiJson('/api/cuaderno/mi-firma', { method: 'DELETE' });
-            state.hasMiFirma = false;
-            state.miFirmaPng = '';
-            $('sig-saved-box').classList.add('hidden');
-            showToast('Firma guardada eliminada.');
+            if (sigMode === 'supervisores') {
+              const supName = getSelectedModalSupervisorName();
+              if (!supName) return;
+              const res = await apiReq('/api/cuaderno/firmas-supervisores', {
+                method: 'DELETE',
+                body: JSON.stringify({ nombre: supName }),
+              });
+              if (Array.isArray(res.supervisores)) {
+                state.supervisoresFirmasFull = res.supervisores;
+                state.supervisoresFirmas = res.supervisores.map((s) => ({
+                  supervisor_key: s.supervisor_key,
+                  nombre: s.nombre,
+                  puesto: s.puesto,
+                  has_firma: Boolean(s.has_firma),
+                  updated_at: s.updated_at || '',
+                }));
+              }
+              populateSupervisorSelect(supName);
+              showToast(`Firma eliminada para ${supName}.`);
+            } else {
+              await apiReq('/api/cuaderno/mi-firma', { method: 'DELETE' });
+              state.hasMiFirma = false;
+              state.miFirmaPng = '';
+              $('sig-saved-box').classList.add('hidden');
+              showToast('Firma guardada eliminada.');
+            }
           } catch (err) {
             showSigErr(err.message || 'No se pudo eliminar la firma guardada.');
           }

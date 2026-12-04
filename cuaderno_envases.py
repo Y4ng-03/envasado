@@ -15,6 +15,7 @@ import os
 import re
 import threading
 import time
+import unicodedata
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
@@ -277,6 +278,155 @@ def _invalidate_hoja_signatures(conn: Any, hoja_id: str, actor: str, ip: str = "
         detalle=f"Hoja {hoja_id} modificada después de firmada; se requiere volver a firmar.",
     )
     return True
+
+
+def _normalize_supervisor_key(nombre: Any) -> str:
+    raw = str(nombre or "").strip()
+    if not raw:
+        return ""
+    decomposed = unicodedata.normalize("NFKD", raw)
+    stripped = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return re.sub(r"\s+", " ", stripped).strip().lower()
+
+
+def _list_supervisores_con_firmas(conn: Any, include_png: bool = False) -> List[Dict[str, Any]]:
+    """
+    Devuelve la lista consolidada de supervisores/facilitadores (desde la nómina de Supervisión
+    en `operadores` + cualquier firma cargada en `cuaderno_firmas_supervisores`), indicando
+    quién ya tiene firma digital cargada.
+    """
+    op_cols = conn.table_columns("operadores")
+    has_tipo_personal = "tipo_personal" in op_cols
+    if has_tipo_personal:
+        op_rows = conn.execute(
+            """
+            SELECT nombre, puesto
+            FROM operadores
+            WHERE tipo_personal = 'supervision'
+               OR columna = 'SUPERVISION'
+               OR LOWER(puesto) LIKE '%supervisor%'
+               OR LOWER(puesto) LIKE '%facilitador%'
+            ORDER BY nombre ASC
+            """
+        ).fetchall()
+    else:
+        op_rows = conn.execute(
+            """
+            SELECT nombre, puesto
+            FROM operadores
+            WHERE columna = 'SUPERVISION'
+               OR LOWER(puesto) LIKE '%supervisor%'
+               OR LOWER(puesto) LIKE '%facilitador%'
+            ORDER BY nombre ASC
+            """
+        ).fetchall()
+
+    sig_rows = conn.execute(
+        """
+        SELECT supervisor_key, nombre, puesto, firma_png, updated_at, updated_by
+        FROM cuaderno_firmas_supervisores
+        ORDER BY nombre ASC
+        """
+    ).fetchall()
+
+    merged: Dict[str, Dict[str, Any]] = {}
+    for r in op_rows:
+        nombre = _clean_str(r["nombre"], 80)
+        key = _normalize_supervisor_key(nombre)
+        if not key:
+            continue
+        puesto = _clean_str(r["puesto"], 60) or "Supervisor"
+        if key not in merged:
+            entry: Dict[str, Any] = {
+                "supervisor_key": key,
+                "nombre": nombre,
+                "puesto": puesto,
+                "has_firma": False,
+                "updated_at": "",
+            }
+            if include_png:
+                entry["firma_png"] = ""
+            merged[key] = entry
+
+    for sr in sig_rows:
+        key = str(sr["supervisor_key"] or "").strip() or _normalize_supervisor_key(sr["nombre"])
+        if not key:
+            continue
+        png = str(sr["firma_png"] or "").strip()
+        has_sig = bool(png.startswith("data:image/"))
+        if key in merged:
+            merged[key]["has_firma"] = has_sig
+            merged[key]["updated_at"] = str(sr["updated_at"] or "")
+            if not merged[key]["puesto"] and sr["puesto"]:
+                merged[key]["puesto"] = _clean_str(sr["puesto"], 60)
+            if include_png:
+                merged[key]["firma_png"] = png if has_sig else ""
+        else:
+            entry = {
+                "supervisor_key": key,
+                "nombre": _clean_str(sr["nombre"], 80),
+                "puesto": _clean_str(sr["puesto"], 60) or "Supervisor",
+                "has_firma": has_sig,
+                "updated_at": str(sr["updated_at"] or ""),
+            }
+            if include_png:
+                entry["firma_png"] = png if has_sig else ""
+            merged[key] = entry
+
+    def _sort_key(item: Dict[str, Any]) -> Tuple[int, str]:
+        p = str(item.get("puesto") or "").lower()
+        prio = 0 if ("supervisor" in p or "facilitador" in p) else 1
+        return (prio, _normalize_supervisor_key(item.get("nombre") or ""))
+
+    return sorted(merged.values(), key=_sort_key)
+
+
+def _get_supervisor_signature(conn: Any, nombre: str) -> Tuple[str, str]:
+    """Busca la firma digital guardada de un supervisor por nombre (insensible a acentos/mayúsculas)."""
+    key = _normalize_supervisor_key(nombre)
+    if not key:
+        return "", ""
+    row = conn.execute(
+        """
+        SELECT nombre, firma_png
+        FROM cuaderno_firmas_supervisores
+        WHERE supervisor_key = ?
+        """,
+        (key,),
+    ).fetchone()
+    if not row:
+        return "", ""
+    png = str(row["firma_png"] or "").strip()
+    if not png.startswith("data:image/"):
+        return "", ""
+    return _clean_str(row["nombre"], 80), png
+
+
+def _set_supervisor_signature(conn: Any, nombre: str, puesto: str, firma_png: str, actor: str) -> str:
+    """Guarda o elimina la firma digital asociada a un supervisor."""
+    clean_nombre = _clean_str(nombre, 80)
+    key = _normalize_supervisor_key(clean_nombre)
+    if not key:
+        return ""
+    if not firma_png:
+        conn.execute("DELETE FROM cuaderno_firmas_supervisores WHERE supervisor_key = ?", (key,))
+        return key
+    clean_puesto = _clean_str(puesto, 60) or "Supervisor"
+    now_s = _now_iso()
+    conn.execute(
+        """
+        INSERT INTO cuaderno_firmas_supervisores (supervisor_key, nombre, puesto, firma_png, updated_at, updated_by)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT (supervisor_key) DO UPDATE SET
+            nombre = EXCLUDED.nombre,
+            puesto = CASE WHEN EXCLUDED.puesto != '' THEN EXCLUDED.puesto ELSE cuaderno_firmas_supervisores.puesto END,
+            firma_png = EXCLUDED.firma_png,
+            updated_at = EXCLUDED.updated_at,
+            updated_by = EXCLUDED.updated_by
+        """,
+        (key, clean_nombre, clean_puesto, firma_png, now_s, actor),
+    )
+    return key
 
 # Datos impresos en texto (no vienen en la barra 1D): se leen por OCR de la foto o se escriben a mano.
 _CUADERNO_REGISTROS_ALTER_SQL: Dict[str, str] = {
@@ -623,6 +773,18 @@ def init_cuaderno_tables(conn: Any) -> None:
     for col_name, alter_sql in _CUADERNO_REGISTROS_ALTER_SQL.items():
         if col_name not in existing_reg_cols:
             conn.execute(alter_sql)
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS cuaderno_firmas_supervisores (
+            supervisor_key TEXT PRIMARY KEY,
+            nombre TEXT NOT NULL,
+            puesto TEXT NOT NULL DEFAULT '',
+            firma_png TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL,
+            updated_by TEXT NOT NULL DEFAULT ''
+        )
+        """
+    )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_cuaderno_hojas_fecha_linea ON cuaderno_hojas (fecha DESC, linea, turno)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_cuaderno_reg_hoja_num ON cuaderno_registros (hoja_id, num_item ASC)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_cuaderno_reg_bull ON cuaderno_registros (hoja_id, codigo_bull)")
@@ -1304,6 +1466,7 @@ def build_cuaderno_payload(
         },
         "catalogo_lineas": LINEA_DEFAULTS,
         "sap_catalogo": _build_sap_catalogo(conn),
+        "supervisores_firmas": _list_supervisores_con_firmas(conn, include_png=False),
         "server_time": _now_iso(),
         "hora_planta": plant_now().strftime("%H:%M:%S"),
         "today": today_now,
@@ -2989,6 +3152,72 @@ def create_cuaderno_blueprint(
                 )
         return jsonify({"ok": True, "has_firma": False, "firma_png": ""})
 
+    @bp.route("/api/cuaderno/firmas-supervisores", methods=["GET"])
+    def api_get_firmas_supervisores():
+        ensure_ready_fn()
+        with get_db() as conn:
+            items = _list_supervisores_con_firmas(conn, include_png=True)
+        return jsonify({"supervisores": items})
+
+    @bp.route("/api/cuaderno/firmas-supervisores", methods=["POST"])
+    def api_save_firma_supervisor():
+        ensure_ready_fn()
+        user = session.get("user") or {}
+        data = request.get_json(silent=True) or {}
+        nombre = _clean_str(data.get("nombre") or "", 80)
+        if not nombre:
+            return jsonify({"error": "Selecciona o escribe el nombre del supervisor."}), 400
+        puesto = _clean_str(data.get("puesto") or "", 60)
+        norm_png, err_png = _normalize_signature_png_data_url(data.get("firma_png") or "")
+        if err_png or not norm_png:
+            return jsonify({"error": err_png or "Firma inválida."}), 400
+        actor = actor_fn(data)
+        with db_lock:
+            with get_db() as conn:
+                if not puesto:
+                    row_op = conn.execute(
+                        "SELECT puesto FROM operadores WHERE LOWER(nombre) = LOWER(?) LIMIT 1",
+                        (nombre,),
+                    ).fetchone()
+                    if row_op and row_op["puesto"]:
+                        puesto = _clean_str(row_op["puesto"], 60)
+                _set_supervisor_signature(conn, nombre, puesto or "Supervisor", norm_png, actor)
+                registrar_auditoria(
+                    evento="FIRMA_SUPERVISOR_ACTUALIZADA",
+                    usuario=actor,
+                    rol=str(user.get("rol") or ""),
+                    ip=ip_cliente(),
+                    ruta=request.path,
+                    metodo="POST",
+                    detalle=f"Firma digital guardada para supervisor/facilitador '{nombre}'.",
+                )
+                items = _list_supervisores_con_firmas(conn, include_png=True)
+        return jsonify({"ok": True, "nombre": nombre, "firma_png": norm_png, "supervisores": items})
+
+    @bp.route("/api/cuaderno/firmas-supervisores", methods=["DELETE"])
+    def api_delete_firma_supervisor():
+        ensure_ready_fn()
+        user = session.get("user") or {}
+        data = request.get_json(silent=True) or {}
+        nombre = _clean_str(data.get("nombre") or request.args.get("nombre") or "", 80)
+        if not nombre:
+            return jsonify({"error": "Indica el nombre del supervisor cuya firma deseas eliminar."}), 400
+        actor = actor_fn(data)
+        with db_lock:
+            with get_db() as conn:
+                _set_supervisor_signature(conn, nombre, "", "", actor)
+                registrar_auditoria(
+                    evento="FIRMA_SUPERVISOR_ELIMINADA",
+                    usuario=actor,
+                    rol=str(user.get("rol") or ""),
+                    ip=ip_cliente(),
+                    ruta=request.path,
+                    metodo="DELETE",
+                    detalle=f"Firma digital eliminada para supervisor/facilitador '{nombre}'.",
+                )
+                items = _list_supervisores_con_firmas(conn, include_png=True)
+        return jsonify({"ok": True, "nombre": nombre, "supervisores": items})
+
     @bp.route("/api/cuaderno/firmar", methods=["POST"])
     def api_firmar_hoja():
         ensure_ready_fn()
@@ -3005,7 +3234,11 @@ def create_cuaderno_blueprint(
             return jsonify({"error": "Tipo de firma inválido. Usa 'facilitador' o 'analista'."}), 400
 
         actor = actor_fn(data)
-        firmante_nombre = _clean_str(data.get("firmante_nombre") or user.get("nombre") or actor, 80) or actor
+        supervisor_nombre = _clean_str(data.get("supervisor_nombre") or "", 80)
+        firmante_nombre = _clean_str(
+            supervisor_nombre or data.get("firmante_nombre") or user.get("nombre") or actor,
+            80,
+        ) or actor
         raw_png = str(data.get("firma_png") or "").strip()
         guardar_como_mi_firma = bool(data.get("guardar_como_mi_firma"))
 
@@ -3014,15 +3247,30 @@ def create_cuaderno_blueprint(
             if err_png or not sig_png:
                 return jsonify({"error": err_png or "Imagen de firma inválida."}), 400
         else:
+            sig_png = ""
             with get_db() as conn:
-                sig_png = get_user_signature(conn, uid) if uid else ""
+                if tipo == "facilitador" and firmante_nombre:
+                    canon_name, sup_png = _get_supervisor_signature(conn, firmante_nombre)
+                    if sup_png:
+                        sig_png = sup_png
+                        if canon_name:
+                            firmante_nombre = canon_name
+                if not sig_png and uid and not supervisor_nombre:
+                    sig_png = get_user_signature(conn, uid)
             if not sig_png:
+                if tipo == "facilitador" and (supervisor_nombre or firmante_nombre):
+                    return jsonify({
+                        "error": f"El supervisor '{firmante_nombre}' aún no tiene una firma cargada. Cárgala en 'Firmas supervisores' o dibújala ahora."
+                    }), 400
                 return jsonify({"error": "No tienes una firma guardada. Dibuja tu firma o sube una foto para firmar esta hoja."}), 400
 
         with db_lock:
             with get_db() as conn:
-                if guardar_como_mi_firma and uid and raw_png:
-                    set_user_signature(conn, uid, sig_png)
+                if guardar_como_mi_firma and raw_png:
+                    if tipo == "facilitador" and firmante_nombre:
+                        _set_supervisor_signature(conn, firmante_nombre, "Supervisor", sig_png, actor)
+                    elif uid:
+                        set_user_signature(conn, uid, sig_png)
                 hoja, _ = _ensure_or_load_hoja(conn, fecha, linea, turno, actor, create_if_missing=True)
                 hoja_id = hoja["id"]
                 regs = [
@@ -3042,7 +3290,7 @@ def create_cuaderno_blueprint(
                 now_s = _now_iso()
 
                 if tipo == "facilitador":
-                    fac_name = _clean_str(hoja.get("facilitador") or "", 80) or firmante_nombre
+                    fac_name = _clean_str(supervisor_nombre or data.get("firmante_nombre") or hoja.get("facilitador") or firmante_nombre, 80) or firmante_nombre
                     conn.execute(
                         """
                         UPDATE cuaderno_hojas
@@ -3059,7 +3307,7 @@ def create_cuaderno_blueprint(
                         (fac_name, firmante_nombre, now_s, sig_hash, sig_png, now_s, actor, hoja_id),
                     )
                 else:
-                    ana_name = _clean_str(hoja.get("analista_calidad") or "", 80) or firmante_nombre
+                    ana_name = _clean_str(data.get("firmante_nombre") or hoja.get("analista_calidad") or firmante_nombre, 80) or firmante_nombre
                     conn.execute(
                         """
                         UPDATE cuaderno_hojas

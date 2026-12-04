@@ -103,6 +103,7 @@ RUTAS_JSON_GRANDES = (
     "/api/cuaderno/registros",
     "/api/cuaderno/importar",
     "/api/cuaderno/mi-firma",
+    "/api/cuaderno/firmas-supervisores",
     "/api/cuaderno/firmar",
 )
 CAMPOS_BASE64_FOTO = {"foto_url", "foto_etiqueta", "firma_png"}
@@ -150,6 +151,9 @@ PERMISOS = [
     ("GET", r"^/api/cuaderno/mi-firma$", ROLES_CUADERNO_ADMIN),
     ("POST", r"^/api/cuaderno/mi-firma$", ROLES_CUADERNO_ADMIN),
     ("DELETE", r"^/api/cuaderno/mi-firma$", ROLES_CUADERNO_ADMIN),
+    ("GET", r"^/api/cuaderno/firmas-supervisores$", ROLES_CUADERNO_ADMIN),
+    ("POST", r"^/api/cuaderno/firmas-supervisores$", ROLES_CUADERNO_ADMIN),
+    ("DELETE", r"^/api/cuaderno/firmas-supervisores$", ROLES_CUADERNO_ADMIN),
     ("POST", r"^/api/cuaderno/firmar$", ROLES_CUADERNO_ADMIN),
     ("POST", r"^/api/cuaderno/.+$", ROLES_CUADERNO_ESCRITURA),
     ("PATCH", r"^/api/cuaderno/.+$", ROLES_CUADERNO_ESCRITURA),

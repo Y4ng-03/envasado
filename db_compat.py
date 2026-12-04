@@ -46,6 +46,7 @@ _ALLOWED_PRAGMA_SQL: Dict[str, str] = {
     "ultimo_import": "PRAGMA table_info(ultimo_import)",
     "cuaderno_hojas": "PRAGMA table_info(cuaderno_hojas)",
     "cuaderno_registros": "PRAGMA table_info(cuaderno_registros)",
+    "cuaderno_firmas_supervisores": "PRAGMA table_info(cuaderno_firmas_supervisores)",
 }
 
 PASSWORD_HASH_METHOD = "scrypt:32768:8:1"

@@ -1,0 +1,182 @@
+"""Pruebas de firmas digitales por supervisor en el Cuaderno Digital (FO003)."""
+
+import base64
+import io
+import os
+import pathlib
+import sys
+import tempfile
+import unittest
+
+from PIL import Image, ImageDraw
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+if not os.environ.get("SQLITE_DB_PATH"):
+    _TMP_DIR = tempfile.mkdtemp(prefix="envasado_firmas_test_")
+    os.environ["SQLITE_DB_PATH"] = os.path.join(_TMP_DIR, "test_firmas.db")
+if not os.environ.get("FLASK_SECRET_KEY"):
+    os.environ["FLASK_SECRET_KEY"] = "test-secret-key-at-least-64-chars-long-0123456789abcdef0123456789"
+
+import app as app_module  # noqa: E402
+import db_compat  # noqa: E402
+import seguridad  # noqa: E402
+
+
+def _make_sig_data_url(color=(15, 23, 42, 255), stroke_y=25) -> str:
+    img = Image.new("RGBA", (180, 60), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.line([(12, stroke_y), (168, stroke_y + 10)], fill=color, width=4)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+class CuadernoFirmasSupervisoresTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp_dir = tempfile.mkdtemp(prefix="envasado_firmas_")
+        cls._prev_db_path = os.environ.get("SQLITE_DB_PATH")
+        os.environ["SQLITE_DB_PATH"] = os.path.join(cls._tmp_dir, "test_firmas.db")
+        db_compat.close_all_pools()
+        app_module._db_initialized_keys.clear()
+        db_compat._auth_tables_ready.clear()
+        app_module.init_db()
+        with db_compat.get_db() as conn:
+            db_compat.upsert_user(conn, "sup_firmas", "SuperPass#2026", "Supervisor Turno", rol="supervisor")
+        cls.app = app_module.app
+        cls.app.config["TESTING"] = True
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        db_compat.close_all_pools()
+        app_module._db_initialized_keys.clear()
+        db_compat._auth_tables_ready.clear()
+        if cls._prev_db_path is not None:
+            os.environ["SQLITE_DB_PATH"] = cls._prev_db_path
+
+    def setUp(self) -> None:
+        seguridad.reset_security_state_for_tests()
+
+    def _login(self, client, username: str, password: str) -> str:
+        resp = client.get("/login")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        marker = 'name="csrf_token" value="'
+        idx = html.find(marker)
+        self.assertNotEqual(idx, -1)
+        start = idx + len(marker)
+        csrf = html[start : html.find('"', start)]
+        post = client.post(
+            "/login",
+            data={"username": username, "password": password, "csrf_token": csrf},
+            follow_redirects=False,
+        )
+        self.assertIn(post.status_code, (302, 303))
+        with client.session_transaction() as sess:
+            return sess.get("csrf_token") or csrf
+
+    def test_crud_and_auto_sign_by_supervisor(self) -> None:
+        client = self.app.test_client()
+        csrf = self._login(client, "sup_firmas", "SuperPass#2026")
+        headers = {"X-CSRF-Token": csrf}
+
+        # 1. Listar supervisores iniciales (semilla de supervisión)
+        r_list = client.get("/api/cuaderno/firmas-supervisores")
+        self.assertEqual(r_list.status_code, 200)
+        sups = r_list.get_json()["supervisores"]
+        names = [s["nombre"] for s in sups]
+        self.assertIn("José Useche", names)
+        self.assertIn("Dany Blanco", names)
+
+        # 2. Cargar firmas diferentes para dos supervisores
+        sig_jose = _make_sig_data_url(color=(10, 30, 120, 255), stroke_y=20)
+        sig_dany = _make_sig_data_url(color=(120, 10, 30, 255), stroke_y=35)
+
+        r_save1 = client.post(
+            "/api/cuaderno/firmas-supervisores",
+            json={"nombre": "José Useche", "firma_png": sig_jose},
+            headers=headers,
+        )
+        self.assertEqual(r_save1.status_code, 200)
+        self.assertTrue(r_save1.get_json()["ok"])
+
+        r_save2 = client.post(
+            "/api/cuaderno/firmas-supervisores",
+            json={"nombre": "Dany Blanco", "firma_png": sig_dany},
+            headers=headers,
+        )
+        self.assertEqual(r_save2.status_code, 200)
+
+        # Verificar que ambos aparecen con has_firma=True
+        r_list2 = client.get("/api/cuaderno/firmas-supervisores")
+        by_name = {s["nombre"]: s for s in r_list2.get_json()["supervisores"]}
+        self.assertTrue(by_name["José Useche"]["has_firma"])
+        self.assertTrue(by_name["Dany Blanco"]["has_firma"])
+        self.assertTrue(by_name["José Useche"]["firma_png"].startswith("data:image/png;base64,"))
+        self.assertNotEqual(by_name["José Useche"]["firma_png"], by_name["Dany Blanco"]["firma_png"])
+
+        # 3. Firmar hoja seleccionando a José Useche (incluso sin acento) sin enviar firma_png
+        fecha = "2026-12-04"
+        r_sign1 = client.post(
+            "/api/cuaderno/firmar",
+            json={
+                "fecha": fecha,
+                "linea": "L1",
+                "turno": "T1",
+                "tipo": "facilitador",
+                "supervisor_nombre": "Jose Useche",
+            },
+            headers=headers,
+        )
+        self.assertEqual(r_sign1.status_code, 200)
+        p1 = r_sign1.get_json()
+        self.assertEqual(p1["hoja"]["firma_facilitador_por"], "José Useche")
+        self.assertEqual(p1["hoja"]["firma_facilitador_img"], by_name["José Useche"]["firma_png"])
+        self.assertEqual(p1["hoja"]["firma_facilitador_invalida"], 0)
+        self.assertIn("supervisores_firmas", p1)
+
+        # 4. Cambiar de supervisor a Dany Blanco en la misma hoja: debe actualizar nombre y firma
+        r_sign2 = client.post(
+            "/api/cuaderno/firmar",
+            json={
+                "fecha": fecha,
+                "linea": "L1",
+                "turno": "T1",
+                "tipo": "facilitador",
+                "supervisor_nombre": "Dany Blanco",
+            },
+            headers=headers,
+        )
+        self.assertEqual(r_sign2.status_code, 200)
+        p2 = r_sign2.get_json()
+        self.assertEqual(p2["hoja"]["facilitador"], "Dany Blanco")
+        self.assertEqual(p2["hoja"]["firma_facilitador_por"], "Dany Blanco")
+        self.assertEqual(p2["hoja"]["firma_facilitador_img"], by_name["Dany Blanco"]["firma_png"])
+
+        # 5. Eliminar la firma de Dany Blanco y verificar error claro al intentar firmar sin firma
+        r_del = client.delete(
+            "/api/cuaderno/firmas-supervisores",
+            json={"nombre": "Dany Blanco"},
+            headers=headers,
+        )
+        self.assertEqual(r_del.status_code, 200)
+        r_sign_missing = client.post(
+            "/api/cuaderno/firmar",
+            json={
+                "fecha": fecha,
+                "linea": "L1",
+                "turno": "T2",
+                "tipo": "facilitador",
+                "supervisor_nombre": "Dany Blanco",
+            },
+            headers=headers,
+        )
+        self.assertEqual(r_sign_missing.status_code, 400)
+        self.assertIn("aún no tiene una firma cargada", r_sign_missing.get_json()["error"])
+
+
+if __name__ == "__main__":
+    unittest.main()
