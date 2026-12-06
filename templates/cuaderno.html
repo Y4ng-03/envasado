@@ -1508,10 +1508,6 @@
           <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
           <span>Importar Excel</span>
         </button>
-        <button id="btn-print-sheet" type="button" class="btn {% if not can_admin %}hidden{% endif %}" title="Imprimir formato oficial FO003">
-          <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-          <span>Imprimir</span>
-        </button>
         <button id="btn-open-mi-firma" type="button" class="btn {% if not can_admin %}hidden{% endif %}" title="Cargar o editar la firma digital de cada supervisor">
           <svg class="ui-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
           <span>Cargar firmas</span>
@@ -2579,7 +2575,6 @@
         $('btn-export-hoja').classList.toggle('hidden', !state.canAdmin);
         $('btn-export-dia').classList.toggle('hidden', !state.canAdmin);
         $('btn-open-import-xlsx').classList.toggle('hidden', !state.canAdmin);
-        $('btn-print-sheet').classList.toggle('hidden', !state.canAdmin);
         if ($('btn-open-mi-firma')) $('btn-open-mi-firma').classList.toggle('hidden', !state.canManageAllFirmas);
         if ($('btn-pick-facilitador')) $('btn-pick-facilitador').classList.add('hidden');
         if ($('btn-sign-analista')) $('btn-sign-analista').classList.toggle('hidden', !state.canAdmin);
@@ -4402,17 +4397,14 @@
         const q = new URLSearchParams({ fecha: state.hoja.fecha, linea: state.hoja.linea, turno: state.hoja.turno, scope: 'dia' });
         window.location.href = `/api/cuaderno/exportar?${q.toString()}`;
       });
-      $('btn-print-sheet').addEventListener('click', () => {
-        if (!state.canAdmin) {
-          showToast('Tu rol no tiene permiso para imprimir.', '#dc2626');
-          return;
-        }
-        window.print();
-      });
       window.addEventListener('keydown', (e) => {
-        if (!state.canAdmin && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
           e.preventDefault();
-          showToast('Tu rol no tiene permiso para imprimir o exportar.', '#dc2626');
+          if (!state.canAdmin) {
+            showToast('Tu rol no tiene permiso para imprimir o exportar.', '#dc2626');
+          } else {
+            showToast('Para imprimir el formato oficial FO003, usa "Descargar Excel".', '#0284c7');
+          }
         }
       });
 

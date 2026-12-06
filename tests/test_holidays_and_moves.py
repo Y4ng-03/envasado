@@ -1297,7 +1297,8 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             self.assertEqual(r_page.status_code, 200)
             self.assertIn("camera=(self)", r_page.headers.get("Permissions-Policy", ""))
             page_html = r_page.get_data(as_text=True)
-            self.assertIn('class="btn hidden" title="Imprimir formato oficial FO003"', page_html)
+            self.assertNotIn('id="btn-print-sheet"', page_html)
+            self.assertIn('id="btn-export-hoja" type="button" class="btn btn-emerald hidden"', page_html)
             self.assertIn('body class="role-no-print"', page_html)
 
             # Verificar casamiento automático con el Despaletizador de Grupo A ('Javier L.')
