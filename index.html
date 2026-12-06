@@ -3211,10 +3211,6 @@
             <span id="toggle-pool-label">Disponibles</span>
           </button>
 
-          <button id="btn-open-roster" type="button" class="btn-action btn-polar-cyan desktop-nav-item">
-            <span>Personal</span>
-          </button>
-
           <button id="btn-add-operador" type="button" class="btn-action btn-polar-navy desktop-nav-item">
             <span>+ Agregar</span>
           </button>
@@ -3230,8 +3226,8 @@
             <span id="cuaderno-pending-badge" class="hidden" style="background:#f59e0b;color:#ffffff;font-size:10px;font-weight:800;padding:1px 5px;border-radius:999px;line-height:1.2;margin-left:2px;">0</span>
           </a>
 
-          <button id="btn-kiosk" type="button" class="btn-action desktop-nav-item">
-            <span id="kiosk-btn-label">Modo TV</span>
+          <button id="btn-exit-kiosk" type="button" class="btn-action hidden" title="Salir de Modo TV">
+            <span>Salir Modo TV</span>
           </button>
 
           <div class="more-menu-wrap kiosk-hide desktop-nav-item">
@@ -3248,6 +3244,9 @@
                 <a href="/cuaderno" data-icon="▤" class="topbar-more-item" style="text-decoration:none;">
                   <span>Cuaderno Digital Envases (FO003)</span>
                 </a>
+                <button id="btn-kiosk" type="button" data-icon="▣" class="topbar-more-item">
+                  <span id="kiosk-btn-label">Modo TV</span>
+                </button>
                 <button id="btn-open-import" type="button" data-icon="↑" class="topbar-more-item">
                   <span>Importar Excel / Plantilla</span>
                 </button>
@@ -3455,9 +3454,6 @@
         <a href="/cuaderno" class="mobile-drawer-item is-cyan" style="text-decoration:none;">
           <span>📋 Cuaderno de Envases (FO003)</span>
         </a>
-        <button type="button" data-proxy-btn="btn-open-roster" class="mobile-drawer-item is-cyan">
-          <span>Personal</span>
-        </button>
         <button type="button" data-proxy-btn="btn-open-import" class="mobile-drawer-item">
           <span>Excel (Importar / Plantilla)</span>
         </button>
@@ -8361,7 +8357,8 @@
         modalPersonal.classList.add('hidden');
       }
 
-      document.getElementById('btn-open-roster').addEventListener('click', () => openRosterModal('L1', 'disponibles', null));
+      const btnOpenRoster = document.getElementById('btn-open-roster');
+      if (btnOpenRoster) btnOpenRoster.addEventListener('click', () => openRosterModal('L1', 'disponibles', null));
       document.getElementById('btn-close-personal').addEventListener('click', closeRosterModal);
       document.getElementById('btn-done-personal').addEventListener('click', closeRosterModal);
       modalPersonal.addEventListener('click', (e) => { if (e.target === modalPersonal) closeRosterModal(); });
@@ -10346,10 +10343,17 @@
       function syncKioskUI(active) {
         appState.isKiosk = active;
         document.body.classList.toggle('kiosk-mode', active);
-        document.getElementById('kiosk-btn-label').textContent = active ? 'Salir Modo TV' : 'Modo TV';
+        const kioskLbl = document.getElementById('kiosk-btn-label');
+        if (kioskLbl) kioskLbl.textContent = active ? 'Salir Modo TV' : 'Modo TV';
+        const exitKioskBtn = document.getElementById('btn-exit-kiosk');
+        if (exitKioskBtn) exitKioskBtn.classList.toggle('hidden', !active);
       }
 
-      document.getElementById('btn-kiosk').addEventListener('click', async () => {
+      async function toggleKioskMode() {
+        const moreMenu = document.getElementById('topbar-more-menu');
+        if (moreMenu && typeof moreMenu.hidePopover === 'function') {
+          try { moreMenu.hidePopover(); } catch {}
+        }
         const nextKiosk = !appState.isKiosk;
         syncKioskUI(nextKiosk);
         try {
@@ -10359,7 +10363,11 @@
             await document.exitFullscreen();
           }
         } catch {}
-      });
+      }
+
+      document.getElementById('btn-kiosk').addEventListener('click', toggleKioskMode);
+      const exitKioskEl = document.getElementById('btn-exit-kiosk');
+      if (exitKioskEl) exitKioskEl.addEventListener('click', toggleKioskMode);
 
       document.addEventListener('fullscreenchange', () => {
         if (!document.fullscreenElement && appState.isKiosk) syncKioskUI(false);
