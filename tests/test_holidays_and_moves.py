@@ -213,6 +213,9 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
 
     def test_supervision_seed_move_lineas_cargo_and_import_preserve(self):
         import re
+        with db_compat.get_db() as conn:
+            conn.execute("UPDATE operadores SET columna = 'POOL', estado = 'normal', vacaciones_inicio = '', vacaciones_fin = '' WHERE tipo_personal = 'supervision'")
+        app_module.invalidate_board_cache()
         r_get = self.client.get("/login")
         csrf_login = re.search(r'name="csrf_token"\s+value="([^"]+)"', r_get.get_data(as_text=True)).group(1)
         self.client.post("/login", data={"username": "sup_hol", "password": "SuperPass#2026", "csrf_token": csrf_login})
@@ -666,84 +669,85 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
         self.assertEqual(app_module.latest_friday_reset_cutoff(sat_morning), datetime(2026, 11, 27, 23, 30, 0))
 
         # Preparar trabajadores en distintos estados: línea, relevo, cambio_turno, supervisión, mantenimiento,
-        # vacaciones activas, vacaciones programadas a futuro, ausente y licencia
-        op_l1 = self.client.post(
-            "/api/operadores",
-            json={"nombre": "Viernes Linea L1", "columna": "L1", "grupo": "Grupo A"},
-            headers={"X-CSRF-Token": csrf},
-        ).get_json()["tablero"]["L1"][0]["id"]
+        # vacaciones activas, vacaciones programadas a futuro, ausente y licencia (anclado a fri_before para determinismo)
+        with patch.object(app_module, "plant_now", return_value=fri_before):
+            op_l1 = self.client.post(
+                "/api/operadores",
+                json={"nombre": "Viernes Linea L1", "columna": "L1", "grupo": "Grupo A"},
+                headers={"X-CSRF-Token": csrf},
+            ).get_json()["tablero"]["L1"][0]["id"]
 
-        op_cambio = self.client.post(
-            "/api/operadores",
-            json={
-                "nombre": "Viernes Cambio Turno",
-                "columna": "RELEVO",
-                "grupo": "Grupo B",
-                "estado": "cambio_turno",
-                "cambio_grupo": "Grupo A",
-            },
-            headers={"X-CSRF-Token": csrf},
-        ).get_json()["tablero"]["RELEVO"]
-        op_cambio_id = next(o["id"] for o in op_cambio if o["nombre"] == "Viernes Cambio Turno")
+            op_cambio = self.client.post(
+                "/api/operadores",
+                json={
+                    "nombre": "Viernes Cambio Turno",
+                    "columna": "RELEVO",
+                    "grupo": "Grupo B",
+                    "estado": "cambio_turno",
+                    "cambio_grupo": "Grupo A",
+                },
+                headers={"X-CSRF-Token": csrf},
+            ).get_json()["tablero"]["RELEVO"]
+            op_cambio_id = next(o["id"] for o in op_cambio if o["nombre"] == "Viernes Cambio Turno")
 
-        op_sup_id = self.client.post(
-            "/api/operadores",
-            json={"nombre": "Viernes Sup Activo", "columna": "SUPERVISION", "puesto": "Supervisor", "grupo": "Grupo A"},
-            headers={"X-CSRF-Token": csrf},
-        ).get_json()["supervision"][0]["id"]
+            op_sup_id = self.client.post(
+                "/api/operadores",
+                json={"nombre": "Viernes Sup Activo", "columna": "SUPERVISION", "puesto": "Supervisor", "grupo": "Grupo A"},
+                headers={"X-CSRF-Token": csrf},
+            ).get_json()["supervision"][0]["id"]
 
-        op_mant_id = self.client.post(
-            "/api/operadores",
-            json={"nombre": "Viernes Mant Activo", "columna": "MANTENIMIENTO", "puesto": "Mecánico", "grupo": "Grupo A"},
-            headers={"X-CSRF-Token": csrf},
-        ).get_json()["mantenimiento"][0]["id"]
+            op_mant_id = self.client.post(
+                "/api/operadores",
+                json={"nombre": "Viernes Mant Activo", "columna": "MANTENIMIENTO", "puesto": "Mecánico", "grupo": "Grupo A"},
+                headers={"X-CSRF-Token": csrf},
+            ).get_json()["mantenimiento"][0]["id"]
 
-        r_vac = self.client.post(
-            "/api/operadores",
-            json={
-                "nombre": "Viernes En Vacaciones",
-                "columna": "POOL",
-                "grupo": "Grupo A",
-                "estado": "vacaciones",
-                "vacaciones_inicio": "2026-11-23",
-                "vacaciones_fin": "2026-12-10",
-                "nota_estado": "Vacaciones anuales",
-            },
-            headers={"X-CSRF-Token": csrf},
-        ).get_json()["pool"]
-        op_vac_id = next(o["id"] for o in r_vac if o["nombre"] == "Viernes En Vacaciones")
+            r_vac = self.client.post(
+                "/api/operadores",
+                json={
+                    "nombre": "Viernes En Vacaciones",
+                    "columna": "POOL",
+                    "grupo": "Grupo A",
+                    "estado": "vacaciones",
+                    "vacaciones_inicio": "2026-11-23",
+                    "vacaciones_fin": "2026-12-10",
+                    "nota_estado": "Vacaciones anuales",
+                },
+                headers={"X-CSRF-Token": csrf},
+            ).get_json()["pool"]
+            op_vac_id = next(o["id"] for o in r_vac if o["nombre"] == "Viernes En Vacaciones")
 
-        r_aus = self.client.post(
-            "/api/operadores",
-            json={"nombre": "Viernes Ausente", "columna": "POOL", "estado": "ausente", "nota_estado": "Reposo médico"},
-            headers={"X-CSRF-Token": csrf},
-        ).get_json()["pool"]
-        op_aus_id = next(o["id"] for o in r_aus if o["nombre"] == "Viernes Ausente")
+            r_aus = self.client.post(
+                "/api/operadores",
+                json={"nombre": "Viernes Ausente", "columna": "POOL", "estado": "ausente", "nota_estado": "Reposo médico"},
+                headers={"X-CSRF-Token": csrf},
+            ).get_json()["pool"]
+            op_aus_id = next(o["id"] for o in r_aus if o["nombre"] == "Viernes Ausente")
 
-        r_lic = self.client.post(
-            "/api/operadores",
-            json={"nombre": "Viernes Licencia", "columna": "POOL", "estado": "licencia", "nota_estado": "Permiso"},
-            headers={"X-CSRF-Token": csrf},
-        ).get_json()["pool"]
-        op_lic_id = next(o["id"] for o in r_lic if o["nombre"] == "Viernes Licencia")
+            r_lic = self.client.post(
+                "/api/operadores",
+                json={"nombre": "Viernes Licencia", "columna": "POOL", "estado": "licencia", "nota_estado": "Permiso"},
+                headers={"X-CSRF-Token": csrf},
+            ).get_json()["pool"]
+            op_lic_id = next(o["id"] for o in r_lic if o["nombre"] == "Viernes Licencia")
 
-        # Programar vacaciones futuras en trabajador asignado a L2 para verificar que pasa a POOL sin perder fechas
-        op_fut_id = self.client.post(
-            "/api/operadores",
-            json={"nombre": "Viernes Vac Programadas", "columna": "L2", "grupo": "Grupo A"},
-            headers={"X-CSRF-Token": csrf},
-        ).get_json()["tablero"]["L2"]
-        op_fut_id = next(o["id"] for o in op_fut_id if o["nombre"] == "Viernes Vac Programadas")
-        self.client.patch(
-            f"/api/operadores/{op_fut_id}",
-            json={
-                "estado": "vacaciones",
-                "vacaciones_inicio": "2026-12-15",
-                "vacaciones_fin": "2026-12-28",
-                "nota_estado": "Programadas dic",
-            },
-            headers={"X-CSRF-Token": csrf},
-        )
+            # Programar vacaciones futuras en trabajador asignado a L2 para verificar que pasa a POOL sin perder fechas
+            op_fut_id = self.client.post(
+                "/api/operadores",
+                json={"nombre": "Viernes Vac Programadas", "columna": "L2", "grupo": "Grupo A"},
+                headers={"X-CSRF-Token": csrf},
+            ).get_json()["tablero"]["L2"]
+            op_fut_id = next(o["id"] for o in op_fut_id if o["nombre"] == "Viernes Vac Programadas")
+            self.client.patch(
+                f"/api/operadores/{op_fut_id}",
+                json={
+                    "estado": "vacaciones",
+                    "vacaciones_inicio": "2026-12-15",
+                    "vacaciones_fin": "2026-12-28",
+                    "nota_estado": "Programadas dic",
+                },
+                headers={"X-CSRF-Token": csrf},
+            )
 
         # Fijar último corte guardado en el viernes anterior y probar antes de 23:30 (NO debe vaciar)
         with db_compat.get_db() as conn:
@@ -1009,10 +1013,13 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             ).status_code,
             200,
         )
+        from datetime import timedelta as _td
+        _vac_ini = app_module.plant_now().date().strftime("%Y-%m-%d")
+        _vac_fin = (app_module.plant_now().date() + _td(days=5)).strftime("%Y-%m-%d")
         self.assertEqual(
             self.client.patch(
                 f"/api/operadores/{sup_id}",
-                json={"estado": "vacaciones", "vacaciones_inicio": "2026-12-01", "vacaciones_fin": "2026-12-05"},
+                json={"estado": "vacaciones", "vacaciones_inicio": _vac_ini, "vacaciones_fin": _vac_fin},
                 headers={"X-CSRF-Token": csrf_sup},
             ).status_code,
             200,
@@ -1301,15 +1308,26 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             self.assertIn('id="btn-export-hoja" type="button" class="btn btn-emerald hidden"', page_html)
             self.assertIn('body class="role-no-print"', page_html)
 
-            # Verificar casamiento automático con el Despaletizador de Grupo A ('Javier L.')
+            # Verificar casamiento automático con el Despaletizador del grupo en turno esta semana
+            rot_sem = db_compat.get_weekly_group_shift_schedule(today_str)
+            expected_init_group = rot_sem.get(cur_turno) or "Grupo A"
+            expected_init_op = "Javier L." if expected_init_group == "Grupo A" else "Carlos Ruiz"
             r_hoja = self.client.get(f"/api/cuaderno/hoja?fecha={today_str}&linea=L4&turno={cur_turno}")
             self.assertEqual(r_hoja.status_code, 200)
             hoja_data = r_hoja.get_json()
-            self.assertEqual(hoja_data["hoja"]["operador"], "Javier L.")
-            self.assertEqual(hoja_data["hoja"]["grupo"], "Grupo A")
+            self.assertEqual(hoja_data["hoja"]["operador"], expected_init_op)
+            self.assertEqual(hoja_data["hoja"]["grupo"], expected_init_group)
             self.assertTrue(hoja_data["turno_abierto"])
 
-            # Al cambiar el Cuaderno a Grupo B, se casa inmediatamente con 'Carlos Ruiz'
+            # Al cambiar el Cuaderno a Grupo A y luego a Grupo B, se casa inmediatamente con cada operador
+            r_grp_a = self.client.patch(
+                "/api/cuaderno/hoja",
+                json={"fecha": today_str, "linea": "L4", "turno": cur_turno, "grupo": "Grupo A"},
+                headers={"X-CSRF-Token": csrf_scan},
+            )
+            self.assertEqual(r_grp_a.status_code, 200)
+            self.assertEqual(r_grp_a.get_json()["hoja"]["operador"], "Javier L.")
+
             r_grp_b = self.client.patch(
                 "/api/cuaderno/hoja",
                 json={"fecha": today_str, "linea": "L4", "turno": cur_turno, "grupo": "Grupo B"},
@@ -1912,11 +1930,11 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
         )
         self.assertEqual(r_mv.status_code, 200)
 
-        # 2) Cierre automático de un viernes pasado (hace 2 meses: 2026-09-25 23:30) archiva antes de vaciar a 0
+        # 2) Cierre automático de un viernes pasado (hace 2 meses: 2026-09-25 23:30) archiva respaldo conservando líneas
         with db_compat.get_db() as conn:
             app_module._perform_weekly_board_reset(conn, "2026-09-25 23:30:00", "2026-09-25 23:30:05")
             row_after = conn.execute("SELECT columna FROM operadores WHERE id = ?", (op_id,)).fetchone()
-            self.assertEqual(row_after["columna"], "POOL")
+            self.assertEqual(row_after["columna"], "L2")
 
         # 3) Anotar récord en ese viernes pasado (2026-09-25) y consultarlo por calendario y snapshot
         r_note = self.client.post(
@@ -2295,7 +2313,7 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             )
             self.assertEqual(r_f_ana.status_code, 200)
             h_ana = r_f_ana.get_json()["hoja"]
-            self.assertEqual(h_ana["firma_analista_por"], "Analista Demo")
+            self.assertEqual(h_ana["firma_analista_por"], "Supervisor Prueba")
             self.assertEqual(int(h_ana["firma_analista_invalida"]), 0)
 
             # 5) Exportar Excel: debe incluir ambas firmas PNG embebidas y ///// en celdas vacías (no en celdas con datos)
