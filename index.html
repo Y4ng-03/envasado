@@ -1976,6 +1976,530 @@
     .op-tag-elec { background: #0d9488; }
     .op-tag-inst { background: #4338ca; }
 
+    /* ── RUTA DE RELEVO EN TARJETAS Y COBERTURA EN LÍNEAS ── */
+    .op-card.has-extra-strip {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 5px;
+      padding: 6px 8px;
+    }
+
+    .op-card-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      width: 100%;
+      min-width: 0;
+    }
+
+    .relevo-route-box {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 6px 7px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.88);
+      border: 1px solid rgba(217, 119, 6, 0.34);
+      font-size: 11px;
+      line-height: 1.25;
+      min-width: 0;
+    }
+
+    .relevo-step-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+
+    .relevo-step-now {
+      color: #451a03;
+      font-weight: 700;
+    }
+
+    .relevo-step-next {
+      color: #64748b;
+      font-size: 10.5px;
+      font-weight: 600;
+      padding-top: 3px;
+      border-top: 1px dashed rgba(217, 119, 6, 0.25);
+    }
+
+    .relevo-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 1px 5px;
+      border-radius: 999px;
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
+
+    .relevo-status-pill.is-live {
+      background: #059669;
+      color: #ffffff;
+    }
+
+    .relevo-status-pill.is-upcoming {
+      background: #0284c7;
+      color: #ffffff;
+    }
+
+    .relevo-status-pill.is-done {
+      background: #64748b;
+      color: #ffffff;
+    }
+
+    .relevo-line-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 5px;
+      border-radius: 5px;
+      font-size: 9.5px;
+      font-weight: 800;
+      color: #ffffff;
+      flex-shrink: 0;
+    }
+
+    .relevo-line-tag.rl-L1 { background: #002b49; }
+    .relevo-line-tag.rl-L2 { background: #0082c8; }
+    .relevo-line-tag.rl-L3 { background: #0f766e; }
+    .relevo-line-tag.rl-L4 { background: #6d28d9; }
+    .relevo-line-tag.rl-SIAT { background: #0d9488; }
+    .relevo-line-tag.rl-MONTACARGAS { background: #c2410c; }
+
+    .relevo-puesto-txt {
+      font-weight: 700;
+      color: var(--ink);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
+    .relevo-step-next .relevo-puesto-txt {
+      font-weight: 600;
+      color: #334155;
+    }
+
+    .relevo-time-chip {
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #92400e;
+      background: #fef3c7;
+      border: 1px solid rgba(217, 119, 6, 0.35);
+      border-radius: 999px;
+      padding: 1px 5px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .relevo-more-chip {
+      font-size: 9.5px;
+      font-weight: 800;
+      color: #475569;
+      background: #f1f5f9;
+      border-radius: 999px;
+      padding: 1px 5px;
+      flex-shrink: 0;
+    }
+
+    .relevo-quick-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      margin-top: 2px;
+      padding-top: 4px;
+      border-top: 1px solid rgba(217, 119, 6, 0.16);
+    }
+
+    .relevo-mini-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-block-size: 24px;
+      padding: 2px 7px;
+      border-radius: 7px;
+      border: 1px solid rgba(217, 119, 6, 0.4);
+      background: #fffbeb;
+      color: #92400e;
+      font-size: 10px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease;
+      flex: 1 1 auto;
+      white-space: nowrap;
+    }
+
+    .relevo-mini-btn:hover {
+      background: #fef3c7;
+      border-color: #d97706;
+    }
+
+    .relevo-mini-btn.is-next {
+      background: #002b49;
+      border-color: #002b49;
+      color: #ffffff;
+    }
+
+    .relevo-mini-btn.is-next:hover {
+      background: #00406c;
+    }
+
+    .relevo-assign-cta {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      width: 100%;
+      min-block-size: 26px;
+      padding: 3px 8px;
+      border-radius: 8px;
+      border: 1.5px dashed rgba(217, 119, 6, 0.55);
+      background: rgba(255, 255, 255, 0.72);
+      color: #92400e;
+      font-size: 10.5px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+
+    .relevo-assign-cta:hover {
+      background: #ffffff;
+      border-color: #b45309;
+      color: #78350f;
+    }
+
+    .station-relief-banner {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 7px;
+      border-radius: 8px;
+      background: #fffbeb;
+      border: 1px solid rgba(217, 119, 6, 0.45);
+      color: #92400e;
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 1.25;
+      min-width: 0;
+    }
+
+    .station-relief-banner-btn {
+      width: 100%;
+      text-align: left;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .station-relief-banner-btn:hover {
+      background: #fef3c7;
+      border-color: #d97706;
+    }
+
+    .station-relief-banner-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .slot-empty.has-relief-cover {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 5px;
+    }
+
+    .slot-empty-top-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      min-width: 0;
+    }
+
+    .line-resp-chip.is-relevo {
+      background: #fef3c7;
+      border-color: #f59e0b;
+      color: #92400e;
+    }
+
+    body.kiosk-mode .relevo-quick-actions,
+    body.kiosk-mode .relevo-assign-cta,
+    body.view-only-todos .relevo-quick-actions,
+    body.view-only-todos .relevo-assign-cta,
+    body.role-no-lines .relevo-quick-actions,
+    body.role-no-lines .relevo-assign-cta,
+    .op-card.is-role-locked .relevo-quick-actions,
+    .op-card.is-role-locked .relevo-assign-cta {
+      display: none;
+    }
+
+    /* ── DIÁLOGO NATIVO PLANIFICADOR DE RUTA DE RELEVO ── */
+    dialog.relevo-dialog {
+      margin: auto;
+      padding: 0;
+      border: 1px solid rgba(0, 43, 73, 0.16);
+      border-radius: 18px;
+      background: var(--paper);
+      color: var(--ink);
+      width: min(650px, calc(100vw - 24px));
+      max-height: min(90dvh, 840px);
+      box-shadow: 0 24px 60px rgba(0, 43, 73, 0.28);
+      overflow: hidden;
+    }
+
+    dialog.relevo-dialog[open] {
+      display: flex;
+      flex-direction: column;
+    }
+
+    dialog.relevo-dialog:modal {
+      overscroll-behavior: contain;
+    }
+
+    dialog.relevo-dialog::backdrop {
+      background: rgba(0, 43, 73, 0.56);
+      backdrop-filter: blur(3px);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+
+    .relevo-dialog-form {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      max-height: min(90dvh, 840px);
+    }
+
+    .relevo-dialog-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--hairline);
+      background: linear-gradient(135deg, #fffbeb 0%, #ffffff 70%);
+      flex-shrink: 0;
+    }
+
+    .relevo-dialog-title {
+      font-size: 16.5px;
+      font-weight: 800;
+      color: var(--polar-navy);
+      line-height: 1.2;
+      margin: 0;
+    }
+
+    .relevo-dialog-sub {
+      font-size: 12px;
+      color: var(--mid-gray);
+      margin-top: 2px;
+      font-weight: 600;
+    }
+
+    .relevo-dialog-body {
+      padding: 14px 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+
+    .relevo-dialog-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 18px;
+      border-top: 1px solid var(--hairline);
+      background: var(--surface-alt);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .relevo-quick-gen-box {
+      background: #f0f9ff;
+      border: 1.5px solid rgba(0, 158, 227, 0.28);
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .relevo-active-lines-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .relevo-line-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--hairline);
+      background: #ffffff;
+      color: var(--ink);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      min-block-size: 28px;
+    }
+
+    .relevo-line-chip.is-running {
+      border-color: rgba(16, 185, 129, 0.55);
+      background: #ecfdf5;
+      color: #065f46;
+    }
+
+    .relevo-line-chip:hover {
+      border-color: var(--cyan-polar);
+    }
+
+    .relevo-stops-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .relevo-stop-fieldset {
+      border: 1.5px solid var(--hairline);
+      border-radius: 13px;
+      padding: 10px 12px;
+      margin: 0;
+      background: #ffffff;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .relevo-stop-fieldset.is-current-stop {
+      border-color: #f59e0b;
+      background: #fffdf5;
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.22);
+    }
+
+    .relevo-stop-legend {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--polar-navy);
+      padding: 0 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .relevo-stop-head-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .relevo-stop-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+      gap: 8px;
+    }
+
+    .relevo-stop-time-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+      gap: 8px;
+      align-items: end;
+    }
+
+    @media (max-width: 560px) {
+      .relevo-stop-grid,
+      .relevo-stop-time-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .relevo-mode-fieldset {
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      padding: 8px 12px;
+      margin: 0;
+      background: var(--surface-alt);
+    }
+
+    .relevo-mode-fieldset legend {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--mid-gray);
+      padding: 0 4px;
+    }
+
+    .relevo-mode-options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 4px;
+    }
+
+    .relevo-radio-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink);
+      cursor: pointer;
+      min-block-size: 28px;
+    }
+
+    .relevo-radio-label input[type="radio"] {
+      accent-color: var(--polar-navy);
+      width: 16px;
+      height: 16px;
+    }
+
+    .relevo-preview-banner {
+      background: #fffbeb;
+      border: 1.5px solid #f59e0b;
+      border-radius: 12px;
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #78350f;
+      line-height: 1.4;
+    }
+
+    dialog.relevo-dialog :is(button, input, select):focus-visible {
+      outline: 3px solid var(--cyan-polar);
+      outline-offset: 2px;
+    }
+
+    @media (pointer: coarse) {
+      dialog.relevo-dialog :is(input, select) {
+        font-size: max(1rem, 1em);
+        min-height: 44px;
+      }
+      .relevo-mini-btn {
+        min-block-size: 32px;
+        padding: 4px 9px;
+      }
+    }
+
     /* Fila unificada de Supervisión y Mantenimiento de Turno (lado a lado en escritorio) */
     .turn-strips-row {
       display: grid;
@@ -3760,6 +4284,15 @@
         </div>
       </div>
 
+      <!-- Resumen y acceso directo a la Ruta de Relevo -->
+      <div id="estado-relevo-box" class="hidden" style="margin-bottom:12px;background:#fffbeb;border:1.5px solid #f59e0b;border-radius:14px;padding:10px 12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <span class="form-label" style="color:#92400e;margin-bottom:0;">↻ Ruta de Relevo (Líneas y horarios)</span>
+          <button id="btn-open-relevo-from-estado" type="button" class="filter-pill" style="height:28px;padding:0 10px;font-size:11.5px;font-weight:800;border-color:#d97706;background:#ffffff;color:#92400e;">Programar / Editar ruta</button>
+        </div>
+        <div id="estado-relevo-summary" style="font-size:11.5px;color:#78350f;margin-top:6px;font-weight:600;line-height:1.4;"></div>
+      </div>
+
       <!-- Marca temporal de Ausencia por Tiempo / Prevenido (Mantiene puesto en la línea con triángulo amarillo) -->
       <div id="prevenido-panel" style="margin-bottom:12px;background:#fffbeb;border:1.5px solid #f59e0b;border-radius:14px;padding:10px 12px;">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
@@ -4281,6 +4814,85 @@
     </div>
   </div>
 
+  <!-- Diálogo Nativo: Programar Ruta / Rotación de Relevo -->
+  <dialog id="modal-relevo-plan" class="relevo-dialog" closedby="any" aria-labelledby="relevo-modal-title">
+    <form id="form-relevo-plan" class="relevo-dialog-form" aria-labelledby="relevo-modal-title">
+      <div class="relevo-dialog-header">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <div id="relevo-modal-avatar" class="op-avatar" style="width:42px;height:42px;padding:2px;">
+            <img id="relevo-modal-avatar-img" src="/static/img/trabajador_avatar.svg" alt="Avatar del relevo" class="work-avatar-img" width="36" height="36" />
+          </div>
+          <div style="min-width:0;">
+            <h1 id="relevo-modal-title" class="relevo-dialog-title">Ruta de Relevo</h1>
+            <p id="relevo-modal-sub" class="relevo-dialog-sub">Define qué línea y puesto cubre ahora y a dónde rota después.</p>
+          </div>
+        </div>
+        <button id="btn-close-relevo-plan" type="button" class="btn-action btn-icon-only" aria-label="Cerrar ruta de relevo">✕</button>
+      </div>
+
+      <div class="relevo-dialog-body">
+        <div class="relevo-quick-gen-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span class="form-label" style="margin-bottom:0;color:var(--polar-navy);">⚡ Líneas activas en pizarra (toca una para agregar parada)</span>
+          </div>
+          <div id="relevo-active-lines-chips" class="relevo-active-lines-row"></div>
+          <div style="display:flex;flex-wrap:wrap;align-items:end;gap:8px;padding-top:6px;border-top:1px solid rgba(0, 158, 227, 0.18);">
+            <div style="flex:0 1 130px;">
+              <label for="relevo-gen-start" class="form-label" style="margin-bottom:3px;">Hora inicio</label>
+              <input id="relevo-gen-start" name="gen_start" type="time" class="form-control" style="height:34px;padding:0 8px;background:#ffffff;" />
+            </div>
+            <div style="flex:0 1 135px;">
+              <label for="relevo-gen-duration" class="form-label" style="margin-bottom:3px;">Tiempo por relevo</label>
+              <select id="relevo-gen-duration" name="gen_duration" class="form-control" style="height:34px;padding:0 8px;background:#ffffff;">
+                <option value="30">30 minutos</option>
+                <option value="45">45 minutos</option>
+                <option value="60" selected>1 hora</option>
+                <option value="90">1 hora 30 min</option>
+                <option value="120">2 horas</option>
+              </select>
+            </div>
+            <button id="btn-relevo-gen-active" type="button" class="btn-action btn-polar-navy" style="height:34px;font-size:12px;flex:1 1 180px;">⚡ Rotar líneas activas</button>
+          </div>
+        </div>
+
+        <fieldset class="relevo-mode-fieldset">
+          <legend>Cambio automático entre paradas</legend>
+          <div class="relevo-mode-options">
+            <label for="relevo-mode-auto" class="relevo-radio-label">
+              <input id="relevo-mode-auto" type="radio" name="relevo_modo" value="auto" checked />
+              <span>⏱️ Automático según la hora</span>
+            </label>
+            <label for="relevo-mode-manual" class="relevo-radio-label">
+              <input id="relevo-mode-manual" type="radio" name="relevo_modo" value="manual" />
+              <span>👆 Manual (con botón Siguiente)</span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px;">
+            <span class="form-label" style="margin-bottom:0;">Secuencia de relevos (orden de rotación)</span>
+            <button id="btn-relevo-add-stop" type="button" class="filter-pill active" style="height:28px;padding:0 11px;font-size:11.5px;font-weight:800;">+ Agregar parada</button>
+          </div>
+          <ol id="relevo-stops-list" class="relevo-stops-list"></ol>
+          <div id="relevo-stops-empty" class="hidden" style="text-align:center;padding:18px 12px;border:1.5px dashed var(--hairline);border-radius:12px;color:var(--mid-gray);font-size:12px;font-weight:600;">
+            Sin paradas configuradas todavía. Toca una línea arriba, usa <strong>⚡ Rotar líneas activas</strong> o pulsa <strong>+ Agregar parada</strong>.
+          </div>
+        </div>
+
+        <div id="relevo-preview-banner" class="relevo-preview-banner" aria-live="polite"></div>
+      </div>
+
+      <div class="relevo-dialog-footer">
+        <button id="btn-relevo-clear-plan" type="button" class="btn-action btn-destructive-soft">Limpiar ruta</button>
+        <div style="display:flex;gap:8px;margin-left:auto;">
+          <button id="btn-cancel-relevo-plan" type="button" class="btn-action">Cancelar</button>
+          <button id="btn-save-relevo-plan" type="submit" class="btn-action btn-polar-cyan">Guardar ruta</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
   <script id="ssr-initial-state" type="application/json" nonce="__CSP_NONCE__">{}</script>
@@ -4532,6 +5144,234 @@
 
       const PREVENIDO_TRIANGLE_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" style="flex-shrink:0;"><path d="M12 2L1.5 21h21L12 2z" fill="#f59e0b" stroke="#92400e" stroke-width="1.6" stroke-linejoin="round"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#451a03"/><circle cx="12" cy="17.5" r="1.2" fill="#451a03"/></svg>';
 
+      const RELEVO_LINE_OPTIONS = ['L1', 'L2', 'L3', 'L4', 'SIAT', 'MONTACARGAS'];
+
+      function parseHHMMToMins(hhmm) {
+        const m = String(hhmm || '').trim().match(/^([01]\d|2[0-3]):([0-5]\d)$/);
+        if (!m) return null;
+        return Number(m[1]) * 60 + Number(m[2]);
+      }
+
+      function minsToHHMM(totalMins) {
+        const norm = ((Math.round(Number(totalMins) || 0) % 1440) + 1440) % 1440;
+        const h = Math.floor(norm / 60);
+        const m = norm % 60;
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      }
+
+      function getPlantTzOffsetMinutes() {
+        const raw = String((appState && appState.plantTzSuffix) || '-04:00').trim();
+        const m = raw.match(/^([+-])(\d{2}):(\d{2})$/);
+        if (!m) return -240;
+        const sign = m[1] === '-' ? -1 : 1;
+        return sign * (Number(m[2]) * 60 + Number(m[3]));
+      }
+
+      function getPlantNowMinutes() {
+        const serverNowMs = Date.now() + ((appState && appState.serverClockOffsetMs) || 0);
+        const shifted = new Date(serverNowMs + getPlantTzOffsetMinutes() * 60000);
+        return shifted.getUTCHours() * 60 + shifted.getUTCMinutes();
+      }
+
+      function getPlantNowHHMM() {
+        return minsToHHMM(getPlantNowMinutes());
+      }
+
+      function getRelevoPlanNormalized(op) {
+        const empty = { modo: 'auto', paso_actual: 0, paradas: [] };
+        if (!op || !op.relevo_plan) return empty;
+        let raw = op.relevo_plan;
+        if (typeof raw === 'string') {
+          try { raw = JSON.parse(raw); } catch { return empty; }
+        }
+        if (Array.isArray(raw)) raw = { modo: 'auto', paso_actual: 0, paradas: raw };
+        if (!raw || typeof raw !== 'object' || !Array.isArray(raw.paradas)) return empty;
+        const paradas = raw.paradas
+          .filter((p) => p && typeof p === 'object' && RELEVO_LINE_OPTIONS.includes(String(p.linea || '').toUpperCase()))
+          .map((p) => ({
+            linea: String(p.linea).toUpperCase(),
+            puesto: String(p.puesto || 'Toda la línea').trim() || 'Toda la línea',
+            inicio: String(p.inicio || '').trim(),
+            fin: String(p.fin || '').trim(),
+            nota: String(p.nota || '').trim(),
+          }));
+        if (paradas.length === 0) return empty;
+        const modo = raw.modo === 'manual' ? 'manual' : 'auto';
+        const paso = Math.max(0, Math.min(paradas.length - 1, Number(raw.paso_actual || 0) || 0));
+        return { modo, paso_actual: paso, paradas };
+      }
+
+      function getRelevoRuntimeInfo(op) {
+        const plan = getRelevoPlanNormalized(op);
+        const paradas = plan.paradas;
+        if (!paradas.length) {
+          return {
+            hasPlan: false,
+            status: 'none',
+            modo: 'auto',
+            activeIdx: -1,
+            nextIdx: -1,
+            currentStop: null,
+            nextStop: null,
+            minsLeft: 0,
+            minsUntil: 0,
+            remainingAfterNext: 0,
+            paradas: [],
+          };
+        }
+        const nowMin = getPlantNowMinutes();
+        const hasAnyTimes = paradas.some((p) => parseHHMMToMins(p.inicio) !== null && parseHHMMToMins(p.fin) !== null);
+        let status = 'live';
+        let activeIdx = Math.max(0, Math.min(paradas.length - 1, plan.paso_actual));
+        let nextIdx = activeIdx + 1 < paradas.length ? activeIdx + 1 : -1;
+        let minsLeft = 0;
+        let minsUntil = 0;
+
+        if (plan.modo !== 'manual' && hasAnyTimes) {
+          let matchedIdx = -1;
+          for (let i = 0; i < paradas.length; i++) {
+            const s = parseHHMMToMins(paradas[i].inicio);
+            const e = parseHHMMToMins(paradas[i].fin);
+            if (s === null || e === null) continue;
+            const inWindow = s <= e
+              ? (nowMin >= s && nowMin < e)
+              : (nowMin >= s || nowMin < e);
+            if (inWindow) {
+              matchedIdx = i;
+              minsLeft = s <= e
+                ? Math.max(1, e - nowMin)
+                : Math.max(1, nowMin >= s ? (1440 - nowMin + e) : (e - nowMin));
+              break;
+            }
+          }
+          if (matchedIdx !== -1) {
+            status = 'live';
+            activeIdx = matchedIdx;
+            nextIdx = matchedIdx + 1 < paradas.length ? matchedIdx + 1 : -1;
+          } else {
+            let bestUpcomingIdx = -1;
+            let bestDelta = 9999;
+            for (let i = 0; i < paradas.length; i++) {
+              const s = parseHHMMToMins(paradas[i].inicio);
+              if (s === null) continue;
+              const delta = (s - nowMin + 1440) % 1440;
+              if (delta > 0 && delta <= 720 && delta < bestDelta) {
+                bestDelta = delta;
+                bestUpcomingIdx = i;
+              }
+            }
+            if (bestUpcomingIdx !== -1) {
+              status = 'upcoming';
+              activeIdx = bestUpcomingIdx;
+              nextIdx = bestUpcomingIdx + 1 < paradas.length ? bestUpcomingIdx + 1 : -1;
+              minsUntil = bestDelta;
+            } else {
+              status = 'done';
+              activeIdx = paradas.length - 1;
+              nextIdx = -1;
+            }
+          }
+        } else {
+          const cur = paradas[activeIdx];
+          const s = cur ? parseHHMMToMins(cur.inicio) : null;
+          const e = cur ? parseHHMMToMins(cur.fin) : null;
+          if (s !== null && e !== null) {
+            const inWindow = s <= e ? (nowMin >= s && nowMin < e) : (nowMin >= s || nowMin < e);
+            if (inWindow) {
+              minsLeft = s <= e ? Math.max(1, e - nowMin) : Math.max(1, nowMin >= s ? (1440 - nowMin + e) : (e - nowMin));
+            }
+          }
+        }
+
+        const currentStop = paradas[activeIdx] || null;
+        const nextStop = nextIdx >= 0 ? (paradas[nextIdx] || null) : null;
+        const remainingAfterNext = nextIdx >= 0 ? Math.max(0, paradas.length - nextIdx - 1) : 0;
+
+        return {
+          hasPlan: true,
+          status,
+          modo: plan.modo,
+          activeIdx,
+          nextIdx,
+          currentStop,
+          nextStop,
+          minsLeft,
+          minsUntil,
+          remainingAfterNext,
+          paradas,
+        };
+      }
+
+      function formatRelevoPlanShortText(plan) {
+        const paradas = plan && Array.isArray(plan.paradas) ? plan.paradas : [];
+        if (!paradas.length) return '';
+        return paradas.map((p) => {
+          const lineShort = (CONFIG_COLUMNAS[p.linea] && CONFIG_COLUMNAS[p.linea].corto) || p.linea;
+          const timePart = (p.inicio && p.fin) ? ` (${p.inicio}–${p.fin})` : '';
+          return `${lineShort} · ${p.puesto}${timePart}`;
+        }).join(' → ');
+      }
+
+      function getLineStationsForRelevo(lineId) {
+        const defs = (appState && appState.slotsDefinicion && appState.slotsDefinicion[lineId])
+          || DEFAULT_SLOTS_DEFINICION[lineId]
+          || [];
+        return defs.map((s) => s.puesto).filter(Boolean);
+      }
+
+      function getRunningLinesForGroup(targetGroup = '') {
+        const grpNorm = normalizeGroupClient(targetGroup);
+        const running = new Set();
+        for (const col of RELEVO_LINE_OPTIONS) {
+          const ops = (appState.tablero && appState.tablero[col]) || [];
+          const hasActive = ops.some((o) => {
+            if (isOpInactive(o)) return false;
+            if (!grpNorm || grpNorm === 'ALL') return true;
+            return normalizeGroupClient(effectiveOpGroup(o)) === grpNorm;
+          });
+          if (hasActive) running.add(col);
+        }
+        return running;
+      }
+
+      function isGeneralLinePuesto(puesto) {
+        const n = normalizeStrClient(puesto);
+        return !n || n === 'toda la linea' || n === 'apoyo general' || n === 'general';
+      }
+
+      function buildActiveReliefMap() {
+        const byLine = {};
+        const seenOpIds = new Set();
+        for (const col of COLUMN_ORDER) {
+          const list = getFilteredList(col);
+          for (const op of list) {
+            if (seenOpIds.has(op.id) || isOpInactive(op)) continue;
+            seenOpIds.add(op.id);
+            const rt = getRelevoRuntimeInfo(op);
+            if (!rt.hasPlan || rt.status !== 'live' || !rt.currentStop) continue;
+            const linea = rt.currentStop.linea;
+            if (!byLine[linea]) byLine[linea] = [];
+            byLine[linea].push({ op, stop: rt.currentStop, runtime: rt });
+          }
+        }
+        return {
+          getStationCovers(colId, slotPuesto) {
+            const entries = byLine[colId] || [];
+            if (!entries.length || !slotPuesto) return [];
+            const targetNorm = normalizeStrClient(slotPuesto);
+            return entries.filter((entry) => {
+              if (isGeneralLinePuesto(entry.stop.puesto)) return false;
+              const stopNorm = normalizeStrClient(entry.stop.puesto);
+              return stopNorm === targetNorm || slotPuestoMatches(slotPuesto, entry.stop.puesto);
+            });
+          },
+          getGeneralLineCovers(colId) {
+            const entries = byLine[colId] || [];
+            return entries.filter((entry) => isGeneralLinePuesto(entry.stop.puesto));
+          },
+        };
+      }
+
       function canonicalSlotTarget(colId, slotIdx) {
         if ((colId === 'L1' || colId === 'L2') && slotIdx === 0) return { col: 'L1', idx: 0 };
         return { col: colId, idx: slotIdx };
@@ -4750,6 +5590,9 @@
         photoCache: new Map(),
         lastServerVersion: 0,
         lastPrevenidoSyncKey: '',
+        lastRelevoSyncKey: '',
+        relevoModalOpId: null,
+        relevoModalDraft: { modo: 'auto', paso_actual: 0, paradas: [] },
         lastPoolSig: '',
         histDirty: true,
         rosterTargetCol: 'L1',
@@ -4989,6 +5832,20 @@
           if (hadExpired && appState.backendOnline) {
             fetchInitialBoard();
           } else if (prevSnapshot) {
+            renderBoard(false);
+          }
+        }
+        const relevoSnapshot = getAllOperadores()
+          .filter((o) => !isOpInactive(o) && o.relevo_plan && Array.isArray(o.relevo_plan.paradas) && o.relevo_plan.paradas.length > 0)
+          .map((o) => {
+            const rt = getRelevoRuntimeInfo(o);
+            return `${o.id}:${rt.status}:${rt.activeIdx}:${rt.minsLeft}:${rt.minsUntil}`;
+          })
+          .join('|');
+        if (relevoSnapshot !== appState.lastRelevoSyncKey) {
+          const hadPrev = appState.lastRelevoSyncKey !== '';
+          appState.lastRelevoSyncKey = relevoSnapshot;
+          if (hadPrev) {
             renderBoard(false);
           }
         }
@@ -5247,7 +6104,7 @@
         return Array.from(set).sort();
       }
 
-      function renderCardHtml(op, colId, slotDef = null) {
+      function renderCardHtml(op, colId, slotDef = null, stationCovers = []) {
         const esRelevo = op.estado === 'relevo' || colId === 'RELEVO';
         const esCambio = op.estado === 'cambio_turno';
         const esSiat = colId === 'SIAT';
@@ -5267,9 +6124,13 @@
                   ? 'state-shared-pela'
                   : '';
 
+        const relevoRt = getRelevoRuntimeInfo(op);
+        const relevoSearchTxt = relevoRt.hasPlan
+          ? relevoRt.paradas.map((p) => `${p.linea} ${(CONFIG_COLUMNAS[p.linea] && CONFIG_COLUMNAS[p.linea].corto) || ''} ${p.puesto}`).join(' ')
+          : '';
         const query = normalizeStrClient(appState.searchQuery);
         const slotPuestoName = slotDef ? slotDef.puesto : (op.puesto || '');
-        const haystack = normalizeStrClient(`${op.nombre} ${slotPuestoName} ${op.puesto || ''} ${op.grupo || ''}`);
+        const haystack = normalizeStrClient(`${op.nombre} ${slotPuestoName} ${op.puesto || ''} ${op.grupo || ''} ${relevoSearchTxt}`);
         const isMatched = query.length > 0 && haystack.includes(query);
         const isDimmed = query.length > 0 && !isMatched;
         const searchClass = isDimmed ? 'search-dim' : isMatched ? 'search-hit' : '';
@@ -5297,29 +6158,99 @@
         const puestoDisplay = slotPuestoName || op.puesto || '';
         const puestoLine = puestoDisplay ? `<span class="op-puesto">${escapeHtml(puestoDisplay)}</span>` : '';
         const hasMeta = Boolean(puestoLine || grupoPill || tagHtml);
+
+        let relevoRouteHtml = '';
+        if (relevoRt.hasPlan && relevoRt.currentStop) {
+          const cur = relevoRt.currentStop;
+          const curLineShort = (CONFIG_COLUMNAS[cur.linea] && CONFIG_COLUMNAS[cur.linea].corto) || cur.linea;
+          const statusLabel = relevoRt.status === 'live'
+            ? 'Ahora'
+            : (relevoRt.status === 'upcoming' ? 'Próx.' : 'Fin');
+          const statusCls = relevoRt.status === 'live'
+            ? 'is-live'
+            : (relevoRt.status === 'upcoming' ? 'is-upcoming' : 'is-done');
+          const curTimeStr = (cur.inicio && cur.fin)
+            ? `${cur.inicio}–${cur.fin}${relevoRt.status === 'live' && relevoRt.minsLeft > 0 ? ` · ${relevoRt.minsLeft}m` : ''}`
+            : (relevoRt.paradas.length > 1 ? `${relevoRt.activeIdx + 1}/${relevoRt.paradas.length}` : '');
+          const curTimeChip = curTimeStr ? `<span class="relevo-time-chip">${escapeHtml(curTimeStr)}</span>` : '';
+
+          let nextRowHtml = '';
+          if (relevoRt.nextStop) {
+            const nxt = relevoRt.nextStop;
+            const nxtLineShort = (CONFIG_COLUMNAS[nxt.linea] && CONFIG_COLUMNAS[nxt.linea].corto) || nxt.linea;
+            const nxtTime = nxt.inicio ? ` ${nxt.inicio}` : '';
+            const moreChip = relevoRt.remainingAfterNext > 0
+              ? `<span class="relevo-more-chip">+${relevoRt.remainingAfterNext}</span>`
+              : '';
+            nextRowHtml = `
+              <div class="relevo-step-row relevo-step-next">
+                <span>Luego →</span>
+                <span class="relevo-line-tag rl-${escapeHtml(nxt.linea)}">${escapeHtml(nxtLineShort)}</span>
+                <span class="relevo-puesto-txt">${escapeHtml(nxt.puesto)}${escapeHtml(nxtTime)}</span>
+                ${moreChip}
+              </div>
+            `;
+          }
+
+          const nextBtnHtml = relevoRt.paradas.length > 1
+            ? `<button type="button" data-no-drag data-advance-relevo="${escapeHtml(op.id)}" class="relevo-mini-btn is-next" title="Pasar al siguiente puesto de relevo" aria-label="Avanzar relevo de ${escapeHtml(op.nombre)}">⏭ Siguiente</button>`
+            : '';
+
+          relevoRouteHtml = `
+            <div class="relevo-route-box" data-no-drag>
+              <div class="relevo-step-row relevo-step-now">
+                <span class="relevo-status-pill ${statusCls}">${statusLabel}</span>
+                <span class="relevo-line-tag rl-${escapeHtml(cur.linea)}">${escapeHtml(curLineShort)}</span>
+                <span class="relevo-puesto-txt">${escapeHtml(cur.puesto)}</span>
+                ${curTimeChip}
+              </div>
+              ${nextRowHtml}
+              <div class="relevo-quick-actions">
+                <button type="button" data-no-drag data-open-relevo-plan="${escapeHtml(op.id)}" class="relevo-mini-btn" title="Programar o editar ruta de relevo" aria-label="Editar ruta de relevo de ${escapeHtml(op.nombre)}">↻ Ruta (${relevoRt.paradas.length})</button>
+                ${nextBtnHtml}
+              </div>
+            </div>
+          `;
+        } else if (esRelevo) {
+          relevoRouteHtml = `
+            <button type="button" data-no-drag data-open-relevo-plan="${escapeHtml(op.id)}" class="relevo-assign-cta" title="Asignar a qué líneas, puestos y horas va a relevar" aria-label="Programar ruta de relevo para ${escapeHtml(op.nombre)}">
+              <span>+ Programar ruta de relevo</span>
+            </button>
+          `;
+        }
+
+        let stationReliefHtml = '';
+        if (colId !== 'RELEVO' && Array.isArray(stationCovers) && stationCovers.length > 0) {
+          stationReliefHtml = stationCovers.map((cov) => {
+            const cOp = cov.op;
+            const cStop = cov.stop;
+            const firstName = String(cOp.nombre || '').trim().split(/\s+/).slice(0, 2).join(' ');
+            const horario = (cStop.inicio && cStop.fin) ? ` · ${cStop.inicio}–${cStop.fin}` : '';
+            const nextTxt = cov.runtime && cov.runtime.nextStop
+              ? ` (luego ${cov.runtime.nextStop.linea})`
+              : '';
+            return `
+              <button type="button" data-no-drag data-open-relevo-plan="${escapeHtml(cOp.id)}" class="station-relief-banner station-relief-banner-btn" title="Relevo activo: ${escapeHtml(cOp.nombre)}${escapeHtml(horario)}${escapeHtml(nextTxt)} — Pulsa para ver o editar ruta" aria-label="Ver ruta de relevo de ${escapeHtml(cOp.nombre)}">
+                <span aria-hidden="true">↻</span>
+                <span class="station-relief-banner-text">Relevo: ${escapeHtml(firstName)}${escapeHtml(horario)}</span>
+              </button>
+            `;
+          }).join('');
+        }
+
+        const hasExtraStrip = Boolean(relevoRouteHtml || stationReliefHtml);
         const cardTitle = [
           op.nombre,
           puestoDisplay,
           op.grupo,
+          relevoRt.hasPlan ? `Ruta: ${formatRelevoPlanShortText(op.relevo_plan)}` : '',
           prevInfo.active ? `Prevenido: ${prevInfo.motivo} (${prevInfo.minsLeft} min, hasta ${prevInfo.hastaLabel})` : '',
           isShared ? 'Compartido en Línea 1 y Línea 2' : '',
           op.vacaciones_programadas ? `Vac. desde ${formatDMY(op.vacaciones_inicio)}` : '',
         ].filter(Boolean).join(' · ');
 
         const roleLockedClass = canManageOp(op) ? '' : 'is-role-locked';
-
-        return `
-          <article
-            data-drag-card
-            data-flip-id="${escapeHtml(colId)}__${escapeHtml(op.id)}"
-            data-op-id="${escapeHtml(op.id)}"
-            data-col-id="${escapeHtml(colId)}"
-            data-slot-col="${escapeHtml(colId)}"
-            data-slot-idx="${slotIdx}"
-            title="${escapeHtml(cardTitle)}"
-            class="op-card ${stateClass} ${prevInfo.active ? 'is-prevenido' : ''} ${searchClass} ${roleLockedClass}"
-          >
-            ${prevBadgeHtml}
+        const mainAndBtnHtml = `
             <div class="op-card-main">
               <div class="op-avatar ${imgInfo.isPhoto ? 'is-photo' : ''}">
                 <img src="${escapeHtml(imgInfo.src)}" alt="${escapeHtml(op.nombre)}" class="work-avatar-img ${imgInfo.isPhoto ? 'is-photo' : ''}" width="26" height="26" decoding="async" />
@@ -5330,6 +6261,21 @@
               </div>
             </div>
             <button type="button" data-no-drag data-open-estado="${escapeHtml(op.id)}" class="op-estado-btn" title="Editar trabajador, foto, prevención o mover" aria-label="Editar ${escapeHtml(op.nombre)}">⋮<span class="op-estado-label">Editar</span></button>
+        `;
+
+        return `
+          <article
+            data-drag-card
+            data-flip-id="${escapeHtml(colId)}__${escapeHtml(op.id)}"
+            data-op-id="${escapeHtml(op.id)}"
+            data-col-id="${escapeHtml(colId)}"
+            data-slot-col="${escapeHtml(colId)}"
+            data-slot-idx="${slotIdx}"
+            title="${escapeHtml(cardTitle)}"
+            class="op-card ${stateClass} ${hasExtraStrip ? 'has-extra-strip' : ''} ${prevInfo.active ? 'is-prevenido' : ''} ${searchClass} ${roleLockedClass}"
+          >
+            ${prevBadgeHtml}
+            ${hasExtraStrip ? `<div class="op-card-top-row">${mainAndBtnHtml}</div>${stationReliefHtml}${relevoRouteHtml}` : mainAndBtnHtml}
           </article>
         `;
       }
@@ -5841,6 +6787,7 @@
         renderPoolSidebar();
 
         const colsToShow = COLUMN_ORDER.filter((c) => appState.visibleCols.includes(c));
+        const activeReliefMap = buildActiveReliefMap();
         kanbanBoardEl.className = `kanban-grid cols-${colsToShow.length}`;
 
         kanbanBoardEl.innerHTML = colsToShow
@@ -5858,8 +6805,9 @@
             let bodyHtml = totalSlots
               .map((slot) => {
                 const slotOps = bySlot.get(slot.idx) || [];
+                const stationCovers = colId !== 'RELEVO' ? activeReliefMap.getStationCovers(colId, slot.puesto) : [];
                 if (slotOps.length > 0) {
-                  return slotOps.map((op) => renderCardHtml(op, colId, slot)).join('');
+                  return slotOps.map((op) => renderCardHtml(op, colId, slot, stationCovers)).join('');
                 }
                 const isShared = slot.shared === 'PELA_PALETAS';
                 const iconSrc = getPuestoIcon(slot.puesto, colId);
@@ -5867,13 +6815,14 @@
                 const subText = isTodosViewOnly()
                   ? 'Solo lectura'
                   : (isShared ? 'Misma persona en L1 y L2' : 'Arrastra aquí');
-                return `
-                  <div
-                    data-slot-col="${colId}"
-                    data-slot-idx="${slot.idx}"
-                    class="slot-empty ${isShared ? 'slot-shared' : ''}"
-                    title="Arrastra un trabajador hacia ${escapeHtml(slot.puesto)}"
-                  >
+                const emptyReliefHtml = stationCovers.length > 0
+                  ? stationCovers.map((cov) => {
+                      const firstName = String(cov.op.nombre || '').trim().split(/\s+/).slice(0, 2).join(' ');
+                      const horario = (cov.stop.inicio && cov.stop.fin) ? ` · ${cov.stop.inicio}–${cov.stop.fin}` : '';
+                      return `<button type="button" data-no-drag data-open-relevo-plan="${escapeHtml(cov.op.id)}" class="station-relief-banner station-relief-banner-btn" title="Relevo activo: ${escapeHtml(cov.op.nombre)}${escapeHtml(horario)}" aria-label="Ver ruta de relevo de ${escapeHtml(cov.op.nombre)}"><span aria-hidden="true">↻</span><span class="station-relief-banner-text">Relevo: ${escapeHtml(firstName)}${escapeHtml(horario)}</span></button>`;
+                    }).join('')
+                  : '';
+                const slotTopContent = `
                     <div class="slot-icon-wrap">
                       <img src="${escapeHtml(iconSrc)}" alt="${escapeHtml(slot.puesto)}" class="work-avatar-img" width="24" height="24" />
                     </div>
@@ -5882,6 +6831,15 @@
                       <div class="slot-empty-sub">${escapeHtml(subText)}</div>
                     </div>
                     <span class="slot-drop-hint">Soltar</span>
+                `;
+                return `
+                  <div
+                    data-slot-col="${colId}"
+                    data-slot-idx="${slot.idx}"
+                    class="slot-empty ${isShared ? 'slot-shared' : ''} ${emptyReliefHtml ? 'has-relief-cover' : ''}"
+                    title="Arrastra un trabajador hacia ${escapeHtml(slot.puesto)}"
+                  >
+                    ${emptyReliefHtml ? `<div class="slot-empty-top-row">${slotTopContent}</div>${emptyReliefHtml}` : slotTopContent}
                   </div>
                 `;
               })
@@ -5905,7 +6863,15 @@
                         const { supTxt, mantTxt } = getLineResponsablesParts(colId);
                         const supChip = supTxt ? `<span class="line-resp-chip" title="Supervisión: ${escapeHtml(supTxt)}">🛡 ${escapeHtml(supTxt)}</span>` : '';
                         const mantChip = mantTxt ? `<span class="line-resp-chip is-mant" title="Mantenimiento: ${escapeHtml(mantTxt)}">🔧 ${escapeHtml(mantTxt)}</span>` : '';
-                        return supChip + mantChip;
+                        const genCovers = colId !== 'RELEVO' ? activeReliefMap.getGeneralLineCovers(colId) : [];
+                        const relChip = genCovers.length > 0
+                          ? genCovers.map((cov) => {
+                              const firstName = String(cov.op.nombre || '').trim().split(/\s+/).slice(0, 2).join(' ');
+                              const hor = (cov.stop.inicio && cov.stop.fin) ? ` ${cov.stop.inicio}–${cov.stop.fin}` : '';
+                              return `<span class="line-resp-chip is-relevo" title="Relevo general en ${escapeHtml(cfg.corto)}: ${escapeHtml(cov.op.nombre)}${escapeHtml(hor)}">↻ ${escapeHtml(firstName)}${escapeHtml(hor)}</span>`;
+                            }).join('')
+                          : '';
+                        return supChip + mantChip + relChip;
                       })()}
                     </div>
                   </div>
@@ -6434,9 +7400,31 @@
 
       boardWorkspaceEl.addEventListener('click', (e) => {
         if (isBoardReadOnly()) {
-          if (isTodosViewOnly() && e.target.closest('[data-open-estado]')) {
+          if (isTodosViewOnly() && e.target.closest('[data-open-estado], [data-open-relevo-plan], [data-advance-relevo]')) {
             showTodosOnlyNotice();
           }
+          return;
+        }
+        const openRelBtn = e.target.closest('[data-open-relevo-plan]');
+        if (openRelBtn) {
+          const opId = openRelBtn.getAttribute('data-open-relevo-plan');
+          const found = findOperador(opId);
+          if (found && !canManageOp(found.operador)) {
+            showRoleDeniedNotice(found.operador);
+            return;
+          }
+          openRelevoPlanModal(opId);
+          return;
+        }
+        const advRelBtn = e.target.closest('[data-advance-relevo]');
+        if (advRelBtn) {
+          const opId = advRelBtn.getAttribute('data-advance-relevo');
+          const found = findOperador(opId);
+          if (found && !canManageOp(found.operador)) {
+            showRoleDeniedNotice(found.operador);
+            return;
+          }
+          advanceRelevoStep(opId, advRelBtn);
           return;
         }
         const btn = e.target.closest('[data-open-estado]');
@@ -7382,6 +8370,9 @@
           }
           if (Object.prototype.hasOwnProperty.call(updates, 'lineas_cargo')) {
             op.lineas_cargo = updates.lineas_cargo || '';
+          }
+          if (Object.prototype.hasOwnProperty.call(updates, 'relevo_plan')) {
+            op.relevo_plan = getRelevoPlanNormalized({ relevo_plan: updates.relevo_plan });
           }
           if (Object.prototype.hasOwnProperty.call(updates, 'foto_url')) {
             op.foto_url = updates.foto_url || '';
@@ -8553,6 +9544,20 @@
 
         const cambioBoxEl = document.getElementById('cambio-turno-box');
         if (cambioBoxEl) cambioBoxEl.classList.toggle('hidden', !isCambio);
+
+        const estadoRelevoBox = document.getElementById('estado-relevo-box');
+        const estadoRelevoSummary = document.getElementById('estado-relevo-summary');
+        const foundForRel = appState.selectedOpId ? findOperador(appState.selectedOpId) : null;
+        if (estadoRelevoBox && foundForRel) {
+          const relPlan = getRelevoPlanNormalized(foundForRel.operador);
+          const showRelBox = !isOff && (foundForRel.columna === 'RELEVO' || estadoSel === 'relevo' || relPlan.paradas.length > 0);
+          estadoRelevoBox.classList.toggle('hidden', !showRelBox);
+          if (showRelBox && estadoRelevoSummary) {
+            estadoRelevoSummary.textContent = relPlan.paradas.length > 0
+              ? formatRelevoPlanShortText(relPlan)
+              : 'Sin paradas programadas todavía. Pulsa "Programar / Editar ruta" para indicar qué líneas, puestos y horarios cubre.';
+          }
+        }
         document.getElementById('vacaciones-calendar-box').classList.toggle('hidden', !isVac);
         document.getElementById('nota-estado-box').classList.toggle('hidden', !isOff);
         if (isVac) updateVacationCalcSummary();
@@ -9714,11 +10719,15 @@
                 const cambioTag = it.estado === 'cambio_turno' && it.cambio_grupo
                   ? `<span style="font-size:10px;color:#0369a1;font-weight:600;">Cambio → ${escapeHtml(it.cambio_grupo)}</span>`
                   : '';
+                const relSummary = it.relevo_plan && Array.isArray(it.relevo_plan.paradas) && it.relevo_plan.paradas.length > 0
+                  ? `<div style="font-size:10px;color:#92400e;font-weight:700;margin-top:2px;">↻ ${escapeHtml(formatRelevoPlanShortText(it.relevo_plan))}</div>`
+                  : '';
                 return `
                   <div class="cal-slot-row">
                     <div style="min-width:0;">
                       <div style="font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(it.nombre)}</div>
                       <div style="font-size:10.5px;color:var(--mid-gray);">${escapeHtml(subPuesto)} ${cambioTag}</div>
+                      ${relSummary}
                     </div>
                     ${grpPill ? `<span class="op-group-pill" style="flex-shrink:0;">${escapeHtml(grpPill.replace('Grupo ', 'G.'))}</span>` : ''}
                   </div>
@@ -10419,6 +11428,584 @@
       const btnCookieEssential = document.getElementById('btn-cookie-essential');
       if (btnCookieAccept) btnCookieAccept.addEventListener('click', () => applyCookieConsent('all'));
       if (btnCookieEssential) btnCookieEssential.addEventListener('click', () => applyCookieConsent('essential'));
+
+      // ── PLANIFICADOR DE RUTA / ROTACIÓN DE RELEVOS (Diálogo Nativo <dialog>) ──
+      const relevoPlanDialog = document.getElementById('modal-relevo-plan');
+      const relevoPlanForm = document.getElementById('form-relevo-plan');
+      const relevoStopsListEl = document.getElementById('relevo-stops-list');
+      const relevoStopsEmptyEl = document.getElementById('relevo-stops-empty');
+      const relevoPreviewBannerEl = document.getElementById('relevo-preview-banner');
+      const relevoActiveLinesChipsEl = document.getElementById('relevo-active-lines-chips');
+      const relevoGenStartEl = document.getElementById('relevo-gen-start');
+      const relevoGenDurationEl = document.getElementById('relevo-gen-duration');
+
+      function getRelevoDefaultDurationMins() {
+        const val = Number((relevoGenDurationEl && relevoGenDurationEl.value) || 60);
+        return Number.isFinite(val) && val >= 15 && val <= 480 ? val : 60;
+      }
+
+      function computeNextChainedTimes(paradas, durationMins = 60) {
+        const dur = Math.max(15, Math.min(480, Number(durationMins || 60)));
+        if (paradas.length > 0) {
+          const prev = paradas[paradas.length - 1];
+          const prevFin = parseHHMMToMins(prev.fin);
+          if (prevFin !== null) {
+            return { inicio: minsToHHMM(prevFin), fin: minsToHHMM(prevFin + dur) };
+          }
+        }
+        const startStr = (relevoGenStartEl && relevoGenStartEl.value) || getPlantNowHHMM();
+        const baseMin = parseHHMMToMins(startStr);
+        const startMin = baseMin !== null ? baseMin : getPlantNowMinutes();
+        return { inicio: minsToHHMM(startMin), fin: minsToHHMM(startMin + dur) };
+      }
+
+      function pickNextSuggestedLine(paradas, runningSet) {
+        const runningList = RELEVO_LINE_OPTIONS.filter((l) => runningSet.has(l));
+        const candidates = runningList.length > 0 ? runningList : ['L1', 'L2', 'L3', 'L4'];
+        const lastLine = paradas.length > 0 ? paradas[paradas.length - 1].linea : '';
+        const unused = candidates.find((l) => !paradas.some((p) => p.linea === l));
+        if (unused) return unused;
+        const nextDiff = candidates.find((l) => l !== lastLine);
+        return nextDiff || candidates[0] || 'L1';
+      }
+
+      function updateRelevoPlanPreview() {
+        if (!relevoPreviewBannerEl) return;
+        const draft = appState.relevoModalDraft || { modo: 'auto', paso_actual: 0, paradas: [] };
+        if (!draft.paradas.length) {
+          relevoPreviewBannerEl.innerHTML = 'Sin ruta programada. Al guardar se quitará la ruta de relevo de esta tarjeta.';
+          return;
+        }
+        const rt = getRelevoRuntimeInfo({ relevo_plan: draft });
+        const cur = rt.currentStop;
+        const nxt = rt.nextStop;
+        const curTxt = cur
+          ? `${(CONFIG_COLUMNAS[cur.linea] && CONFIG_COLUMNAS[cur.linea].corto) || cur.linea} · ${cur.puesto}${cur.inicio && cur.fin ? ` (${cur.inicio}–${cur.fin})` : ''}`
+          : '';
+        const nxtTxt = nxt
+          ? `${(CONFIG_COLUMNAS[nxt.linea] && CONFIG_COLUMNAS[nxt.linea].corto) || nxt.linea} · ${nxt.puesto}${nxt.inicio && nxt.fin ? ` (${nxt.inicio}–${nxt.fin})` : ''}`
+          : '';
+        const statusPrefix = rt.status === 'live'
+          ? '🟢 Ahora'
+          : (rt.status === 'upcoming' ? '🔵 Próximo' : '⚪ Último tramo');
+        const trail = formatRelevoPlanShortText(draft);
+        relevoPreviewBannerEl.innerHTML =
+          `<div><strong>${statusPrefix}:</strong> ${escapeHtml(curTxt)}${nxtTxt ? ` &nbsp;→&nbsp; <strong>Siguiente:</strong> ${escapeHtml(nxtTxt)}` : ''}</div>`
+          + `<div style="font-size:11px;font-weight:600;color:#92400e;margin-top:3px;">Secuencia completa (${draft.paradas.length}): ${escapeHtml(trail)}</div>`;
+      }
+
+      function renderRelevoActiveLinesChips(targetGroup = '') {
+        if (!relevoActiveLinesChipsEl) return;
+        const running = getRunningLinesForGroup(targetGroup);
+        relevoActiveLinesChipsEl.innerHTML = RELEVO_LINE_OPTIONS.map((lineId) => {
+          const cfg = CONFIG_COLUMNAS[lineId];
+          const isRunning = running.has(lineId);
+          return `
+            <button type="button" data-relevo-quick-line="${lineId}" class="relevo-line-chip ${isRunning ? 'is-running' : ''}" title="Agregar parada en ${escapeHtml(cfg.titulo)}${isRunning ? ' (activa ahora)' : ''}">
+              <span class="line-dot line-dot-${lineId}" aria-hidden="true"></span>
+              <span>+ ${escapeHtml(cfg.corto)}</span>
+              ${isRunning ? '<span style="font-size:9.5px;font-weight:800;color:#059669;">●</span>' : ''}
+            </button>
+          `;
+        }).join('');
+      }
+
+      function renderRelevoPlanStops() {
+        if (!relevoStopsListEl) return;
+        const draft = appState.relevoModalDraft || { modo: 'auto', paso_actual: 0, paradas: [] };
+        const paradas = draft.paradas || [];
+        const found = appState.relevoModalOpId ? findOperador(appState.relevoModalOpId) : null;
+        const targetGroup = found ? effectiveOpGroup(found.operador) : appState.groupFilter;
+        const running = getRunningLinesForGroup(targetGroup);
+
+        if (relevoStopsEmptyEl) relevoStopsEmptyEl.classList.toggle('hidden', paradas.length > 0);
+        const rt = getRelevoRuntimeInfo({ relevo_plan: draft });
+
+        relevoStopsListEl.innerHTML = paradas.map((stop, idx) => {
+          const stations = getLineStationsForRelevo(stop.linea);
+          const isGeneral = isGeneralLinePuesto(stop.puesto);
+          const matchesKnown = isGeneral || stations.includes(stop.puesto);
+          const selectVal = isGeneral ? 'Toda la línea' : (matchesKnown ? stop.puesto : '__CUSTOM__');
+          const isActive = rt.hasPlan && rt.activeIdx === idx;
+          const isNext = rt.hasPlan && rt.nextIdx === idx;
+          const badgeHtml = isActive
+            ? `<span class="relevo-status-pill ${rt.status === 'upcoming' ? 'is-upcoming' : (rt.status === 'done' ? 'is-done' : 'is-live')}">${rt.status === 'upcoming' ? 'Próximo' : (rt.status === 'done' ? 'Final' : 'Ahora')}</span>`
+            : (isNext ? `<span class="relevo-status-pill" style="background:#e2e8f0;color:#334155;">Siguiente</span>` : '');
+
+          const lineOptsHtml = RELEVO_LINE_OPTIONS.map((l) => {
+            const cfg = CONFIG_COLUMNAS[l];
+            const runMark = running.has(l) ? ' ● activa' : '';
+            return `<option value="${l}" ${stop.linea === l ? 'selected' : ''}>${escapeHtml(cfg.titulo)}${runMark}</option>`;
+          }).join('');
+
+          const puestoOptsHtml =
+            `<option value="Toda la línea" ${selectVal === 'Toda la línea' ? 'selected' : ''}>Toda la línea (Apoyo general)</option>`
+            + stations.map((st) => `<option value="${escapeHtml(st)}" ${selectVal === st ? 'selected' : ''}>${escapeHtml(st)}</option>`).join('')
+            + `<option value="__CUSTOM__" ${selectVal === '__CUSTOM__' ? 'selected' : ''}>Otro puesto (escribir)...</option>`;
+
+          const lineIdAttr = `relevo-stop-linea-${idx}`;
+          const puestoIdAttr = `relevo-stop-puesto-${idx}`;
+          const customIdAttr = `relevo-stop-custom-${idx}`;
+          const iniIdAttr = `relevo-stop-ini-${idx}`;
+          const finIdAttr = `relevo-stop-fin-${idx}`;
+
+          return `
+            <li data-stop-index="${idx}">
+              <fieldset class="relevo-stop-fieldset ${isActive ? 'is-current-stop' : ''}">
+                <legend class="relevo-stop-legend">
+                  <span>Parada ${idx + 1}</span>
+                  ${badgeHtml}
+                </legend>
+                <div class="relevo-stop-head-actions">
+                  <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                    <button type="button" data-stop-pin="${idx}" class="filter-pill ${draft.paso_actual === idx && draft.modo === 'manual' ? 'active' : ''}" style="height:25px;padding:0 8px;font-size:10.5px;" aria-label="Marcar parada ${idx + 1} como actual">● Estoy aquí</button>
+                    <button type="button" data-stop-dur="${idx}:30" class="filter-pill" style="height:25px;padding:0 7px;font-size:10.5px;" aria-label="Duración 30 minutos para parada ${idx + 1}">+30m</button>
+                    <button type="button" data-stop-dur="${idx}:60" class="filter-pill" style="height:25px;padding:0 7px;font-size:10.5px;" aria-label="Duración 1 hora para parada ${idx + 1}">+1h</button>
+                  </div>
+                  <div style="display:flex;gap:4px;">
+                    <button type="button" data-stop-move="${idx}:-1" class="filter-pill" style="height:25px;padding:0 7px;font-size:11px;" ${idx === 0 ? 'disabled' : ''} aria-label="Subir parada ${idx + 1}">↑</button>
+                    <button type="button" data-stop-move="${idx}:1" class="filter-pill" style="height:25px;padding:0 7px;font-size:11px;" ${idx === paradas.length - 1 ? 'disabled' : ''} aria-label="Bajar parada ${idx + 1}">↓</button>
+                    <button type="button" data-stop-remove="${idx}" class="filter-pill" style="height:25px;padding:0 8px;font-size:11px;color:#b91c1c;border-color:#fecaca;background:#fef2f2;" aria-label="Quitar parada ${idx + 1}">✕</button>
+                  </div>
+                </div>
+
+                <div class="relevo-stop-grid">
+                  <div>
+                    <label for="${lineIdAttr}" class="form-label" style="margin-bottom:3px;">Línea / Área</label>
+                    <select id="${lineIdAttr}" name="stop_linea_${idx}" data-stop-field="linea" data-stop-idx="${idx}" class="form-control" style="height:36px;padding:0 8px;background:#ffffff;">
+                      ${lineOptsHtml}
+                    </select>
+                  </div>
+                  <div>
+                    <label for="${puestoIdAttr}" class="form-label" style="margin-bottom:3px;">Puesto / Máquina a relevar</label>
+                    <select id="${puestoIdAttr}" name="stop_puesto_${idx}" data-stop-field="puesto_sel" data-stop-idx="${idx}" class="form-control" style="height:36px;padding:0 8px;background:#ffffff;">
+                      ${puestoOptsHtml}
+                    </select>
+                  </div>
+                </div>
+
+                <div class="${selectVal === '__CUSTOM__' ? '' : 'hidden'}" data-custom-wrap="${idx}">
+                  <label for="${customIdAttr}" class="form-label" style="margin-bottom:3px;">Nombre del puesto personalizado</label>
+                  <input id="${customIdAttr}" name="stop_custom_${idx}" type="text" maxlength="60" data-stop-field="puesto_custom" data-stop-idx="${idx}" class="form-control" style="height:34px;background:#ffffff;" placeholder="Ej. Horno, Etiquetadora, Embalaje..." value="${selectVal === '__CUSTOM__' ? escapeHtml(stop.puesto) : ''}" />
+                </div>
+
+                <div class="relevo-stop-time-grid">
+                  <div>
+                    <label for="${iniIdAttr}" class="form-label" style="margin-bottom:3px;">Desde (hora)</label>
+                    <input id="${iniIdAttr}" name="stop_ini_${idx}" type="time" data-stop-field="inicio" data-stop-idx="${idx}" class="form-control" style="height:34px;padding:0 8px;background:#ffffff;" value="${escapeHtml(stop.inicio || '')}" />
+                  </div>
+                  <div>
+                    <label for="${finIdAttr}" class="form-label" style="margin-bottom:3px;">Hasta (hora)</label>
+                    <input id="${finIdAttr}" name="stop_fin_${idx}" type="time" data-stop-field="fin" data-stop-idx="${idx}" class="form-control" style="height:34px;padding:0 8px;background:#ffffff;" value="${escapeHtml(stop.fin || '')}" />
+                  </div>
+                  <button type="button" data-stop-clear-time="${idx}" class="filter-pill" style="height:34px;padding:0 9px;font-size:11px;" title="Dejar esta parada sin hora fija" aria-label="Quitar horario de parada ${idx + 1}">Sin hora</button>
+                </div>
+              </fieldset>
+            </li>
+          `;
+        }).join('');
+
+        updateRelevoPlanPreview();
+      }
+
+      function addRelevoStop(forcedLine = '') {
+        const draft = appState.relevoModalDraft;
+        if (!draft) return;
+        if (draft.paradas.length >= 16) {
+          showToast('Máximo 16 paradas por ruta de relevo.', 'error');
+          return;
+        }
+        const found = appState.relevoModalOpId ? findOperador(appState.relevoModalOpId) : null;
+        const targetGroup = found ? effectiveOpGroup(found.operador) : appState.groupFilter;
+        const running = getRunningLinesForGroup(targetGroup);
+        const linea = forcedLine && RELEVO_LINE_OPTIONS.includes(forcedLine)
+          ? forcedLine
+          : pickNextSuggestedLine(draft.paradas, running);
+        const times = computeNextChainedTimes(draft.paradas, getRelevoDefaultDurationMins());
+        draft.paradas.push({
+          linea,
+          puesto: 'Toda la línea',
+          inicio: times.inicio,
+          fin: times.fin,
+        });
+        renderRelevoPlanStops();
+        const lastIdx = draft.paradas.length - 1;
+        const newPuestoEl = document.getElementById(`relevo-stop-puesto-${lastIdx}`);
+        if (newPuestoEl) newPuestoEl.focus();
+      }
+
+      function generateActiveLinesRotation() {
+        const draft = appState.relevoModalDraft;
+        if (!draft) return;
+        const found = appState.relevoModalOpId ? findOperador(appState.relevoModalOpId) : null;
+        const targetGroup = found ? effectiveOpGroup(found.operador) : appState.groupFilter;
+        const running = getRunningLinesForGroup(targetGroup);
+        const mainRunning = ['L1', 'L2', 'L3', 'L4'].filter((l) => running.has(l));
+        const extraRunning = ['SIAT', 'MONTACARGAS'].filter((l) => running.has(l));
+        const targetLines = mainRunning.length > 0
+          ? mainRunning
+          : (extraRunning.length > 0 ? extraRunning : ['L1', 'L2', 'L3']);
+
+        const dur = getRelevoDefaultDurationMins();
+        const startStr = (relevoGenStartEl && relevoGenStartEl.value) || getPlantNowHHMM();
+        const baseMin = parseHHMMToMins(startStr);
+        let curMin = baseMin !== null ? baseMin : getPlantNowMinutes();
+
+        draft.modo = 'auto';
+        draft.paso_actual = 0;
+        draft.paradas = targetLines.map((lineId) => {
+          const ini = minsToHHMM(curMin);
+          const fin = minsToHHMM(curMin + dur);
+          curMin += dur;
+          return {
+            linea: lineId,
+            puesto: 'Toda la línea',
+            inicio: ini,
+            fin,
+          };
+        });
+        const autoRadio = document.getElementById('relevo-mode-auto');
+        if (autoRadio) autoRadio.checked = true;
+        renderRelevoPlanStops();
+        showToast(`Rotación generada en ${targetLines.join(', ')} (${dur} min c/u). Ajusta los puestos si lo deseas.`, 'info');
+      }
+
+      function openRelevoPlanModal(opId) {
+        if (!relevoPlanDialog) return;
+        const found = findOperador(opId);
+        if (!found) return;
+        const op = found.operador;
+        appState.relevoModalOpId = opId;
+
+        const existing = getRelevoPlanNormalized(op);
+        const targetGroup = effectiveOpGroup(op);
+        if (relevoGenStartEl) relevoGenStartEl.value = getPlantNowHHMM();
+
+        if (existing.paradas.length > 0) {
+          appState.relevoModalDraft = {
+            modo: existing.modo,
+            paso_actual: existing.paso_actual,
+            paradas: existing.paradas.map((p) => ({ ...p })),
+          };
+        } else {
+          const running = getRunningLinesForGroup(targetGroup);
+          const firstLine = pickNextSuggestedLine([], running);
+          const times = computeNextChainedTimes([], getRelevoDefaultDurationMins());
+          appState.relevoModalDraft = {
+            modo: 'auto',
+            paso_actual: 0,
+            paradas: [{ linea: firstLine, puesto: 'Toda la línea', inicio: times.inicio, fin: times.fin }],
+          };
+        }
+
+        const titleEl = document.getElementById('relevo-modal-title');
+        const subEl = document.getElementById('relevo-modal-sub');
+        if (titleEl) titleEl.textContent = `Ruta de Relevo · ${op.nombre}`;
+        if (subEl) {
+          const gTxt = targetGroup ? `${targetGroup} · ` : '';
+          subEl.textContent = `${gTxt}Define qué línea y puesto releva ahora y hacia dónde rota después.`;
+        }
+        refreshAvatarPreview('relevo-modal-avatar', 'relevo-modal-avatar-img', '', op.foto_url || '', isOpInactive(op));
+
+        const autoRadio = document.getElementById('relevo-mode-auto');
+        const manualRadio = document.getElementById('relevo-mode-manual');
+        if (autoRadio) autoRadio.checked = appState.relevoModalDraft.modo !== 'manual';
+        if (manualRadio) manualRadio.checked = appState.relevoModalDraft.modo === 'manual';
+
+        renderRelevoActiveLinesChips(targetGroup);
+        renderRelevoPlanStops();
+
+        if (!relevoPlanDialog.open) {
+          relevoPlanDialog.showModal();
+        }
+      }
+
+      async function advanceRelevoStep(opId, btnEl = null) {
+        const found = findOperador(opId);
+        if (!found) return;
+        const op = found.operador;
+        const rt = getRelevoRuntimeInfo(op);
+        if (!rt.hasPlan || rt.paradas.length < 2) return;
+        const nextIdx = rt.activeIdx >= 0 ? (rt.activeIdx + 1) % rt.paradas.length : 0;
+        const nextPlan = {
+          modo: 'manual',
+          paso_actual: nextIdx,
+          paradas: rt.paradas.map((p) => ({ ...p })),
+        };
+        const nextStop = rt.paradas[nextIdx];
+        const runSave = async () => {
+          const ok = await saveOperadorChanges(opId, { relevo_plan: nextPlan });
+          if (ok && nextStop) {
+            const lShort = (CONFIG_COLUMNAS[nextStop.linea] && CONFIG_COLUMNAS[nextStop.linea].corto) || nextStop.linea;
+            showToast(`↻ ${op.nombre} pasó a relevar ${lShort} · ${nextStop.puesto}`, 'info');
+          }
+        };
+        if (btnEl) {
+          withButtonLock(btnEl, runSave, { busyText: '...' });
+        } else {
+          await runSave();
+        }
+      }
+
+      if (relevoPlanDialog) {
+        relevoPlanDialog.addEventListener('close', () => {
+          relevoPlanDialog.returnValue = '';
+          appState.relevoModalOpId = null;
+        });
+
+        // Fallback de cierre al pulsar fuera para navegadores sin closedby="any" (Safari)
+        if (!('closedBy' in HTMLDialogElement.prototype)) {
+          const isOutsideDialog = (ev, dlg) => {
+            const r = dlg.getBoundingClientRect();
+            return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+          };
+          let pressedOutside = false;
+          relevoPlanDialog.addEventListener('pointerdown', (ev) => {
+            pressedOutside = isOutsideDialog(ev, relevoPlanDialog);
+          });
+          relevoPlanDialog.addEventListener('pointerup', (ev) => {
+            if (pressedOutside && isOutsideDialog(ev, relevoPlanDialog)) {
+              relevoPlanDialog.close();
+            }
+          });
+        }
+      }
+
+      const btnCloseRelevoPlan = document.getElementById('btn-close-relevo-plan');
+      const btnCancelRelevoPlan = document.getElementById('btn-cancel-relevo-plan');
+      if (btnCloseRelevoPlan && relevoPlanDialog) {
+        btnCloseRelevoPlan.addEventListener('click', () => relevoPlanDialog.close());
+      }
+      if (btnCancelRelevoPlan && relevoPlanDialog) {
+        btnCancelRelevoPlan.addEventListener('click', () => relevoPlanDialog.close());
+      }
+
+      const btnOpenRelevoFromEstado = document.getElementById('btn-open-relevo-from-estado');
+      if (btnOpenRelevoFromEstado) {
+        btnOpenRelevoFromEstado.addEventListener('click', () => {
+          const opId = appState.selectedOpId;
+          if (!opId) return;
+          closeEstadoModal();
+          openRelevoPlanModal(opId);
+        });
+      }
+
+      const btnRelevoAddStop = document.getElementById('btn-relevo-add-stop');
+      if (btnRelevoAddStop) {
+        btnRelevoAddStop.addEventListener('click', () => addRelevoStop());
+      }
+
+      const btnRelevoGenActive = document.getElementById('btn-relevo-gen-active');
+      if (btnRelevoGenActive) {
+        btnRelevoGenActive.addEventListener('click', generateActiveLinesRotation);
+      }
+
+      if (relevoActiveLinesChipsEl) {
+        relevoActiveLinesChipsEl.addEventListener('click', (e) => {
+          const chip = e.target.closest('[data-relevo-quick-line]');
+          if (!chip) return;
+          addRelevoStop(chip.getAttribute('data-relevo-quick-line') || '');
+        });
+      }
+
+      const btnRelevoClearPlan = document.getElementById('btn-relevo-clear-plan');
+      if (btnRelevoClearPlan) {
+        btnRelevoClearPlan.addEventListener('click', () => {
+          appState.relevoModalDraft = { modo: 'auto', paso_actual: 0, paradas: [] };
+          renderRelevoPlanStops();
+        });
+      }
+
+      document.querySelectorAll('input[name="relevo_modo"]').forEach((radio) => {
+        radio.addEventListener('change', () => {
+          if (!appState.relevoModalDraft) return;
+          appState.relevoModalDraft.modo = radio.value === 'manual' ? 'manual' : 'auto';
+          renderRelevoPlanStops();
+        });
+      });
+
+      if (relevoStopsListEl) {
+        relevoStopsListEl.addEventListener('change', (e) => {
+          const target = e.target;
+          const field = target.getAttribute('data-stop-field');
+          const idx = Number(target.getAttribute('data-stop-idx'));
+          const draft = appState.relevoModalDraft;
+          if (!field || !draft || !Number.isInteger(idx) || !draft.paradas[idx]) return;
+
+          const stop = draft.paradas[idx];
+          if (field === 'linea') {
+            stop.linea = target.value;
+            const stations = getLineStationsForRelevo(stop.linea);
+            if (!isGeneralLinePuesto(stop.puesto) && !stations.includes(stop.puesto)) {
+              stop.puesto = 'Toda la línea';
+            }
+            renderRelevoPlanStops();
+          } else if (field === 'puesto_sel') {
+            if (target.value === '__CUSTOM__') {
+              const wrap = relevoStopsListEl.querySelector(`[data-custom-wrap="${idx}"]`);
+              if (wrap) wrap.classList.remove('hidden');
+              const customInp = document.getElementById(`relevo-stop-custom-${idx}`);
+              if (customInp) {
+                customInp.value = isGeneralLinePuesto(stop.puesto) ? '' : stop.puesto;
+                customInp.focus();
+              }
+            } else {
+              stop.puesto = target.value || 'Toda la línea';
+              const wrap = relevoStopsListEl.querySelector(`[data-custom-wrap="${idx}"]`);
+              if (wrap) wrap.classList.add('hidden');
+              updateRelevoPlanPreview();
+            }
+          } else if (field === 'inicio' || field === 'fin') {
+            stop[field] = target.value || '';
+            if (field === 'inicio' && stop.inicio && !stop.fin) {
+              const sMin = parseHHMMToMins(stop.inicio);
+              if (sMin !== null) {
+                stop.fin = minsToHHMM(sMin + getRelevoDefaultDurationMins());
+                const finInp = document.getElementById(`relevo-stop-fin-${idx}`);
+                if (finInp) finInp.value = stop.fin;
+              }
+            }
+            updateRelevoPlanPreview();
+          }
+        });
+
+        relevoStopsListEl.addEventListener('input', (e) => {
+          const target = e.target;
+          if (target.getAttribute('data-stop-field') !== 'puesto_custom') return;
+          const idx = Number(target.getAttribute('data-stop-idx'));
+          const draft = appState.relevoModalDraft;
+          if (!draft || !Number.isInteger(idx) || !draft.paradas[idx]) return;
+          draft.paradas[idx].puesto = target.value.trim() || 'Toda la línea';
+          updateRelevoPlanPreview();
+        });
+
+        relevoStopsListEl.addEventListener('click', (e) => {
+          const draft = appState.relevoModalDraft;
+          if (!draft) return;
+
+          const pinBtn = e.target.closest('[data-stop-pin]');
+          if (pinBtn) {
+            const idx = Number(pinBtn.getAttribute('data-stop-pin'));
+            if (Number.isInteger(idx) && draft.paradas[idx]) {
+              draft.modo = 'manual';
+              draft.paso_actual = idx;
+              const manualRadio = document.getElementById('relevo-mode-manual');
+              if (manualRadio) manualRadio.checked = true;
+              renderRelevoPlanStops();
+            }
+            return;
+          }
+
+          const durBtn = e.target.closest('[data-stop-dur]');
+          if (durBtn) {
+            const [idxStr, minsStr] = String(durBtn.getAttribute('data-stop-dur') || '').split(':');
+            const idx = Number(idxStr);
+            const mins = Number(minsStr);
+            if (Number.isInteger(idx) && draft.paradas[idx] && Number.isFinite(mins)) {
+              const stop = draft.paradas[idx];
+              const prevOldFin = stop.fin;
+              const sMin = parseHHMMToMins(stop.inicio) ?? getPlantNowMinutes();
+              stop.inicio = minsToHHMM(sMin);
+              stop.fin = minsToHHMM(sMin + mins);
+              // Encadenar parada siguiente si estaba pegada al horario anterior
+              if (draft.paradas[idx + 1] && prevOldFin && draft.paradas[idx + 1].inicio === prevOldFin) {
+                const nxt = draft.paradas[idx + 1];
+                const oldNxtIni = parseHHMMToMins(nxt.inicio);
+                const oldNxtFin = parseHHMMToMins(nxt.fin);
+                const nxtDur = (oldNxtIni !== null && oldNxtFin !== null)
+                  ? (((oldNxtFin - oldNxtIni) + 1440) % 1440 || mins)
+                  : mins;
+                const newNxtIni = parseHHMMToMins(stop.fin);
+                if (newNxtIni !== null) {
+                  nxt.inicio = stop.fin;
+                  nxt.fin = minsToHHMM(newNxtIni + nxtDur);
+                }
+              }
+              renderRelevoPlanStops();
+            }
+            return;
+          }
+
+          const clearTimeBtn = e.target.closest('[data-stop-clear-time]');
+          if (clearTimeBtn) {
+            const idx = Number(clearTimeBtn.getAttribute('data-stop-clear-time'));
+            if (Number.isInteger(idx) && draft.paradas[idx]) {
+              draft.paradas[idx].inicio = '';
+              draft.paradas[idx].fin = '';
+              renderRelevoPlanStops();
+            }
+            return;
+          }
+
+          const moveBtn = e.target.closest('[data-stop-move]');
+          if (moveBtn) {
+            const [idxStr, deltaStr] = String(moveBtn.getAttribute('data-stop-move') || '').split(':');
+            const idx = Number(idxStr);
+            const delta = Number(deltaStr);
+            const targetIdx = idx + delta;
+            if (Number.isInteger(idx) && targetIdx >= 0 && targetIdx < draft.paradas.length) {
+              const [item] = draft.paradas.splice(idx, 1);
+              draft.paradas.splice(targetIdx, 0, item);
+              if (draft.paso_actual === idx) draft.paso_actual = targetIdx;
+              else if (draft.paso_actual === targetIdx) draft.paso_actual = idx;
+              renderRelevoPlanStops();
+            }
+            return;
+          }
+
+          const remBtn = e.target.closest('[data-stop-remove]');
+          if (remBtn) {
+            const idx = Number(remBtn.getAttribute('data-stop-remove'));
+            if (Number.isInteger(idx) && draft.paradas[idx]) {
+              draft.paradas.splice(idx, 1);
+              if (draft.paso_actual >= draft.paradas.length) {
+                draft.paso_actual = Math.max(0, draft.paradas.length - 1);
+              }
+              renderRelevoPlanStops();
+            }
+          }
+        });
+      }
+
+      if (relevoPlanForm) {
+        relevoPlanForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const opId = appState.relevoModalOpId;
+          if (!opId) return;
+          const draft = appState.relevoModalDraft || { modo: 'auto', paso_actual: 0, paradas: [] };
+
+          for (let i = 0; i < draft.paradas.length; i++) {
+            const st = draft.paradas[i];
+            if ((st.inicio && !st.fin) || (!st.inicio && st.fin)) {
+              showToast(`Completa hora Desde y Hasta (o pulsa "Sin hora") en la Parada ${i + 1}.`, 'error');
+              const focusTarget = document.getElementById(st.inicio ? `relevo-stop-fin-${i}` : `relevo-stop-ini-${i}`);
+              if (focusTarget) focusTarget.focus();
+              return;
+            }
+          }
+
+          const saveBtn = document.getElementById('btn-save-relevo-plan');
+          const planPayload = draft.paradas.length > 0
+            ? {
+                modo: draft.modo === 'manual' ? 'manual' : 'auto',
+                paso_actual: Math.max(0, Math.min(draft.paradas.length - 1, Number(draft.paso_actual || 0))),
+                paradas: draft.paradas.map((p) => ({
+                  linea: p.linea,
+                  puesto: (p.puesto || 'Toda la línea').trim() || 'Toda la línea',
+                  inicio: p.inicio || '',
+                  fin: p.fin || '',
+                })),
+              }
+            : '';
+
+          withButtonLock(saveBtn, async () => {
+            const ok = await saveOperadorChanges(opId, { relevo_plan: planPayload });
+            if (ok && relevoPlanDialog && relevoPlanDialog.open) {
+              relevoPlanDialog.close();
+            }
+          }, { busyText: 'Guardando...' });
+        });
+      }
 
       updateClock();
       setInterval(updateClock, 1000);

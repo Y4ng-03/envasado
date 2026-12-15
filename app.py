@@ -414,6 +414,7 @@ _OPERADORES_ALTER_SQL: Dict[str, str] = {
     "ausencia_inicio": "ALTER TABLE operadores ADD COLUMN ausencia_inicio TEXT NOT NULL DEFAULT ''",
     "ausencia_fin": "ALTER TABLE operadores ADD COLUMN ausencia_fin TEXT NOT NULL DEFAULT ''",
     "ausencia_hasta": "ALTER TABLE operadores ADD COLUMN ausencia_hasta TEXT NOT NULL DEFAULT ''",
+    "relevo_plan": "ALTER TABLE operadores ADD COLUMN relevo_plan TEXT NOT NULL DEFAULT ''",
 }
 
 SUPERVISION_INITIAL_SEED: Tuple[Tuple[str, str], ...] = (
@@ -522,6 +523,122 @@ def sanitize_lineas_cargo(raw_val: Any) -> str:
     if "TODAS" in cleaned:
         return "TODAS"
     return ",".join(cleaned)
+
+
+RELEVO_LINEAS_VALIDAS = ("L1", "L2", "L3", "L4", "SIAT", "MONTACARGAS")
+_RELEVO_HHMM_RX = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+MAX_RELEVO_PARADAS = 16
+
+
+def sanitize_relevo_plan(raw_val: Any) -> Tuple[str, Optional[str]]:
+    """Valida y normaliza el plan de rotación de un relevo a JSON compacto (o '' si está vacío)."""
+    if raw_val is None or raw_val == "":
+        return "", None
+    parsed = raw_val
+    if isinstance(raw_val, str):
+        txt = raw_val.strip()
+        if not txt:
+            return "", None
+        try:
+            parsed = json.loads(txt)
+        except (TypeError, ValueError):
+            return "", "Formato de ruta de relevo inválido."
+
+    modo = "auto"
+    paso_actual_raw: Any = 0
+    if isinstance(parsed, list):
+        raw_paradas = parsed
+    elif isinstance(parsed, dict):
+        raw_paradas = parsed.get("paradas")
+        if raw_paradas is None:
+            raw_paradas = []
+        raw_modo = str(parsed.get("modo", "auto") or "auto").strip().lower()
+        modo = "manual" if raw_modo == "manual" else "auto"
+        paso_actual_raw = parsed.get("paso_actual", 0)
+    else:
+        return "", "Formato de ruta de relevo inválido."
+
+    if not isinstance(raw_paradas, list):
+        return "", "Las paradas del relevo deben enviarse como lista."
+    if len(raw_paradas) > MAX_RELEVO_PARADAS:
+        return "", f"Máximo {MAX_RELEVO_PARADAS} paradas por ruta de relevo."
+
+    cleaned_paradas: List[Dict[str, str]] = []
+    for idx, item in enumerate(raw_paradas):
+        if not isinstance(item, dict):
+            return "", f"Parada #{idx + 1} inválida."
+        linea = str(item.get("linea", "") or "").strip().upper()
+        if linea not in RELEVO_LINEAS_VALIDAS:
+            return "", f"Línea inválida en parada #{idx + 1} (usa L1, L2, L3, L4, SIAT o MONTACARGAS)."
+        puesto = clean_cell(item.get("puesto", ""))[:60] or "Toda la línea"
+        inicio = str(item.get("inicio", "") or "").strip()
+        fin = str(item.get("fin", "") or "").strip()
+        if inicio and not _RELEVO_HHMM_RX.match(inicio):
+            return "", f"Hora de inicio inválida en parada #{idx + 1} (usa HH:MM)."
+        if fin and not _RELEVO_HHMM_RX.match(fin):
+            return "", f"Hora de fin inválida en parada #{idx + 1} (usa HH:MM)."
+        if (inicio and not fin) or (fin and not inicio):
+            return "", f"Indica hora de inicio y fin (o deja ambas vacías) en parada #{idx + 1}."
+        nota = clean_cell(item.get("nota", ""))[:80]
+        stop_dict: Dict[str, str] = {
+            "linea": linea,
+            "puesto": puesto,
+            "inicio": inicio,
+            "fin": fin,
+        }
+        if nota:
+            stop_dict["nota"] = nota
+        cleaned_paradas.append(stop_dict)
+
+    if not cleaned_paradas:
+        return "", None
+
+    try:
+        paso_actual = int(paso_actual_raw)
+    except (TypeError, ValueError):
+        paso_actual = 0
+    if isinstance(paso_actual_raw, bool):
+        paso_actual = 0
+    paso_actual = max(0, min(len(cleaned_paradas) - 1, paso_actual))
+
+    normalized = {
+        "modo": modo,
+        "paso_actual": paso_actual,
+        "paradas": cleaned_paradas,
+    }
+    return json.dumps(normalized, ensure_ascii=False, separators=(",", ":")), None
+
+
+def parse_relevo_plan(raw_val: Any) -> Dict[str, Any]:
+    """Devuelve siempre un diccionario seguro {modo, paso_actual, paradas} para el payload."""
+    default_plan: Dict[str, Any] = {"modo": "auto", "paso_actual": 0, "paradas": []}
+    compact, err = sanitize_relevo_plan(raw_val)
+    if err or not compact:
+        return default_plan
+    try:
+        obj = json.loads(compact)
+        if isinstance(obj, dict) and isinstance(obj.get("paradas"), list):
+            return obj
+    except (TypeError, ValueError):
+        pass
+    return default_plan
+
+
+def format_relevo_plan_summary(plan: Dict[str, Any]) -> str:
+    paradas = plan.get("paradas") if isinstance(plan, dict) else None
+    if not paradas:
+        return ""
+    parts: List[str] = []
+    for p in paradas[:6]:
+        linea = str(p.get("linea") or "")
+        puesto = str(p.get("puesto") or "")
+        ini = str(p.get("inicio") or "")
+        fin = str(p.get("fin") or "")
+        horario = f" ({ini}–{fin})" if (ini and fin) else ""
+        parts.append(f"{linea} · {puesto}{horario}")
+    if len(paradas) > 6:
+        parts.append(f"+{len(paradas) - 6} más")
+    return " → ".join(parts)
 
 
 def ensure_operadores_columns(conn: Any) -> None:
@@ -1418,7 +1535,7 @@ def capture_board_snapshot(
         """
         SELECT id, nombre, columna, estado, puesto, grupo, cambio_grupo, tipo_personal,
                lineas_cargo, posicion, vacaciones_inicio, vacaciones_fin,
-               ausencia_inicio, ausencia_fin, nota_estado
+               ausencia_inicio, ausencia_fin, nota_estado, relevo_plan
         FROM operadores
         ORDER BY columna ASC, posicion ASC, nombre ASC
         """
@@ -1481,6 +1598,9 @@ def capture_board_snapshot(
                 "cambio_grupo": normalize_group_label(r["cambio_grupo"] or ""),
                 "compartido_l1_l2": bool(col == "L1" and pos == 0),
             }
+            rel_plan_snap = parse_relevo_plan(_row_val(r, "relevo_plan", ""))
+            if rel_plan_snap["paradas"]:
+                item["relevo_plan"] = rel_plan_snap
             lineas[col].append(item)
             if col == "L1" and pos == 0:
                 lineas["L2"].append(dict(item))
@@ -1794,7 +1914,7 @@ def build_state_payload(conn: Any, sync_vacations: bool = True) -> Dict[str, Any
                vacaciones_inicio, vacaciones_fin, ausencia_inicio, ausencia_fin, ausencia_hasta,
                columna_origen, nota_estado, foto_url,
                prevenido_hasta, prevenido_motivo, cambio_grupo, tipo_personal, lineas_cargo,
-               updated_at, updated_by
+               relevo_plan, updated_at, updated_by
         FROM operadores
         ORDER BY columna ASC, posicion ASC, nombre ASC
         """
@@ -1863,6 +1983,7 @@ def build_state_payload(conn: Any, sync_vacations: bool = True) -> Dict[str, Any
             "cambio_grupo": (r["cambio_grupo"] or "") if estado == "cambio_turno" else "",
             "tipo_personal": infer_tipo_personal(r["puesto"] or "", col, r["tipo_personal"] if "tipo_personal" in r.keys() else ""),
             "lineas_cargo": sanitize_lineas_cargo(r["lineas_cargo"] if "lineas_cargo" in r.keys() else ""),
+            "relevo_plan": parse_relevo_plan(r["relevo_plan"] if "relevo_plan" in r.keys() else ""),
             "supervisor_grupo": r["supervisor_grupo"] or "",
             "numero": r["numero"] or "",
             "posicion": int(r["posicion"] or 0),
@@ -3343,6 +3464,14 @@ def apply_operator_update(
         if "lineas_cargo" in data
         else sanitize_lineas_cargo(op_row["lineas_cargo"] if "lineas_cargo" in op_row.keys() else "")
     )
+    prev_relevo_plan_raw = _row_val(op_row, "relevo_plan", "")
+    prev_relevo_plan_norm, _ = sanitize_relevo_plan(prev_relevo_plan_raw)
+    if "relevo_plan" in data:
+        relevo_plan_str, rel_err = sanitize_relevo_plan(data.get("relevo_plan"))
+        if rel_err:
+            return rel_err, 400
+    else:
+        relevo_plan_str = prev_relevo_plan_norm
     if "cambio_grupo" in data:
         cambio_grupo = normalize_group_label(data.get("cambio_grupo"))
     if estado_final != "cambio_turno":
@@ -3361,6 +3490,7 @@ def apply_operator_update(
         target_col = "POOL"
         prev_hasta = ""
         prev_motivo = ""
+        relevo_plan_str = ""
     else:
         if "prevenido_activo" in data:
             if bool(data.get("prevenido_activo")):
@@ -3434,7 +3564,7 @@ def apply_operator_update(
             ausencia_inicio = ?, ausencia_fin = ?, ausencia_hasta = ?,
             nota_estado = ?, foto_url = ?,
             prevenido_hasta = ?, prevenido_motivo = ?, cambio_grupo = ?,
-            tipo_personal = ?, lineas_cargo = ?, posicion = ?,
+            tipo_personal = ?, lineas_cargo = ?, relevo_plan = ?, posicion = ?,
             updated_at = ?, updated_by = ?
         WHERE id = ?
         """,
@@ -3457,12 +3587,16 @@ def apply_operator_update(
             cambio_grupo,
             tipo_personal,
             lineas_cargo,
+            relevo_plan_str,
             new_pos,
             now_iso(),
             supervisor,
             op_id,
         ),
     )
+
+    if relevo_plan_str != prev_relevo_plan_norm:
+        capture_board_snapshot(conn, tipo="diario", actor=supervisor)
 
     if origen_col == "POOL" and target_col != "POOL":
         reindex_column(conn, "POOL")
@@ -3497,6 +3631,12 @@ def apply_operator_update(
         log_event(conn, f"{nombre} → {ESTADO_ETIQUETAS.get(estado_final, estado_final)}", supervisor, "estado")
     elif target_col != origen_col:
         log_event(conn, f"{nombre} movido de {origen_col} a {target_col}", supervisor, "mover")
+    elif relevo_plan_str != prev_relevo_plan_norm:
+        if relevo_plan_str:
+            resumen_ruta = format_relevo_plan_summary(parse_relevo_plan(relevo_plan_str))
+            log_event(conn, f"↻ Ruta de relevo de {nombre}: {resumen_ruta}", supervisor, "estado")
+        else:
+            log_event(conn, f"↻ Ruta de relevo eliminada para {nombre}", supervisor, "estado")
     else:
         log_event(conn, f"Datos actualizados de {nombre}", supervisor, "estado")
 
@@ -3582,7 +3722,7 @@ def api_mover_operador():
                 conn.execute(
                     """
                     UPDATE operadores
-                    SET columna = 'POOL', columna_origen = ?, estado = ?, cambio_grupo = ?, posicion = ?, updated_at = ?, updated_by = ?
+                    SET columna = 'POOL', columna_origen = ?, estado = ?, cambio_grupo = ?, relevo_plan = '', posicion = ?, updated_at = ?, updated_by = ?
                     WHERE id = ?
                     """,
                     (col_origen_saved, nuevo_estado, nuevo_cambio_grupo, next_pool_pos, timestamp, supervisor, operador_id),
@@ -3706,7 +3846,7 @@ def api_mover_operador():
                         conn.execute(
                             """
                             UPDATE operadores
-                            SET columna = 'POOL', columna_origen = ?, posicion = ?, estado = ?, updated_at = ?, updated_by = ?
+                            SET columna = 'POOL', columna_origen = ?, posicion = ?, estado = ?, relevo_plan = '', updated_at = ?, updated_by = ?
                             WHERE id = ?
                             """,
                             (occ_orig, next_occ_pool_pos, occ_estado, timestamp, supervisor, occupant["id"]),
@@ -4152,6 +4292,7 @@ def api_limpiar_lineas():
                         SET columna_origen = columna,
                             columna = 'POOL',
                             estado = CASE WHEN estado = 'relevo' THEN 'normal' ELSE estado END,
+                            relevo_plan = '',
                             updated_at = ?,
                             updated_by = ?
                         WHERE id = ?
@@ -4170,6 +4311,7 @@ def api_limpiar_lineas():
                         END,
                         columna = 'POOL',
                         estado = CASE WHEN estado = 'relevo' THEN 'normal' ELSE estado END,
+                        relevo_plan = '',
                         updated_at = ?,
                         updated_by = ?
                     WHERE columna IN ('L1','L2','L3','L4','RELEVO','SIAT','MONTACARGAS')
