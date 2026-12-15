@@ -395,10 +395,10 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
         self.assertIn(id_a1, l2_ids)
         self.assertIn(id_b1, l2_ids)
 
-        # Capacidad de SIAT (máx 2) también es independiente por grupo
-        siat_a = [create_pool(f"Siat GA {i}", "Grupo A", "Siat") for i in range(2)]
-        siat_b = [create_pool(f"Siat GB {i}", "Grupo B", "Siat") for i in range(2)]
-        for sid, grp in [(siat_a[0], "Grupo A"), (siat_a[1], "Grupo A"), (siat_b[0], "Grupo B"), (siat_b[1], "Grupo B")]:
+        # Capacidad de SIAT (máx 4, 2 base + 2 opcionales cuando corren las 4 líneas) también es independiente por grupo
+        siat_a = [create_pool(f"Siat GA {i}", "Grupo A", "Siat") for i in range(4)]
+        siat_b = [create_pool(f"Siat GB {i}", "Grupo B", "Siat") for i in range(4)]
+        for sid, grp in [(s, "Grupo A") for s in siat_a] + [(s, "Grupo B") for s in siat_b]:
             rm = self.client.post(
                 "/api/asignaciones/mover",
                 json={"operador_id": sid, "destino": "SIAT", "target_group": grp},
@@ -406,7 +406,7 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
             )
             self.assertEqual(rm.status_code, 200)
 
-        # Un 3er SIAT en Grupo A sí debe fallar por cupo 2/2 de Grupo A
+        # Un 5to SIAT en Grupo A sí debe fallar por cupo 4/4 de Grupo A
         extra_a = create_pool("Siat GA Extra", "Grupo A", "Siat")
         r_full = self.client.post(
             "/api/asignaciones/mover",
@@ -425,7 +425,7 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
         after_clean = r_clean_a.get_json()
         self.assertFalse(any(o["id"] == id_a1 for o in after_clean["tablero"]["L1"]))
         self.assertTrue(any(o["id"] == id_b1 for o in after_clean["tablero"]["L1"]))
-        self.assertEqual(len([o for o in after_clean["tablero"]["SIAT"] if o["grupo"] == "Grupo B"]), 2)
+        self.assertEqual(len([o for o in after_clean["tablero"]["SIAT"] if o["grupo"] == "Grupo B"]), 4)
 
         # Limpiar Grupo B al finalizar para no dejar ocupantes en tests siguientes
         self.client.post("/api/tablero/limpiar_lineas", json={"grupo": "Grupo B"}, headers={"X-CSRF-Token": csrf})

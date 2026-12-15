@@ -1643,6 +1643,36 @@
       background: linear-gradient(90deg, #f0f9ff 0%, #f8fafc 100%);
     }
 
+    .slot-empty.slot-optional {
+      border-style: dashed;
+      border-color: rgba(15, 118, 110, 0.35);
+      background: rgba(240, 253, 250, 0.55);
+      opacity: 0.88;
+    }
+
+    .slot-empty.slot-optional:hover {
+      opacity: 1;
+      border-color: #0f766e;
+    }
+
+    .slot-optional-badge {
+      font-size: 9px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: var(--radius-pill);
+      background: #ccfbf1;
+      color: #0f766e;
+      border: 1px solid rgba(15, 118, 110, 0.3);
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+
+    body.kiosk-mode .slot-empty.slot-optional,
+    body.view-only-todos .slot-empty.slot-optional,
+    body.role-no-lines .slot-empty.slot-optional {
+      display: none;
+    }
+
     .slot-icon-wrap {
       width: 30px;
       height: 30px;
@@ -4508,7 +4538,7 @@
               <option value="L3">Línea 3 · 5 Litros</option>
               <option value="L4">Línea 4 · Sparkling</option>
               <option value="RELEVO">Relevo / Apoyo</option>
-              <option value="SIAT">Siat (Máx. 2)</option>
+              <option value="SIAT">Siat (Máx. 4)</option>
               <option value="MONTACARGAS">Montacargas (Máx. 2)</option>
               <option value="SUPERVISION">Supervisión de Turno (Sin línea)</option>
               <option value="MANTENIMIENTO">Mantenimiento de Turno (Sin línea)</option>
@@ -4941,7 +4971,7 @@
         SIAT: {
           titulo: 'Siat',
           corto: 'Siat',
-          sub: 'Envolvedora · Máx. 2',
+          sub: 'Envolvedora · Máx. 4',
           img: '/static/img/siat_icon.svg',
         },
         MONTACARGAS: {
@@ -4992,6 +5022,8 @@
         SIAT: [
           { idx: 0, puesto: 'Envolvedora Siat 1' },
           { idx: 1, puesto: 'Envolvedora Siat 2' },
+          { idx: 2, puesto: 'Envolvedora Siat 3', optional: true },
+          { idx: 3, puesto: 'Envolvedora Siat 4', optional: true },
         ],
         MONTACARGAS: [
           { idx: 0, puesto: 'Montacarguista 1' },
@@ -5566,7 +5598,7 @@
         mantenimiento: [],
         pool: [],
         resumen: { total_nomina: 0, activos: 0, en_lineas: 0, supervision: 0, mantenimiento: 0, disponibles_pool: 0, vacaciones: 0, ausentes: 0, licencias: 0, relevos_cambios: 0 },
-        maxPorColumna: { SIAT: 2, MONTACARGAS: 2 },
+        maxPorColumna: { SIAT: 4, MONTACARGAS: 2 },
         slotsDefinicion: cloneData(DEFAULT_SLOTS_DEFINICION),
         historial: [],
         historialPage: 1,
@@ -6667,13 +6699,33 @@
           totalSlots.push({ idx: nextIdx, puesto: `Relevo ${nextIdx + 1}` });
         }
 
+        // En SIAT: las 2 casillas base siempre visibles; casillas 3 y 4 son opcionales (cuando corren 4 líneas o se programan)
+        let visibleSlots = totalSlots;
+        if (colId === 'SIAT') {
+          const runningLines = getRunningLinesForGroup(appState.groupFilter);
+          const all4LinesRunning = ['L1', 'L2', 'L3', 'L4'].every((l) => runningLines.has(l));
+          let showedNextEmptyOpt = false;
+          visibleSlots = totalSlots.filter((s) => {
+            if (!s.optional) return true;
+            if (bySlot.has(s.idx)) return true;
+            if (all4LinesRunning) return true;
+            const prevIdx = s.idx - 1;
+            const prevFilled = prevIdx >= 0 && bySlot.has(prevIdx);
+            if (!showedNextEmptyOpt && prevFilled) {
+              showedNextEmptyOpt = true;
+              return true;
+            }
+            return false;
+          });
+        }
+
         for (const arr of bySlot.values()) {
           if (arr.length > 1) {
             arr.sort((a, b) => effectiveOpGroup(a).localeCompare(effectiveOpGroup(b), 'es') || a.nombre.localeCompare(b.nombre, 'es'));
           }
         }
 
-        return { totalSlots, bySlot, rawOps, filteredOps };
+        return { totalSlots: visibleSlots, bySlot, rawOps, filteredOps };
       }
 
       function renderSpecialStrip(colId, rawList, listEl, badgeEl, opts) {
@@ -6810,11 +6862,14 @@
                   return slotOps.map((op) => renderCardHtml(op, colId, slot, stationCovers)).join('');
                 }
                 const isShared = slot.shared === 'PELA_PALETAS';
+                const isOptional = Boolean(slot.optional);
                 const iconSrc = getPuestoIcon(slot.puesto, colId);
-                const sharedPill = isShared ? `<span class="slot-shared-badge">🔗 L1+L2</span>` : '';
+                const sharedPill = isShared
+                  ? `<span class="slot-shared-badge">🔗 L1+L2</span>`
+                  : (isOptional ? `<span class="slot-optional-badge">4 líneas</span>` : '');
                 const subText = isTodosViewOnly()
                   ? 'Solo lectura'
-                  : (isShared ? 'Misma persona en L1 y L2' : 'Arrastra aquí');
+                  : (isShared ? 'Misma persona en L1 y L2' : (isOptional ? 'Opcional · Arrastra aquí' : 'Arrastra aquí'));
                 const emptyReliefHtml = stationCovers.length > 0
                   ? stationCovers.map((cov) => {
                       const firstName = String(cov.op.nombre || '').trim().split(/\s+/).slice(0, 2).join(' ');
@@ -6836,7 +6891,7 @@
                   <div
                     data-slot-col="${colId}"
                     data-slot-idx="${slot.idx}"
-                    class="slot-empty ${isShared ? 'slot-shared' : ''} ${emptyReliefHtml ? 'has-relief-cover' : ''}"
+                    class="slot-empty ${isShared ? 'slot-shared' : ''} ${isOptional ? 'slot-optional' : ''} ${emptyReliefHtml ? 'has-relief-cover' : ''}"
                     title="Arrastra un trabajador hacia ${escapeHtml(slot.puesto)}"
                   >
                     ${emptyReliefHtml ? `<div class="slot-empty-top-row">${slotTopContent}</div>${emptyReliefHtml}` : slotTopContent}
@@ -7228,7 +7283,7 @@
                 const isFull = dropTarget.destColId !== dragSession.origenCol
                   && !dropTarget.tgtOccupied
                   && appState.maxPorColumna[dropTarget.destColId]
-                  && (appState.tablero[dropTarget.destColId] || []).length >= appState.maxPorColumna[dropTarget.destColId];
+                  && getFilteredList(dropTarget.destColId).length >= appState.maxPorColumna[dropTarget.destColId];
                 if (!isFull) {
                   dropTarget.hoveredColEl.classList.add('drop-active');
                   if (dropTarget.hoveredSlotEl) dropTarget.hoveredSlotEl.classList.add('slot-drop-target');

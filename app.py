@@ -80,7 +80,7 @@ COLUMNAS_TABLERO = ("L1", "L2", "L3", "L4", "RELEVO", "SIAT", "MONTACARGAS")
 COLUMNAS_VALIDAS = ("L1", "L2", "L3", "L4", "RELEVO", "SIAT", "MONTACARGAS", "SUPERVISION", "MANTENIMIENTO", "POOL")
 TIPOS_PERSONAL_VALIDOS = ("operador", "supervision", "mantenimiento")
 LINEAS_CARGO_VALIDAS = ("TODAS", "L1", "L2", "L3", "L4", "SIAT", "MONTACARGAS", "RELEVO")
-MAX_POR_COLUMNA: Dict[str, int] = {"SIAT": 2, "MONTACARGAS": 2}
+MAX_POR_COLUMNA: Dict[str, int] = {"SIAT": 4, "MONTACARGAS": 2}
 ESTADOS_VALIDOS = ("normal", "relevo", "cambio_turno", "vacaciones", "ausente", "licencia")
 ESTADOS_INACTIVOS = ("vacaciones", "ausente", "licencia")
 
@@ -124,6 +124,8 @@ SLOTS_DEFINICION: Dict[str, List[Dict[str, Any]]] = {
     "SIAT": [
         {"idx": 0, "puesto": "Envolvedora Siat 1"},
         {"idx": 1, "puesto": "Envolvedora Siat 2"},
+        {"idx": 2, "puesto": "Envolvedora Siat 3", "optional": True},
+        {"idx": 3, "puesto": "Envolvedora Siat 4", "optional": True},
     ],
     "MONTACARGAS": [
         {"idx": 0, "puesto": "Montacarguista 1"},
