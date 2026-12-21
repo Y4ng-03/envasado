@@ -14,8 +14,14 @@ import time
 import unicodedata
 import uuid
 import webbrowser
+import zipfile
 from datetime import date, datetime, timedelta
 from typing import Any, Dict, List, Optional, Set, Tuple
+
+try:
+    from PIL import Image  # type: ignore
+except ImportError:  # pragma: no cover
+    Image = None
 
 try:
     import brotli  # type: ignore
@@ -3006,6 +3012,127 @@ def api_get_operador_foto(operador_id: str):
     resp = Response(img_bytes, mimetype=mime)
     resp.headers["ETag"] = etag
     resp.headers["Cache-Control"] = cache_hdr
+    return resp
+
+
+_INVALID_FILENAME_RX = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
+
+
+def _sanitize_photo_filename(nombre: str, fallback_id: str) -> str:
+    clean = _INVALID_FILENAME_RX.sub(" ", str(nombre or "")).strip()
+    clean = re.sub(r"\s+", " ", clean).strip(" .")
+    if len(clean) > 80:
+        clean = clean[:80].rstrip(" .")
+    if not clean:
+        clean = _INVALID_FILENAME_RX.sub("_", str(fallback_id or "personal")).strip(" .") or "personal"
+    return clean
+
+
+def _decode_operator_photo_for_export(foto_url: str) -> Optional[Tuple[bytes, str]]:
+    raw = (foto_url or "").strip()
+    if not raw:
+        return None
+    m = _FOTO_DATA_URL_RX.match(raw)
+    if not m:
+        return None
+    mime = m.group(1).lower()
+    try:
+        img_bytes = base64.b64decode(m.group(2), validate=True)
+    except Exception:
+        return None
+    if not img_bytes:
+        return None
+    if mime in ("image/jpeg", "image/jpg"):
+        return img_bytes, ".jpg"
+    if mime == "image/png":
+        return img_bytes, ".png"
+    if mime == "image/webp":
+        if Image is not None:
+            try:
+                with Image.open(io.BytesIO(img_bytes)) as img:
+                    png_buf = io.BytesIO()
+                    img.save(png_buf, format="PNG")
+                    return png_buf.getvalue(), ".png"
+            except Exception:
+                pass
+        return img_bytes, ".webp"
+    return None
+
+
+@app.route("/api/operadores/fotos.zip", methods=["GET"])
+def api_export_operadores_fotos_zip():
+    user = session.get("user") or {}
+    rol = str(user.get("rol") or "").strip().lower()
+    username = str(user.get("username") or "").strip().lower()
+    nombre_usr = str(user.get("nombre") or "").strip().lower()
+    if rol != "admin" or (username != "envasado" and nombre_usr != "envasado"):
+        return jsonify({"error": "No tienes permisos para descargar las fotos del personal."}), 403
+
+    ensure_db_ready()
+    with get_db() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, nombre, puesto, grupo, tipo_personal, columna, estado, foto_url
+            FROM operadores
+            ORDER BY LOWER(nombre) ASC, id ASC
+            """
+        ).fetchall()
+
+    out = io.BytesIO()
+    csv_buf = io.StringIO()
+    writer = csv.writer(csv_buf)
+    writer.writerow(
+        ["Nombre", "Archivo_Foto", "Tiene_Foto", "Tipo_Personal", "Puesto", "Grupo", "Columna", "Estado"]
+    )
+
+    used_names: Dict[str, int] = {}
+    with zipfile.ZipFile(out, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for row in rows:
+            op_id = str(row["id"] or "")
+            nombre = str(row["nombre"] or "").strip()
+            puesto = str(row["puesto"] or "").strip()
+            grupo = str(row["grupo"] or "").strip()
+            tipo_personal = str(row["tipo_personal"] or "operador").strip()
+            columna = str(row["columna"] or "").strip()
+            estado = str(row["estado"] or "").strip()
+            foto_url = str(row["foto_url"] or "")
+
+            decoded = _decode_operator_photo_for_export(foto_url)
+            archivo_foto = ""
+            if decoded is not None:
+                img_bytes, ext = decoded
+                base_name = _sanitize_photo_filename(nombre, op_id)
+                key = base_name.casefold()
+                count = used_names.get(key, 0) + 1
+                used_names[key] = count
+                final_base = base_name if count == 1 else f"{base_name} ({count})"
+                archivo_foto = f"{final_base}{ext}"
+                zf.writestr(archivo_foto, img_bytes)
+
+            writer.writerow(
+                [
+                    nombre,
+                    archivo_foto,
+                    "Si" if archivo_foto else "No",
+                    tipo_personal,
+                    puesto,
+                    grupo,
+                    columna,
+                    estado,
+                ]
+            )
+
+        zf.writestr("listado_personal.csv", csv_buf.getvalue().encode("utf-8-sig"))
+
+    out.seek(0)
+    fecha_str = plant_now().strftime("%Y-%m-%d")
+    resp = send_file(
+        out,
+        as_attachment=True,
+        download_name=f"Fotos_Personal_Envasado_{fecha_str}.zip",
+        mimetype="application/zip",
+    )
+    resp.headers["Cache-Control"] = "private, no-store"
     return resp
 
 

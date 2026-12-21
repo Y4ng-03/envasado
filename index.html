@@ -3804,6 +3804,9 @@
                 <button id="btn-open-import" type="button" data-icon="↑" class="topbar-more-item">
                   <span>Importar Excel / Plantilla</span>
                 </button>
+                <a id="btn-download-fotos" href="/api/operadores/fotos.zip" data-icon="↓" class="topbar-more-item hidden" style="text-decoration:none;">
+                  <span>Descargar Fotos Personal (.zip)</span>
+                </a>
                 <button id="btn-more-calendario" type="button" data-icon="▦" class="topbar-more-item">
                   <span>Calendario Histórico de Líneas</span>
                 </button>
@@ -4010,6 +4013,9 @@
         </a>
         <button type="button" data-proxy-btn="btn-open-import" class="mobile-drawer-item">
           <span>Excel (Importar / Plantilla)</span>
+        </button>
+        <button type="button" data-proxy-btn="btn-download-fotos" class="mobile-drawer-item hidden">
+          <span>Descargar Fotos Personal (.zip)</span>
         </button>
         <button type="button" data-proxy-btn="btn-add-operador" class="mobile-drawer-item is-primary">
           <span>+ Agregar Operador</span>
@@ -8715,6 +8721,11 @@
         toggleActionEl('btn-open-import', canManageLines());
         toggleActionEl('btn-reset', canManageLines());
         toggleActionEl('btn-manage-users', isAdminRole());
+        const isSuperAdminEnvasado =
+          isAdminRole() &&
+          (String((user && user.username) || '').trim().toLowerCase() === 'envasado' ||
+            String((user && user.nombre) || '').trim().toLowerCase() === 'envasado');
+        toggleActionEl('btn-download-fotos', isSuperAdminEnvasado);
 
         const btnAssignSup = document.getElementById('btn-assign-supervision');
         if (btnAssignSup) btnAssignSup.classList.toggle('hidden', !canManageTipo('supervision'));
