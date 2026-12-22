@@ -25,3 +25,9 @@ services:
         value: ""
       - key: CLOUDFLARE_ORIGIN_SECRET
         sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_STORAGE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: "cuaderno-etiquetas"

@@ -90,6 +90,7 @@ from db_compat import (
     verificar_usuario,
 )
 from observabilidad import record_timing
+from storage_supabase import decode_and_validate_label_data_url, get_supabase_storage_origin
 
 # ── Parámetros configurables mediante .env / Render Environment Variables ───────
 SESION_MAX_S = max(300, int(os.environ.get("SESION_MAX_SEGUNDOS", 2 * 60 * 60)))
@@ -609,6 +610,12 @@ def _sanear_y_validar(valor: Any, clave: str = "", profundidad: int = 0) -> Opti
     if profundidad > 12:
         return "Profundidad JSON excedida"
     if isinstance(valor, str):
+        if clave == "foto_etiqueta":
+            if valor.strip():
+                _raw_b, msg_img = decode_and_validate_label_data_url(valor)
+                if msg_img:
+                    return msg_img
+            return None
         if clave in CAMPOS_BASE64_FOTO:
             ok_img, msg_img = validar_imagen_data_url(valor)
             if not ok_img:
@@ -998,12 +1005,14 @@ def init_seguridad(app) -> None:
             ctype = (response.mimetype or "").lower()
             if ctype == "text/html":
                 nonce = get_csp_nonce()
+                sb_origin = get_supabase_storage_origin()
+                img_src = f"'self' data: blob: {sb_origin}" if sb_origin else "'self' data: blob:"
                 response.headers["Content-Security-Policy"] = (
                     f"default-src 'self'; "
                     f"script-src 'self' 'nonce-{nonce}'; "
                     f"worker-src 'self'; "
                     f"style-src 'self' 'unsafe-inline'; "
-                    f"img-src 'self' data: blob:; "
+                    f"img-src {img_src}; "
                     f"font-src 'self'; "
                     f"connect-src 'self'; "
                     f"object-src 'none'; "

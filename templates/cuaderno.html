@@ -568,6 +568,22 @@
       border-radius: 8px;
       border: 1px solid var(--border);
       background: #0f172a;
+      cursor: zoom-in;
+      transition: transform 0.2s ease;
+    }
+    .photo-dialog-img.is-zoomed {
+      max-height: none;
+      cursor: zoom-out;
+    }
+    .foto-row-thumb {
+      width: 22px;
+      height: 22px;
+      object-fit: cover;
+      border-radius: 4px;
+      vertical-align: middle;
+      margin-right: 4px;
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      background: #f1f5f9;
     }
     .photo-dialog-meta {
       display: grid;
@@ -2886,8 +2902,9 @@
             ? 'Valencia'
             : (prefClean === 'LT' ? 'Los Teques' : '');
           const origenChip = origenLbl ? `<span class="origen-chip">${escapeHtml(origenLbl)}</span>` : '';
+          const fotoThumbSrc = reg.foto_thumb_url || reg.foto_url || '';
           const fotoBadge = reg.tiene_foto && reg.foto_url
-            ? ` <button type="button" data-view-foto="${escapeHtml(reg.id)}" class="foto-row-btn no-print" title="Ver foto de etiqueta guardada en web${reg.foto_kb ? ' (' + reg.foto_kb + ' KB)' : ''}">Ver foto</button>`
+            ? ` <button type="button" data-view-foto="${escapeHtml(reg.id)}" class="foto-row-btn no-print" title="Ver foto de etiqueta guardada en web${reg.foto_kb ? ' (' + reg.foto_kb + ' KB)' : ''}"><img src="${escapeHtml(fotoThumbSrc)}" alt="" class="foto-row-thumb" width="22" height="22" loading="lazy" decoding="async" />Ver foto</button>`
             : '';
           const flashCls = reg.id === state.lastScannedId ? 'just-scanned' : '';
           const canMutateRow = !state.isReadOnly && (rol !== 'escaner' || !reg.created_by || !state.actorName || reg.created_by === state.actorName);
@@ -3203,33 +3220,23 @@
         return null;
       }
 
-      // ===== Compresión ligera para guardar la foto en web (~15-42 KB, legible al abrirla, nunca en Excel) =====
+      // ===== Preparación optimizada en WebP (máx. 1400px) para subir a Storage (servidor genera 1400px + miniatura 480px) =====
       function compressLabelPhotoForWeb(srcCanvas) {
-        const maxSide = 680;
-        const sc = Math.min(1, maxSide / Math.max(srcCanvas.width || 1, srcCanvas.height || 1));
+        const maxWidth = 1400;
+        const srcW = srcCanvas.width || 1;
+        const srcH = srcCanvas.height || 1;
+        const sc = srcW > maxWidth ? (maxWidth / srcW) : 1;
         const c = document.createElement('canvas');
-        c.width = Math.max(1, Math.round((srcCanvas.width || 1) * sc));
-        c.height = Math.max(1, Math.round((srcCanvas.height || 1) * sc));
+        c.width = Math.max(1, Math.round(srcW * sc));
+        c.height = Math.max(1, Math.round(srcH * sc));
         const ctx = c.getContext('2d');
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, c.width, c.height);
         ctx.drawImage(srcCanvas, 0, 0, c.width, c.height);
 
-        const targetB64Len = 58000; // ~42 KB binarios
-        let best = '';
-        for (const q of [0.58, 0.46, 0.36]) {
-          const url = c.toDataURL('image/webp', q);
-          if (!url.startsWith('data:image/webp')) break;
-          best = url;
-          if (url.length <= targetB64Len) return url;
-        }
-        if (best) return best;
-        for (const q of [0.56, 0.44, 0.35]) {
-          const url = c.toDataURL('image/jpeg', q);
-          best = url;
-          if (url.length <= targetB64Len) return url;
-        }
-        return best;
+        const webpUrl = c.toDataURL('image/webp', 0.85);
+        if (webpUrl.startsWith('data:image/webp')) return webpUrl;
+        return c.toDataURL('image/jpeg', 0.86);
       }
 
       // ===== OCR completo de la etiqueta blanca (Material SAP, Presentación, Línea, Proveedor, Origen VL/LT, Fecha/Hora Prod., Cantidad, Operador) =====
@@ -4251,9 +4258,16 @@
       });
 
       const photoDialogEl = $('modal-foto-etiqueta');
+      const photoDialogImgEl = $('photo-dialog-img');
+      if (photoDialogImgEl) {
+        photoDialogImgEl.addEventListener('click', () => {
+          photoDialogImgEl.classList.toggle('is-zoomed');
+        });
+      }
       if (photoDialogEl) {
         photoDialogEl.addEventListener('close', () => {
           photoDialogEl.returnValue = '';
+          if (photoDialogImgEl) photoDialogImgEl.classList.remove('is-zoomed');
         });
         if (!('closedBy' in HTMLDialogElement.prototype)) {
           const isOutsideDialog = (ev, dlg) => {
@@ -4507,10 +4521,24 @@
 
       const refreshSheetThrottled = throttle(() => refreshCurrentSheetSilent(false), 2000);
 
+      let sseInstance = null;
+      let ssePauseTimer = null;
+
+      function disconnectSSE() {
+        if (sseInstance) {
+          try { sseInstance.close(); } catch (_) {}
+          sseInstance = null;
+        }
+        sseConnected = false;
+      }
+
       function connectSSE() {
+        if (document.hidden) return;
         const badge = $('sse-live-badge');
         let hadConnectedOnce = false;
+        disconnectSSE();
         const es = new EventSource('/api/stream?skip_init=1');
+        sseInstance = es;
         es.onopen = () => {
           sseConnected = true;
           badge.innerHTML = '<span class="live-dot"></span>EN VIVO';
@@ -4552,7 +4580,7 @@
         });
         es.onerror = () => {
           sseConnected = false;
-          badge.textContent = 'Reconectando...';
+          if (!document.hidden) badge.textContent = 'Reconectando...';
         };
       }
 
@@ -4565,8 +4593,25 @@
         }
       }, 4000);
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) refreshSheetThrottled();
+        if (document.hidden) {
+          if (ssePauseTimer) clearTimeout(ssePauseTimer);
+          ssePauseTimer = setTimeout(() => {
+            if (document.hidden) {
+              disconnectSSE();
+              const badge = $('sse-live-badge');
+              if (badge) badge.textContent = 'En pausa';
+            }
+          }, 15000);
+        } else {
+          if (ssePauseTimer) {
+            clearTimeout(ssePauseTimer);
+            ssePauseTimer = null;
+          }
+          if (!sseInstance) connectSSE();
+          refreshSheetThrottled();
+        }
       });
+      window.addEventListener('pagehide', () => disconnectSSE());
       window.addEventListener('focus', () => refreshSheetThrottled());
       window.addEventListener('online', () => refreshCurrentSheetSilent(true));
 

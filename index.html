@@ -11461,11 +11461,27 @@
         }
       });
 
+      let _sseBgPauseTimer = null;
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') {
+        if (document.visibilityState === 'hidden') {
+          if (_sseBgPauseTimer) clearTimeout(_sseBgPauseTimer);
+          _sseBgPauseTimer = setTimeout(() => {
+            if (document.visibilityState === 'hidden' && appState.eventSource) {
+              try { appState.eventSource.close(); } catch {}
+              appState.eventSource = null;
+            }
+          }, 15000);
+        } else if (document.visibilityState === 'visible') {
+          if (_sseBgPauseTimer) {
+            clearTimeout(_sseBgPauseTimer);
+            _sseBgPauseTimer = null;
+          }
           const todayNow = getLocalTodayYMD();
           if (todayNow !== appState.lastCheckedDate) {
             appState.lastCheckedDate = todayNow;
+            fetchInitialBoard();
+          } else if (!appState.eventSource && appState.backendOnline) {
+            connectSSE(true);
             fetchInitialBoard();
           }
         }

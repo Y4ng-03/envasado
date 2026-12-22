@@ -14,6 +14,7 @@ from collections import OrderedDict
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from dotenv import load_dotenv
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -57,6 +58,18 @@ def get_database_url() -> str:
     raw = os.environ.get("DATABASE_URL", "").strip()
     if raw.startswith("postgres://"):
         raw = "postgresql://" + raw[len("postgres://") :]
+    if not raw:
+        return ""
+    try:
+        parsed = urlparse(raw)
+        host = (parsed.hostname or "").strip().lower()
+        if parsed.scheme in ("postgresql", "postgres") and host and host not in ("localhost", "127.0.0.1", "::1"):
+            qs = dict(parse_qsl(parsed.query, keep_blank_values=True))
+            if "sslmode" not in qs:
+                qs["sslmode"] = "require"
+                raw = urlunparse(parsed._replace(query=urlencode(qs)))
+    except Exception:
+        pass
     return raw
 
 

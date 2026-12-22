@@ -23,8 +23,8 @@ from copy import copy
 from datetime import date as dt_date, datetime, time as dt_time
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
-from flask import Blueprint, Response, jsonify, render_template, request, send_file, session
-from openpyxl import Workbook, load_workbook
+from flask import Blueprint, Response, jsonify, redirect, render_template, request, send_file, session
+from openpyxl import load_workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 try:
     from PIL import Image as _PILImage, ImageOps as _PILImageOps
@@ -40,7 +40,14 @@ from db_compat import (
     registrar_auditoria,
     set_user_signature,
 )
-from observabilidad import compute_etag, etag_matches
+from observabilidad import TTLCache, compute_etag, etag_matches
+from storage_supabase import (
+    decode_and_validate_label_data_url,
+    delete_cuaderno_label_photo,
+    get_supabase_storage_origin,
+    read_local_cuaderno_photo,
+    store_cuaderno_label_photo,
+)
 from seguridad import (
     ROLES_CUADERNO_ADMIN,
     SESION_MAX_S,
@@ -494,6 +501,7 @@ _CUADERNO_REGISTROS_ALTER_SQL: Dict[str, str] = {
     "cantidad": "ALTER TABLE cuaderno_registros ADD COLUMN cantidad TEXT NOT NULL DEFAULT ''",
     "operador_proveedor": "ALTER TABLE cuaderno_registros ADD COLUMN operador_proveedor TEXT NOT NULL DEFAULT ''",
     "material_sap": "ALTER TABLE cuaderno_registros ADD COLUMN material_sap TEXT NOT NULL DEFAULT ''",
+    "foto_etiqueta_thumb": "ALTER TABLE cuaderno_registros ADD COLUMN foto_etiqueta_thumb TEXT NOT NULL DEFAULT ''",
 }
 
 
@@ -542,6 +550,11 @@ _tag_photo_lock = threading.Lock()
 _tag_photo_cache: Dict[str, Tuple[str, str, bytes, str]] = {}
 _TAG_PHOTO_CACHE_MAX_BYTES = 16 * 1024 * 1024
 _tag_photo_cache_bytes = 0
+_cuaderno_cache = TTLCache(default_ttl_s=15.0, max_entries=128)
+
+
+def invalidate_cuaderno_cache() -> None:
+    _cuaderno_cache.invalidate()
 _FOTO_RX = re.compile(r"^data:(image/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$")
 _TAG_PHOTO_MAX_SIDE = 720
 _TAG_PHOTO_TARGET_BYTES = 45 * 1024
@@ -822,6 +835,7 @@ def init_cuaderno_tables(conn: Any) -> None:
             observacion TEXT NOT NULL DEFAULT '',
             raw_barcode TEXT NOT NULL DEFAULT '',
             foto_etiqueta TEXT NOT NULL DEFAULT '',
+            foto_etiqueta_thumb TEXT NOT NULL DEFAULT '',
             cantidad TEXT NOT NULL DEFAULT '',
             operador_proveedor TEXT NOT NULL DEFAULT '',
             material_sap TEXT NOT NULL DEFAULT '',
@@ -1396,6 +1410,7 @@ def sync_cuaderno_with_pizarra(db_lock: threading.RLock, broadcast_fn: Callable[
                         )
                         updated_payloads.append(build_cuaderno_payload(conn, h["fecha"], h["linea"], h["turno"], "Pizarra"))
         for p in updated_payloads:
+            invalidate_cuaderno_cache()
             broadcast_fn(
                 "cuaderno_actualizado",
                 {
@@ -1433,7 +1448,7 @@ def build_cuaderno_payload(
     reg_rows = conn.execute(
         """
         SELECT id, hoja_id, num_item, lote_sap, hora_desp, prefijo_proveedor, codigo_bull,
-               fecha_prod, hora_prod, observacion, raw_barcode, foto_etiqueta,
+               fecha_prod, hora_prod, observacion, raw_barcode, foto_etiqueta, foto_etiqueta_thumb,
                cantidad, operador_proveedor, material_sap, created_at, created_by
         FROM cuaderno_registros
         WHERE hoja_id = ?
@@ -1445,14 +1460,34 @@ def build_cuaderno_payload(
     registros: List[Dict[str, Any]] = []
     lotes_vistos: Set[str] = set()
     for r in reg_rows:
-        raw_foto = r["foto_etiqueta"] or ""
-        ver = _cache_tag_photo(r["id"], raw_foto) if raw_foto.startswith("data:image/") else ""
+        raw_foto = (r["foto_etiqueta"] or "").strip()
+        raw_thumb = (r["foto_etiqueta_thumb"] or "").strip() if "foto_etiqueta_thumb" in r.keys() else ""
+        foto_url_out = ""
+        foto_thumb_out = ""
         foto_kb = 0.0
-        if ver:
-            with _tag_photo_lock:
-                c_hit = _tag_photo_cache.get(r["id"])
-                if c_hit:
-                    foto_kb = round(len(c_hit[2]) / 1024.0, 1)
+        if raw_foto.startswith("https://"):
+            foto_url_out = raw_foto
+            foto_thumb_out = raw_thumb if raw_thumb.startswith("https://") else raw_foto
+        elif raw_foto.startswith("local://cuaderno/"):
+            ver = hashlib.sha1(raw_foto.encode("utf-8")).hexdigest()[:12]
+            foto_url_out = f"/api/cuaderno/registros/{r['id']}/foto?v={ver}"
+            foto_thumb_out = (
+                f"/api/cuaderno/registros/{r['id']}/foto?size=thumb&v={ver}"
+                if raw_thumb.startswith("local://cuaderno/")
+                else foto_url_out
+            )
+            local_bytes = read_local_cuaderno_photo(raw_foto)
+            if local_bytes:
+                foto_kb = round(len(local_bytes) / 1024.0, 1)
+        elif raw_foto.startswith("data:image/"):
+            ver = _cache_tag_photo(r["id"], raw_foto)
+            if ver:
+                foto_url_out = f"/api/cuaderno/registros/{r['id']}/foto?v={ver}"
+                foto_thumb_out = foto_url_out
+                with _tag_photo_lock:
+                    c_hit = _tag_photo_cache.get(r["id"])
+                    if c_hit:
+                        foto_kb = round(len(c_hit[2]) / 1024.0, 1)
         if r["lote_sap"]:
             lotes_vistos.add(r["lote_sap"])
         registros.append(
@@ -1471,8 +1506,9 @@ def build_cuaderno_payload(
                 "cantidad": r["cantidad"] or "",
                 "operador_proveedor": r["operador_proveedor"] or "",
                 "material_sap": r["material_sap"] or "",
-                "tiene_foto": bool(ver),
-                "foto_url": f"/api/cuaderno/registros/{r['id']}/foto?v={ver}" if ver else "",
+                "tiene_foto": bool(foto_url_out),
+                "foto_url": foto_url_out,
+                "foto_thumb_url": foto_thumb_out,
                 "foto_kb": foto_kb,
                 "created_at": r["created_at"] or "",
                 "created_by": r["created_by"] or "",
@@ -2458,6 +2494,7 @@ def create_cuaderno_blueprint(
         return (fecha, linea, turno), None
 
     def _broadcast_sheet(payload: Dict[str, Any]) -> None:
+        invalidate_cuaderno_cache()
         broadcast_fn(
             "cuaderno_actualizado",
             {
@@ -2546,20 +2583,25 @@ def create_cuaderno_blueprint(
             return jsonify({"error": err}), 400
         fecha, linea, turno = params
         actor = actor_fn(None)
-        with get_db() as conn:
-            payload = build_cuaderno_payload(conn, fecha, linea, turno, actor)
-        etag_basis = {
-            "hoja": payload["hoja"],
-            "registros": payload["registros"],
-            "pizarra": payload["pizarra"],
-            "resumen": payload["resumen"],
-            "turno_actual": payload["turno_actual"],
-            "today": payload["today"],
-        }
-        etag = compute_etag(
-            json.dumps(etag_basis, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8"),
-            prefix="cuad",
-        )
+        cache_key = f"hoja:{fecha}:{linea}:{turno}:{plant_now().strftime('%Y-%m-%d_%H:%M')}"
+        hit, payload, etag = _cuaderno_cache.get(cache_key)
+        if not hit:
+            ver_before = _cuaderno_cache.version
+            with get_db() as conn:
+                payload = build_cuaderno_payload(conn, fecha, linea, turno, actor)
+            etag_basis = {
+                "hoja": payload["hoja"],
+                "registros": payload["registros"],
+                "pizarra": payload["pizarra"],
+                "resumen": payload["resumen"],
+                "turno_actual": payload["turno_actual"],
+                "today": payload["today"],
+            }
+            etag = compute_etag(
+                json.dumps(etag_basis, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8"),
+                prefix="cuad",
+            )
+            _cuaderno_cache.set_if_version(cache_key, payload, expected_version=ver_before, etag=etag, ttl_s=15.0)
         if etag_matches(request.headers.get("If-None-Match"), etag):
             resp = Response(status=304)
             resp.headers["ETag"] = etag
@@ -2713,14 +2755,15 @@ def create_cuaderno_blueprint(
         lote_sap = _clean_str(data.get("lote_sap", ""), 40)
         hora_desp = _clean_str(data.get("hora_desp", ""), 16) or plant_now().strftime("%H:%M:%S")
         observacion = _clean_str(data.get("observacion", ""), 180)
-        foto_etiqueta = str(data.get("foto_etiqueta") or "").strip()
+        foto_etiqueta_raw = str(data.get("foto_etiqueta") or "").strip()
         auto_detect_linea = bool(data.get("auto_detect_linea"))
 
-        ok_img, msg_img = validar_imagen_data_url(foto_etiqueta)
-        if not ok_img:
-            return jsonify({"error": msg_img or "Foto de etiqueta inválida."}), 400
-        if foto_etiqueta:
-            foto_etiqueta = _compress_label_photo_data_url(foto_etiqueta)
+        if foto_etiqueta_raw:
+            _raw_bytes, msg_img = decode_and_validate_label_data_url(foto_etiqueta_raw)
+            if msg_img:
+                return jsonify({"error": msg_img}), 400
+        foto_etiqueta = ""
+        foto_etiqueta_thumb = ""
 
         reg_id = uuid.uuid4().hex[:12]
         with db_lock:
@@ -2877,15 +2920,22 @@ def create_cuaderno_blueprint(
                     if prev_lote_row:
                         lote_sap = prev_lote_row["lote_sap"] or ""
 
+                if foto_etiqueta_raw:
+                    foto_etiqueta, foto_etiqueta_thumb, _foto_size, store_err = store_cuaderno_label_photo(
+                        reg_id, fecha, linea, foto_etiqueta_raw
+                    )
+                    if store_err:
+                        return jsonify({"error": store_err}), 400
+
                 now_s = _now_iso()
                 conn.execute(
                     """
                     INSERT INTO cuaderno_registros (
                         id, hoja_id, num_item, lote_sap, hora_desp, prefijo_proveedor, codigo_bull,
-                        fecha_prod, hora_prod, observacion, raw_barcode, foto_etiqueta,
+                        fecha_prod, hora_prod, observacion, raw_barcode, foto_etiqueta, foto_etiqueta_thumb,
                         cantidad, operador_proveedor, material_sap, created_at, created_by
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         reg_id,
@@ -2900,6 +2950,7 @@ def create_cuaderno_blueprint(
                         observacion,
                         raw_barcode,
                         foto_etiqueta,
+                        foto_etiqueta_thumb,
                         cantidad,
                         operador_proveedor,
                         material_sap_reg,
@@ -3013,8 +3064,11 @@ def create_cuaderno_blueprint(
                 conn.execute("DELETE FROM cuaderno_registros WHERE id = ?", (reg_id,))
                 with _tag_photo_lock:
                     _tag_photo_cache.pop(reg_id, None)
+                reg_thumb_del = reg["foto_etiqueta_thumb"] if "foto_etiqueta_thumb" in reg.keys() else ""
+                delete_cuaderno_label_photo(reg["foto_etiqueta"] or "", reg_thumb_del or "")
                 _reindex_hoja_items(conn, reg["hoja_id"])
                 if not hoja:
+                    invalidate_cuaderno_cache()
                     return jsonify({"ok": True})
                 conn.execute(
                     "UPDATE cuaderno_hojas SET updated_at = ?, updated_by = ? WHERE id = ?",
@@ -3031,15 +3085,44 @@ def create_cuaderno_blueprint(
         if not is_valid_op_id(reg_id):
             return jsonify({"error": "ID inválido."}), 400
         req_v = (request.args.get("v") or "").strip()
-        with _tag_photo_lock:
-            cached = _tag_photo_cache.get(reg_id)
+        want_thumb = (request.args.get("size") or "").strip().lower() == "thumb"
+        if not want_thumb:
+            with _tag_photo_lock:
+                cached = _tag_photo_cache.get(reg_id)
+        else:
+            cached = None
         if not cached or (req_v and cached[0] != req_v):
             ensure_ready_fn()
             with get_db() as conn:
-                row = conn.execute("SELECT foto_etiqueta FROM cuaderno_registros WHERE id = ?", (reg_id,)).fetchone()
+                row = conn.execute(
+                    "SELECT foto_etiqueta, foto_etiqueta_thumb FROM cuaderno_registros WHERE id = ?",
+                    (reg_id,),
+                ).fetchone()
             if not row or not (row["foto_etiqueta"] or "").strip():
                 return jsonify({"error": "Foto no disponible."}), 404
-            ver = _cache_tag_photo(reg_id, row["foto_etiqueta"])
+            raw_main = (row["foto_etiqueta"] or "").strip()
+            raw_thumb = (row["foto_etiqueta_thumb"] or "").strip() if "foto_etiqueta_thumb" in row.keys() else ""
+            chosen = (raw_thumb if (want_thumb and raw_thumb) else raw_main)
+            if chosen.startswith("https://"):
+                sb_origin = get_supabase_storage_origin()
+                if sb_origin and chosen.startswith(f"{sb_origin}/storage/v1/object/public/"):
+                    return redirect(chosen, code=302)
+                return jsonify({"error": "Origen de foto no autorizado."}), 403
+            if chosen.startswith("local://cuaderno/"):
+                img_bytes = read_local_cuaderno_photo(chosen)
+                if not img_bytes:
+                    return jsonify({"error": "Foto no disponible."}), 404
+                ver_hash = hashlib.sha1(raw_main.encode("utf-8")).hexdigest()[:12]
+                etag = f'"bullfoto-{reg_id}-{"t" if want_thumb else "f"}-{ver_hash}"'
+                if etag_matches(request.headers.get("If-None-Match"), etag):
+                    resp = Response(status=304)
+                    resp.headers["ETag"] = etag
+                    return resp
+                resp = Response(img_bytes, mimetype="image/webp")
+                resp.headers["ETag"] = etag
+                resp.headers["Cache-Control"] = "private, max-age=31536000, immutable" if req_v == ver_hash else "private, no-cache"
+                return resp
+            ver = _cache_tag_photo(reg_id, raw_main)
             if not ver:
                 return jsonify({"error": "Foto inválida."}), 404
             with _tag_photo_lock:
@@ -3242,17 +3325,22 @@ def create_cuaderno_blueprint(
         fecha_req = str(request.args.get("fecha") or "").strip()
         today_now = _today_ymd()
         fecha = fecha_req if (fecha_req and validar_fecha_logica(fecha_req)[0]) else today_now
+        cache_key = f"pend:{fecha}:{plant_now().strftime('%Y-%m-%d_%H:%M')}"
+        hit, payload, _etag = _cuaderno_cache.get(cache_key)
+        if hit and payload is not None:
+            return jsonify(payload)
+        ver_before = _cuaderno_cache.version
         with get_db() as conn:
             pendientes = _get_pendientes_firma_dia(conn, fecha)
-        return jsonify(
-            {
-                "fecha": fecha,
-                "today": today_now,
-                "turno_actual": _infer_current_turno(),
-                "pendientes": pendientes,
-                "total_pendientes": len(pendientes),
-            }
-        )
+        payload = {
+            "fecha": fecha,
+            "today": today_now,
+            "turno_actual": _infer_current_turno(),
+            "pendientes": pendientes,
+            "total_pendientes": len(pendientes),
+        }
+        _cuaderno_cache.set_if_version(cache_key, payload, expected_version=ver_before, etag="", ttl_s=15.0)
+        return jsonify(payload)
 
     @bp.route("/api/cuaderno/firmas-supervisores", methods=["GET"])
     def api_get_firmas_supervisores():
