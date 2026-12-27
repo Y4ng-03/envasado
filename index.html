@@ -314,7 +314,7 @@
       z-index: 80;
       background: rgba(15, 23, 42, 0.45);
       display: flex;
-      justify-content: flex-end;
+      justify-content: flex-start;
       overscroll-behavior: contain;
     }
 
@@ -1218,8 +1218,21 @@
       .subbar {
         flex-direction: column;
         align-items: stretch;
-        gap: 7px;
-        padding-top: 7px;
+        gap: 5px;
+        padding-top: 5px;
+      }
+      .topbar {
+        padding: 8px 10px 6px;
+        gap: 5px;
+      }
+      .topbar-main {
+        gap: 6px;
+      }
+      .board-container {
+        padding: 6px 10px 18px;
+      }
+      .mobile-tabs {
+        margin-bottom: 6px;
       }
       .subbar-group {
         width: 100%;
@@ -2606,6 +2619,12 @@
     @media (max-width: 859px) {
       .subbar .stats-widget {
         display: none !important;
+      }
+      body.relevos-view-mode #subbar-lines-group {
+        display: flex !important;
+      }
+      body.relevos-view-mode #subbar-lines-group .subbar-label {
+        display: inline-flex;
       }
     }
     .relevo-col-time-badge {
@@ -4221,7 +4240,7 @@
           <div id="group-filter-bar" class="subbar-group"></div>
         </div>
 
-        <div class="subbar-group desktop-only">
+        <div id="subbar-lines-group" class="subbar-group desktop-only">
           <span class="subbar-label">Líneas:</span>
           <div id="column-visibility-bar" class="subbar-group"></div>
         </div>
@@ -6689,16 +6708,10 @@
               </div>
               ${nextRowHtml}
               <div class="relevo-quick-actions">
-                <button type="button" data-no-drag data-open-relevo-plan="${escapeHtml(op.id)}" class="relevo-mini-btn" title="Programar o editar ruta de relevo" aria-label="Editar ruta de relevo de ${escapeHtml(op.nombre)}">↻ Ruta (${relevoRt.paradas.length})</button>
+                <button type="button" data-no-drag data-open-relevo-plan="${escapeHtml(op.id)}" class="relevo-mini-btn" title="Ver o editar ruta de relevo" aria-label="Ver ruta de relevo de ${escapeHtml(op.nombre)}">↻ Ruta (${relevoRt.paradas.length})</button>
                 ${nextBtnHtml}
               </div>
             </div>
-          `;
-        } else if (esRelevo) {
-          relevoRouteHtml = `
-            <button type="button" data-no-drag data-open-relevo-plan="${escapeHtml(op.id)}" class="relevo-assign-cta" title="Asignar a qué líneas, puestos y horas va a relevar" aria-label="Programar ruta de relevo para ${escapeHtml(op.nombre)}">
-              <span>+ Programar ruta de relevo</span>
-            </button>
           `;
         }
 
