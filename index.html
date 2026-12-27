@@ -5518,9 +5518,9 @@
 
       const RELEVO_LINE_OPTIONS = ['L1', 'L2', 'L3', 'L4', 'RELEVO', 'SIAT', 'MONTACARGAS'];
 
-      const RELEVO_BOARD_COLS = ['L1', 'L2', 'L3', 'L4'];
+      const RELEVO_BOARD_COLS = ['L1', 'L2', 'L3', 'L4', 'SIAT', 'MONTACARGAS'];
 
-      // Puestos específicos que se relevan en cada línea (según cuadro de Relevos)
+      // Puestos específicos que se relevan en cada línea + Siat y Montacargas abajo (igual que pizarra principal)
       const RELEVO_BOARD_PUESTOS_BY_COL = {
         L1: [
           { idx: 0, puesto: 'Despaletizado' },
@@ -5535,16 +5535,12 @@
           { idx: 1, puesto: 'Llenadora' },
           { idx: 2, puesto: 'Empaquetadora' },
           { idx: 3, puesto: 'Paletizado' },
-          { idx: 4, puesto: 'Montacarga' },
-          { idx: 5, puesto: 'Siat' },
         ],
         L3: [
           { idx: 0, puesto: 'Despaletizado' },
           { idx: 1, puesto: 'Llenadora' },
           { idx: 2, puesto: 'Empaquetadora' },
           { idx: 3, puesto: 'Paletizado' },
-          { idx: 4, puesto: 'Montacarga' },
-          { idx: 5, puesto: 'Siat' },
         ],
         L4: [
           { idx: 0, puesto: 'Despaletizado' },
@@ -5552,8 +5548,16 @@
           { idx: 2, puesto: 'Empaquetadora' },
           { idx: 3, puesto: 'Paletizado' },
           { idx: 4, puesto: 'Etiquetadora' },
-          { idx: 5, puesto: 'Montacarga' },
-          { idx: 6, puesto: 'Siat' },
+        ],
+        SIAT: [
+          { idx: 0, puesto: 'Envolvedora Siat 1' },
+          { idx: 1, puesto: 'Envolvedora Siat 2' },
+          { idx: 2, puesto: 'Envolvedora Siat 3' },
+          { idx: 3, puesto: 'Envolvedora Siat 4' },
+        ],
+        MONTACARGAS: [
+          { idx: 0, puesto: 'Montacarguista 1' },
+          { idx: 1, puesto: 'Montacarguista 2' },
         ],
       };
 
@@ -5579,6 +5583,8 @@
             L2: { inicio: '11:00', fin: '11:30', short: '11:00 AM', range: '11:00 – 11:30 AM' },
             L3: { inicio: '11:30', fin: '12:00', short: '11:30 AM', range: '11:30 – 12:00 PM' },
             L4: { inicio: '12:00', fin: '12:30', short: '12:00 PM', range: '12:00 – 12:30 PM' },
+            SIAT: { inicio: '11:00', fin: '11:30', short: '11:00 AM', range: '11:00 – 11:30 AM' },
+            MONTACARGAS: { inicio: '11:00', fin: '11:30', short: '11:00 AM', range: '11:00 – 11:30 AM' },
           },
         },
         T2: {
@@ -5597,6 +5603,8 @@
             L2: { inicio: '17:30', fin: '18:00', short: '05:30 PM', range: '05:30 – 06:00 PM' },
             L3: { inicio: '18:00', fin: '18:30', short: '06:00 PM', range: '06:00 – 06:30 PM' },
             L4: { inicio: '18:30', fin: '19:00', short: '06:30 PM', range: '06:30 – 07:00 PM' },
+            SIAT: { inicio: '17:30', fin: '18:00', short: '05:30 PM', range: '05:30 – 06:00 PM' },
+            MONTACARGAS: { inicio: '17:30', fin: '18:00', short: '05:30 PM', range: '05:30 – 06:00 PM' },
           },
         },
       };
@@ -7027,6 +7035,8 @@
             ? `Cambio → ${op.cambio_grupo.replace(/^Grupo\s+/i, 'G.')}`
             : 'Cambio';
           statusBadge = `<span class="op-tag op-tag-cambio">${escapeHtml(cambioLbl)}</span>`;
+        } else if (op.vacaciones_programadas && op.vacaciones_inicio) {
+          statusBadge = `<span class="op-tag" style="background:#d97706;">🗓 Vac. ${escapeHtml(formatDMY(op.vacaciones_inicio))}</span>`;
         }
 
         const dragAttrs = isOff
@@ -7590,7 +7600,7 @@
                 const curPos = opPlan.findIndex((p) => p.linea === colId && (normalizeStrClient(p.puesto) === normalizeStrClient(slot.puesto) || slotPuestoMatches(slot.puesto, p.puesto)));
                 const nextStop = curPos >= 0 && curPos + 1 < opPlan.length ? opPlan[curPos + 1] : null;
                 const assignedLines = new Set(opPlan.map((p) => p.linea));
-                const nextLinesAvail = RELEVO_BOARD_COLS.filter((c) => !assignedLines.has(c));
+                const nextLinesAvail = ['L1', 'L2', 'L3', 'L4'].filter((c) => !assignedLines.has(c));
 
                 const nextHintHtml = nextStop
                   ? `<span class="relevo-next-hint"><span>Luego →</span><span class="relevo-line-tag rl-${escapeHtml(nextStop.linea)}">${escapeHtml(colIdShortLabel(nextStop.linea))}</span><span>${escapeHtml(nextStop.puesto)}${(nextStop.inicio && nextStop.fin) ? ` (${escapeHtml(formatHHMM12h(nextStop.inicio).replace(/\s+[AP]M$/, ''))}–${escapeHtml(formatHHMM12h(nextStop.fin).replace(/\s+[AP]M$/, ''))})` : ''}</span></span>`

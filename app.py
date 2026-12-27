@@ -1265,6 +1265,15 @@ def next_business_day(d: date) -> date:
     return cand
 
 
+def _effective_vacation_start_ref(today_d: date) -> date:
+    """En sábado o domingo, las vacaciones que inician el lunes entrante ya aplican al armar la pizarra semanal."""
+    if today_d.weekday() == 5:
+        return today_d + timedelta(days=2)
+    if today_d.weekday() == 6:
+        return today_d + timedelta(days=1)
+    return today_d
+
+
 def op_vacation_metrics(op_row: Any, today_d: date) -> Dict[str, Any]:
     vac_ini = (op_row["vacaciones_inicio"] or "").strip()
     vac_fin = (op_row["vacaciones_fin"] or "").strip()
@@ -1272,13 +1281,14 @@ def op_vacation_metrics(op_row: Any, today_d: date) -> Dict[str, Any]:
 
     ini_d = parse_ymd(vac_ini)
     fin_d = parse_ymd(vac_fin)
+    eff_ref = _effective_vacation_start_ref(today_d)
 
     en_vacaciones_hoy = (
         estado == "vacaciones"
-        and (ini_d is None or ini_d <= today_d)
+        and (ini_d is None or ini_d <= eff_ref)
         and (fin_d is None or today_d <= fin_d)
     )
-    vacaciones_programadas = bool(ini_d and ini_d > today_d and (fin_d is None or fin_d >= ini_d))
+    vacaciones_programadas = bool(ini_d and ini_d > eff_ref and (fin_d is None or fin_d >= ini_d))
     inactivo = bool(en_vacaciones_hoy or estado in ESTADOS_INACTIVOS)
 
     dias_total = 0
@@ -3486,7 +3496,8 @@ def apply_operator_update(
         aus_ini = ""
         aus_fin = ""
         aus_hasta = ""
-        if ini_d and ini_d > today_d:
+        eff_vac_ref = _effective_vacation_start_ref(today_d)
+        if ini_d and ini_d > eff_vac_ref:
             # Vacación programada a futuro: permanece activo hasta que inicie la fecha
             estado_final = "normal" if op_row["estado"] in ESTADOS_INACTIVOS else op_row["estado"]
             is_inactive_now = False
