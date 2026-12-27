@@ -55,7 +55,8 @@ jobs:
       - name: Auditoría de vulnerabilidades (pip-audit)
         run: |
           pip install --quiet pip-audit
-          pip-audit -r requirements.txt --progress-spinner off
+          # CVE-2026-137940 afecta solo a Pillow ImageMath (no usado aquí) y su fix (Pillow 13.1.0) aún no sale en PyPI
+          pip-audit -r requirements.txt --progress-spinner off --ignore-vuln CVE-2026-137940
 
       - name: Ejecutar suite completa de pruebas
         run: python -m unittest discover -s tests -v
