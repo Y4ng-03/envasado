@@ -2816,6 +2816,31 @@
       border-color: #cbd5e1;
       color: #64748b;
     }
+    .relevo-quick-pick-select {
+      height: 26px;
+      max-width: 112px;
+      padding: 0 6px;
+      border-radius: 999px;
+      border: 1px solid rgba(0, 119, 182, 0.28);
+      background: #f0f9ff;
+      color: var(--polar-navy);
+      font-size: 10.5px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      outline: none;
+      flex-shrink: 0;
+    }
+    .relevo-quick-pick-select:hover,
+    .relevo-quick-pick-select:focus-visible {
+      border-color: var(--polar-navy);
+      background: #e0f2fe;
+    }
+    body.kiosk-mode .relevo-quick-pick-select,
+    body.role-no-lines .relevo-quick-pick-select,
+    body.view-only-todos .relevo-quick-pick-select {
+      display: none !important;
+    }
     .relevo-countdown-pill {
       display: inline-flex;
       align-items: center;
@@ -5534,13 +5559,13 @@
           { idx: 2, puesto: 'Empaquetadora' },
           { idx: 3, puesto: 'Paletizado' },
           { idx: 4, puesto: 'Pela Paleta' },
-          { idx: 5, puesto: 'Posicionadora' },
         ],
         L2: [
           { idx: 0, puesto: 'Despaletizado' },
           { idx: 1, puesto: 'Llenadora' },
           { idx: 2, puesto: 'Empaquetadora' },
           { idx: 3, puesto: 'Paletizado' },
+          { idx: 4, puesto: 'Posicionadora' },
         ],
         L3: [
           { idx: 0, puesto: 'Despaletizado' },
@@ -7616,18 +7641,27 @@
                   getRelevoSlotsForCol(c).some((s) => normalizeStrClient(s.puesto) === slotNorm)
                 );
                 let nextLinesAvail = [];
+                let sameColNextSlot = null;
                 if (matchingProdLines.length > 1) {
                   nextLinesAvail = matchingProdLines.filter((c) => !assignedLines.has(c));
+                } else if (colId === 'SIAT' || colId === 'MONTACARGAS') {
+                  const myPuestosInCol = new Set(opPlan.filter((p) => p.linea === colId).map((p) => normalizeStrClient(p.puesto)));
+                  sameColNextSlot = colSlots.find((s) => !myPuestosInCol.has(normalizeStrClient(s.puesto)) && !(stopsByCell.get(`${colId}__${s.idx}`) || []).length) || null;
+                  nextLinesAvail = ['SIAT', 'MONTACARGAS'].filter((c) => c !== colId && !assignedLines.has(c));
                 } else {
                   nextLinesAvail = ['SIAT', 'MONTACARGAS'].filter((c) => c !== colId && !assignedLines.has(c));
                 }
 
                 const nextHintHtml = nextStop
                   ? `<span class="relevo-next-hint"><span>Luego →</span><span class="relevo-line-tag rl-${escapeHtml(nextStop.linea)}">${escapeHtml(colIdShortLabel(nextStop.linea))}</span><span>${escapeHtml(nextStop.puesto)}${(nextStop.inicio && nextStop.fin) ? ` (${escapeHtml(formatHHMM12h(nextStop.inicio).replace(/\s+[AP]M$/, ''))}–${escapeHtml(formatHHMM12h(nextStop.fin).replace(/\s+[AP]M$/, ''))})` : ''}</span></span>`
-                  : (nextLinesAvail.length > 0 ? `<span class="relevo-next-hint" style="color:var(--mid-gray);">Seguir ruta:</span>` : '');
+                  : ((nextLinesAvail.length > 0 || sameColNextSlot) ? `<span class="relevo-next-hint" style="color:var(--mid-gray);">Seguir ruta:</span>` : '');
 
-                const chainBtnsHtml = nextLinesAvail.length > 0
-                  ? `<div class="relevo-chain-group">${nextLinesAvail.map((nc) => {
+                const sameColBtnHtml = sameColNextSlot
+                  ? `<button type="button" data-no-drag data-chain-relevo-op="${escapeHtml(op.id)}" data-chain-relevo-line="${colId}" data-chain-relevo-puesto="${escapeHtml(sameColNextSlot.puesto)}" class="relevo-chain-btn" title="Agregar también en ${escapeHtml(sameColNextSlot.puesto)} (siguiente bloque de 30 min)">+ ${escapeHtml(sameColNextSlot.puesto.replace(/^Envolvedora\s+/i, ''))}</button>`
+                  : '';
+
+                const chainBtnsHtml = (nextLinesAvail.length > 0 || sameColBtnHtml)
+                  ? `<div class="relevo-chain-group">${sameColBtnHtml}${nextLinesAvail.map((nc) => {
                       const nt = shiftCfg.slots[nc];
                       return `<button type="button" data-no-drag data-chain-relevo-op="${escapeHtml(op.id)}" data-chain-relevo-line="${nc}" data-chain-relevo-puesto="${escapeHtml(slot.puesto)}" class="relevo-chain-btn" title="Agregar también a ${escapeHtml(colIdShortLabel(nc))} (${escapeHtml(nt.range)})">+ ${escapeHtml(colIdShortLabel(nc))} ${escapeHtml(nt.short.replace(/\s+[AP]M$/, ''))}</button>`;
                     }).join('')}</div>`
@@ -7683,12 +7717,23 @@
             }
 
             const subText = isTodosViewOnly() ? 'Solo lectura' : `Auto: ${timeSlot.short}`;
+            const timeShortClean = timeSlot.short.replace(/\s+[AP]M$/, '');
+            const quickPickHtml = relOps.length > 0
+              ? `<select data-no-drag data-quick-pick-relevo="1" data-pick-col="${colId}" data-pick-slot="${slot.idx}" class="relevo-quick-pick-select" aria-label="Elegir relevo para ${escapeHtml(cfg.corto)} ${escapeHtml(slot.puesto)}" title="Elige cualquier relevo para cruzar o asignar en ${escapeHtml(slot.puesto)}">
+                  <option value="">+ ${escapeHtml(timeShortClean)}</option>
+                  ${relOps.map((rOp) => {
+                    const rStops = getRelevoPlanNormalized(rOp).paradas.filter((p) => RELEVO_BOARD_COLS.includes(p.linea));
+                    const tag = rStops.length > 0 ? ` (${rStops.map((p) => colIdShortLabel(p.linea)).join('·')})` : '';
+                    return `<option value="${escapeHtml(rOp.id)}">${escapeHtml(rOp.nombre + tag)}</option>`;
+                  }).join('')}
+                </select>`
+              : `<span class="slot-drop-hint">${escapeHtml(timeShortClean)}</span>`;
             return `
               <div
                 data-slot-col="${colId}"
                 data-slot-idx="${slot.idx}"
                 class="slot-empty"
-                title="Arrastra un relevo hacia ${escapeHtml(cfg.corto)} · ${escapeHtml(slot.puesto)} (${escapeHtml(timeSlot.range)})"
+                title="Arrastra o elige un relevo para ${escapeHtml(cfg.corto)} · ${escapeHtml(slot.puesto)} (${escapeHtml(timeSlot.range)})"
               >
                 <div class="slot-icon-wrap">
                   ${renderPictureHtml(iconSrc, slot.puesto, 'work-avatar-img', 24, 24)}
@@ -7697,7 +7742,7 @@
                   <div class="slot-empty-title"><span>${escapeHtml(slot.puesto)}</span></div>
                   <div class="slot-empty-sub">${escapeHtml(subText)}</div>
                 </div>
-                <span class="slot-drop-hint">${escapeHtml(timeSlot.short.replace(/\s+[AP]M$/, ''))}</span>
+                ${quickPickHtml}
               </div>
             `;
           }).join('');
@@ -8602,6 +8647,17 @@
       });
 
       boardWorkspaceEl.addEventListener('change', (e) => {
+        const quickPick = e.target.closest('[data-quick-pick-relevo]');
+        if (quickPick && !isBoardReadOnly()) {
+          const pickedOpId = quickPick.value;
+          const pickCol = quickPick.getAttribute('data-pick-col');
+          const pickSlot = Number(quickPick.getAttribute('data-pick-slot') ?? -1);
+          quickPick.value = '';
+          if (pickedOpId && pickCol && pickSlot >= 0) {
+            handleRelevoBoardDrop(pickedOpId, 'RELEVO_POOL', -1, pickCol, pickSlot);
+          }
+          return;
+        }
         const sel = e.target.closest('[data-relevo-time-select]');
         if (!sel || isBoardReadOnly()) return;
         const [ini, fin] = String(sel.value || '').split('|');
