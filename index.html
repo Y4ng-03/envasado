@@ -5922,6 +5922,7 @@
         const sp = normalizeStrClient(String(slotPuesto || '').replace(/\s+\d+$/, ''));
         const op = normalizeStrClient(opPuesto || '');
         if (!sp || !op) return false;
+        if (sp.includes('despaletiz') !== op.includes('despaletiz')) return false;
         if (sp === op || sp.includes(op) || op.includes(sp)) return true;
         if (sp.includes('despaletiz') && op.includes('despaletiz')) return true;
         if ((sp.includes('ocme') || sp.includes('horno') || sp.includes('smi') || sp.includes('empaquetad')) && (op.includes('ocme') || op.includes('horno') || op.includes('smi') || op.includes('empaquetad'))) return true;
@@ -7609,8 +7610,7 @@
 
             if (entries.length > 0) {
               entries.sort((a, b) => (parseHHMMToMins(a.stop.inicio) ?? 9999) - (parseHHMMToMins(b.stop.inicio) ?? 9999));
-              const opsOnThisCell = new Set(entries.map((e) => e.op.id));
-              const otherRelOpsForCell = relOps.filter((r) => !opsOnThisCell.has(r.id));
+              const otherRelOpsForCell = relOps;
               return entries.map(({ op, stop }, entryIdx) => {
                 const imgInfo = getOperatorImg(op);
                 const roleLockedClass = canManageOp(op) ? '' : 'is-role-locked';
@@ -7640,13 +7640,13 @@
                 if (!blockOptions.some((b) => `${b.inicio}|${b.fin}` === curBlockVal)) {
                   blockOptions.push({ inicio: stopInicio, fin: stopFin, label: `${formatHHMM12h(stopInicio)} – ${formatHHMM12h(stopFin)}` });
                 }
-                const timeSelectHtml = `<select data-no-drag data-relevo-time-select="${escapeHtml(op.id)}" data-stop-col="${escapeHtml(colId)}" data-stop-puesto="${escapeHtml(slot.puesto)}" class="relevo-time-select ${timeBadgeCls}" aria-label="Horario de ${escapeHtml(op.nombre)} en ${escapeHtml(slot.puesto)}" title="Cambia el bloque de 30 min si esta parada es a otra hora">${blockOptions.map((b) => {
+                const timeSelectHtml = `<select data-no-drag data-relevo-time-select="${escapeHtml(op.id)}" data-stop-col="${escapeHtml(colId)}" data-stop-puesto="${escapeHtml(slot.puesto)}" data-stop-inicio="${escapeHtml(stop.inicio || '')}" class="relevo-time-select ${timeBadgeCls}" aria-label="Horario de ${escapeHtml(op.nombre)} en ${escapeHtml(slot.puesto)}" title="Cambia el bloque de 30 min si esta parada es a otra hora">${blockOptions.map((b) => {
                   const val = `${b.inicio}|${b.fin}`;
                   return `<option value="${escapeHtml(val)}" ${val === curBlockVal ? 'selected' : ''}>${escapeHtml(b.label)}</option>`;
                 }).join('')}</select>`;
 
                 const opPlan = sortRelevoParadasByBoardOrder(getRelevoPlanNormalized(op).paradas);
-                const curPos = opPlan.findIndex((p) => p.linea === colId && (normalizeStrClient(p.puesto) === normalizeStrClient(slot.puesto) || slotPuestoMatches(slot.puesto, p.puesto)));
+                const curPos = opPlan.findIndex((p) => p.linea === colId && (p.inicio || '') === (stop.inicio || '') && (normalizeStrClient(p.puesto) === normalizeStrClient(slot.puesto) || slotPuestoMatches(slot.puesto, p.puesto)));
                 const nextStop = curPos >= 0 && curPos + 1 < opPlan.length ? opPlan[curPos + 1] : null;
                 const assignedLines = new Set(opPlan.map((p) => p.linea));
 
@@ -7725,6 +7725,7 @@
                       data-remove-relevo-stop="${escapeHtml(op.id)}"
                       data-stop-col="${escapeHtml(colId)}"
                       data-stop-puesto="${escapeHtml(stop.puesto)}"
+                      data-stop-inicio="${escapeHtml(stop.inicio || '')}"
                       class="relevo-stop-remove-btn"
                       title="Quitar a ${escapeHtml(op.nombre)} de ${escapeHtml(cfg.corto)} · ${escapeHtml(slot.puesto)}"
                       aria-label="Quitar parada de ${escapeHtml(op.nombre)}"
@@ -7884,17 +7885,15 @@
           }
         }
 
-        // Si se arrastró desde otra casilla del tablero, quitar la parada anterior de origen
+        // Si se arrastró desde otra casilla del tablero, quitar solo la parada anterior de origen
         if (origenCol && origenCol !== 'RELEVO_POOL' && origenCol !== 'POOL' && origenSlot >= 0) {
           const origDef = getRelevoSlotsForCol(origenCol)[origenSlot];
-          paradas = paradas.filter((p) => !(p.linea === origenCol && (!origDef || normalizeStrClient(p.puesto) === normalizeStrClient(origDef.puesto) || slotPuestoMatches(origDef.puesto, p.puesto))));
+          const remIdx = paradas.findIndex((p) => p.linea === origenCol && (!origDef || normalizeStrClient(p.puesto) === normalizeStrClient(origDef.puesto) || slotPuestoMatches(origDef.puesto, p.puesto)));
+          if (remIdx >= 0) paradas.splice(remIdx, 1);
         }
 
-        // Quitar duplicado exacto en el mismo puesto si ya existía para este mismo operador
-        paradas = paradas.filter((p) => !(p.linea === destColId && (normalizeStrClient(p.puesto) === normalizeStrClient(destDef.puesto) || slotPuestoMatches(destDef.puesto, p.puesto))));
-
         // Elegir bloque de 30 min:
-        // - Si el relevo ya tiene paradas, continuar automáticamente en la media hora siguiente (ej. L1 5:00 -> L4 5:30 -> Siat 6:00)
+        // - Si el relevo ya tiene paradas, continuar automáticamente en la media hora siguiente (ej. L1 5:00 -> L4 5:30 -> Siat 6:00, o mismo puesto en otra media hora)
         // - Si es su primera parada, usar el horario por defecto de la línea (L1 5:00, L2 5:30, L3 6:00, L4 6:30)
         const opUsedStarts = new Set(paradas.map((p) => p.inicio));
         const blocks = shiftCfg.blocks || [];
@@ -7919,6 +7918,9 @@
             chosenTime = { inicio: freeForStation.inicio, fin: freeForStation.fin, label: freeForStation.label };
           }
         }
+
+        // Solo evitar duplicado idéntico en la MISMA línea, MISMO puesto y MISMA hora
+        paradas = paradas.filter((p) => !(p.linea === destColId && p.inicio === chosenTime.inicio && (normalizeStrClient(p.puesto) === normalizeStrClient(destDef.puesto) || slotPuestoMatches(destDef.puesto, p.puesto))));
 
         paradas.push({
           linea: destColId,
@@ -7945,7 +7947,7 @@
         await persistRelevoPlanFast(opId, nextPlan, `${op.nombre} → ${colShort} · ${destDef.puesto} (${chosenTime.label})`);
       }
 
-      async function updateSingleRelevoStopTime(opId, stopCol, stopPuesto, newInicio, newFin) {
+      async function updateSingleRelevoStopTime(opId, stopCol, stopPuesto, oldInicio, newInicio, newFin) {
         const found = findOperador(opId);
         if (!found) return;
         const op = found.operador;
@@ -7954,8 +7956,10 @@
           return;
         }
         const plan = getRelevoPlanNormalized(op);
+        let updated = false;
         const nextParadas = plan.paradas.map((p) => {
-          if (p.linea === stopCol && (normalizeStrClient(p.puesto) === normalizeStrClient(stopPuesto) || slotPuestoMatches(stopPuesto, p.puesto))) {
+          if (!updated && p.linea === stopCol && (!oldInicio || (p.inicio || '') === oldInicio) && (normalizeStrClient(p.puesto) === normalizeStrClient(stopPuesto) || slotPuestoMatches(stopPuesto, p.puesto))) {
+            updated = true;
             return { ...p, inicio: newInicio, fin: newFin };
           }
           return p;
@@ -7971,7 +7975,7 @@
         return (CONFIG_COLUMNAS[colId] && CONFIG_COLUMNAS[colId].corto) || colId;
       }
 
-      async function removeSingleRelevoStop(opId, stopCol, stopPuesto) {
+      async function removeSingleRelevoStop(opId, stopCol, stopPuesto, stopInicio = '') {
         const found = findOperador(opId);
         if (!found) return;
         const op = found.operador;
@@ -7980,7 +7984,14 @@
           return;
         }
         const plan = getRelevoPlanNormalized(op);
-        const nextParadas = plan.paradas.filter((p) => !(p.linea === stopCol && (normalizeStrClient(p.puesto) === normalizeStrClient(stopPuesto) || slotPuestoMatches(stopPuesto, p.puesto))));
+        let removed = false;
+        const nextParadas = plan.paradas.filter((p) => {
+          if (!removed && p.linea === stopCol && (!stopInicio || (p.inicio || '') === stopInicio) && (normalizeStrClient(p.puesto) === normalizeStrClient(stopPuesto) || slotPuestoMatches(stopPuesto, p.puesto))) {
+            removed = true;
+            return false;
+          }
+          return true;
+        });
         await persistRelevoPlanFast(opId, { modo: plan.modo, paso_actual: 0, paradas: nextParadas }, `Parada retirada de ${op.nombre}`);
       }
 
@@ -8708,6 +8719,7 @@
           sel.getAttribute('data-relevo-time-select'),
           sel.getAttribute('data-stop-col'),
           sel.getAttribute('data-stop-puesto'),
+          sel.getAttribute('data-stop-inicio') || '',
           ini,
           fin
         );
@@ -8745,7 +8757,8 @@
           removeSingleRelevoStop(
             removeStopBtn.getAttribute('data-remove-relevo-stop'),
             removeStopBtn.getAttribute('data-stop-col'),
-            removeStopBtn.getAttribute('data-stop-puesto')
+            removeStopBtn.getAttribute('data-stop-puesto'),
+            removeStopBtn.getAttribute('data-stop-inicio') || ''
           );
           return;
         }
