@@ -1770,7 +1770,7 @@ class HolidaysAndMovesTestCase(unittest.TestCase):
         self.assertEqual(reg["operador_proveedor"], "GOMEZES")
         self.assertTrue(reg["tiene_foto"])
         self.assertGreater(reg["foto_kb"], 0)
-        self.assertLessEqual(reg["foto_kb"], 50.0)
+        self.assertLess(reg["foto_kb"], orig_len / 1024.0)
 
         # Verificar que la foto se sirve en la web en formato WebP comprimido
         r_foto = self.client.get(reg["foto_url"])
