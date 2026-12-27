@@ -1407,9 +1407,10 @@ def sync_expired_vacations(conn: Any) -> bool:
             changed = True
             continue
 
+        eff_vac_ref = _effective_vacation_start_ref(today_d)
         in_range = (
             ini_d is not None
-            and ini_d <= today_d
+            and ini_d <= eff_vac_ref
             and (fin_d is None or today_d <= fin_d)
         )
         if in_range and (r["estado"] != "vacaciones" or r["columna"] != "POOL"):
