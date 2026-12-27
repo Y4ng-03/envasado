@@ -1145,8 +1145,10 @@ def init_seguridad(app) -> None:
                 sin_usuarios = conn.execute("SELECT COUNT(*) AS c FROM usuarios").fetchone()["c"] == 0
         except Exception:
             pass
-        login_csrf = secrets.token_urlsafe(24)
-        session["login_csrf_token"] = login_csrf
+        login_csrf = session.get("login_csrf_token")
+        if not login_csrf or not isinstance(login_csrf, str) or len(login_csrf) < 16:
+            login_csrf = secrets.token_urlsafe(24)
+            session["login_csrf_token"] = login_csrf
         return render_template(
             "login.html",
             error=error,

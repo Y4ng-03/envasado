@@ -236,18 +236,14 @@ class RelevoPlanTestCase(unittest.TestCase):
         r_tv = self.client.patch(f"/api/operadores/{op3}", json={"relevo_plan": plan}, headers={"X-CSRF-Token": csrf_tv})
         self.assertEqual(r_tv.status_code, 403)
 
-    def test_index_html_native_relevo_dialog_structure(self) -> None:
+    def test_index_html_visual_relevo_board_structure(self) -> None:
         html = (ROOT / "index.html").read_text(encoding="utf-8")
-        m = re.search(r'<dialog[^>]*id="modal-relevo-plan"[^>]*>', html)
-        self.assertIsNotNone(m, "Debe existir el diálogo nativo #modal-relevo-plan")
-        tag = m.group(0)
-        self.assertIn('closedby="any"', tag)
-        self.assertIn('aria-labelledby="relevo-modal-title"', tag)
-        self.assertNotIn('role="dialog"', tag)
-        self.assertNotIn('aria-modal', tag)
-        self.assertIn("dialog.relevo-dialog:modal", html)
-        self.assertIn("overscroll-behavior: contain;", html)
-        self.assertIn("('closedBy' in HTMLDialogElement.prototype)", html)
+        self.assertNotIn('id="modal-relevo-plan"', html, "El modal tedioso #modal-relevo-plan debe haberse eliminado")
+        self.assertIn("RELEVO_BOARD_PUESTOS_BY_COL", html)
+        self.assertIn("RELEVO_SHIFT_TIMES", html)
+        self.assertIn("relevos-grid-2x2", html)
+        self.assertIn("data-open-relevos-board", html)
+        self.assertIn("data-chain-relevo-line", html)
 
 
 if __name__ == "__main__":

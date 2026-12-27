@@ -533,7 +533,7 @@ def sanitize_lineas_cargo(raw_val: Any) -> str:
     return ",".join(cleaned)
 
 
-RELEVO_LINEAS_VALIDAS = ("L1", "L2", "L3", "L4", "SIAT", "MONTACARGAS")
+RELEVO_LINEAS_VALIDAS = ("L1", "L2", "L3", "L4", "RELEVO", "SIAT", "MONTACARGAS")
 _RELEVO_HHMM_RX = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 MAX_RELEVO_PARADAS = 16
 
