@@ -5551,21 +5551,21 @@
 
       const RELEVO_BOARD_COLS = ['L1', 'L2', 'L3', 'L4', 'SIAT', 'MONTACARGAS'];
 
-      // Puestos específicos que se relevan en cada línea + Siat y Montacargas abajo (igual que pizarra principal)
+      // Puestos específicos que se relevan en cada línea en el MISMO orden físico de la pizarra principal
       const RELEVO_BOARD_PUESTOS_BY_COL = {
         L1: [
-          { idx: 0, puesto: 'Despaletizado' },
-          { idx: 1, puesto: 'Llenadora' },
-          { idx: 2, puesto: 'Empaquetadora' },
-          { idx: 3, puesto: 'Paletizado' },
-          { idx: 4, puesto: 'Pela Paleta' },
+          { idx: 0, puesto: 'Pela Paleta' },
+          { idx: 1, puesto: 'Despaletizado' },
+          { idx: 2, puesto: 'Llenadora' },
+          { idx: 3, puesto: 'Empaquetadora' },
+          { idx: 4, puesto: 'Paletizado' },
         ],
         L2: [
           { idx: 0, puesto: 'Despaletizado' },
-          { idx: 1, puesto: 'Llenadora' },
-          { idx: 2, puesto: 'Empaquetadora' },
-          { idx: 3, puesto: 'Paletizado' },
-          { idx: 4, puesto: 'Posicionadora' },
+          { idx: 1, puesto: 'Posicionadora' },
+          { idx: 2, puesto: 'Llenadora' },
+          { idx: 3, puesto: 'Empaquetadora' },
+          { idx: 4, puesto: 'Paletizado' },
         ],
         L3: [
           { idx: 0, puesto: 'Despaletizado' },
@@ -5577,8 +5577,8 @@
           { idx: 0, puesto: 'Despaletizado' },
           { idx: 1, puesto: 'Llenadora' },
           { idx: 2, puesto: 'Empaquetadora' },
-          { idx: 3, puesto: 'Paletizado' },
-          { idx: 4, puesto: 'Etiquetadora' },
+          { idx: 3, puesto: 'Etiquetadora' },
+          { idx: 4, puesto: 'Paletizado' },
         ],
         SIAT: [
           { idx: 0, puesto: 'Envolvedora Siat 1' },
