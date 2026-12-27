@@ -2736,13 +2736,18 @@
     }
     .kanban-grid.relevos-grid-2x2 {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px;
+      gap: 10px;
       max-width: 100%;
+    }
+    .kanban-grid.relevos-grid-2x2 > .kanban-col {
+      min-height: 0 !important;
+      height: auto;
     }
     .kanban-grid.relevos-grid-2x2 .cards-list {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
+      gap: 7px;
+      padding: 8px;
       align-content: start;
     }
     @media (max-width: 960px) {
