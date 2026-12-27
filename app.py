@@ -5013,8 +5013,8 @@ def api_cerrar_sesiones_usuario(user_id: int):
                     session["sv"] = int(sv_row["sv"] or 1)
             registrar_auditoria(
                 evento="SESIONES_USUARIO_REVOCADAS",
-                usuario=actor.get("username"),
-                rol=actor.get("rol"),
+                usuario=str(actor.get("username") or ""),
+                rol=str(actor.get("rol") or ""),
                 ip=ip_cliente(),
                 ruta=request.path,
                 metodo="POST",

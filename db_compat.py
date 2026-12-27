@@ -149,7 +149,6 @@ def get_weekly_group_shift_schedule(target_date: Optional[Any] = None) -> Dict[s
     t1_group = "Grupo A" if a_is_t1 else "Grupo B"
     t2_group = "Grupo B" if a_is_t1 else "Grupo A"
     cur_turno = infer_current_turno(ref_dt)
-    is_weekend = wd in (5, 6) or (wd == 4 and ref_dt is not None and (ref_dt.hour * 60 + ref_dt.minute) >= (23 * 60 + 30))
     return {
         "semana_inicio": monday.strftime("%Y-%m-%d"),
         "semana_fin": sunday.strftime("%Y-%m-%d"),
@@ -158,8 +157,8 @@ def get_weekly_group_shift_schedule(target_date: Optional[Any] = None) -> Dict[s
         "T3": "",
         "Grupo A": "T1" if a_is_t1 else "T2",
         "Grupo B": "T2" if a_is_t1 else "T1",
-        "turno_actual": "" if is_weekend else cur_turno,
-        "grupo_en_turno": "" if is_weekend else (t1_group if cur_turno == "T1" else (t2_group if cur_turno == "T2" else "")),
+        "turno_actual": cur_turno,
+        "grupo_en_turno": t1_group if cur_turno == "T1" else (t2_group if cur_turno == "T2" else ""),
     }
 
 
