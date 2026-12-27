@@ -54,6 +54,7 @@ from db_compat import (
     is_postgres,
     list_users_safe,
     plant_now,
+    registrar_auditoria,
     upsert_user,
 )
 from observabilidad import (
@@ -71,6 +72,7 @@ from seguridad import (
     get_csp_nonce,
     get_csrf_token,
     init_seguridad,
+    ip_cliente,
     is_strict_int,
     is_valid_op_id,
     role_allows_tipo,
