@@ -7596,7 +7596,10 @@
             const iconSrc = getPuestoIcon(slot.puesto, colId);
 
             if (entries.length > 0) {
-              return entries.map(({ op, stop }) => {
+              entries.sort((a, b) => (parseHHMMToMins(a.stop.inicio) ?? 9999) - (parseHHMMToMins(b.stop.inicio) ?? 9999));
+              const opsOnThisCell = new Set(entries.map((e) => e.op.id));
+              const otherRelOpsForCell = relOps.filter((r) => !opsOnThisCell.has(r.id));
+              return entries.map(({ op, stop }, entryIdx) => {
                 const imgInfo = getOperatorImg(op);
                 const roleLockedClass = canManageOp(op) ? '' : 'is-role-locked';
                 const stopTimeDisplay = (stop.inicio && stop.fin)
@@ -7660,11 +7663,15 @@
                   ? `<button type="button" data-no-drag data-chain-relevo-op="${escapeHtml(op.id)}" data-chain-relevo-line="${colId}" data-chain-relevo-puesto="${escapeHtml(sameColNextSlot.puesto)}" class="relevo-chain-btn" title="Agregar también en ${escapeHtml(sameColNextSlot.puesto)} (siguiente bloque de 30 min)">+ ${escapeHtml(sameColNextSlot.puesto.replace(/^Envolvedora\s+/i, ''))}</button>`
                   : '';
 
-                const chainBtnsHtml = (nextLinesAvail.length > 0 || sameColBtnHtml)
+                const addAnotherHereHtml = (entryIdx === entries.length - 1 && otherRelOpsForCell.length > 0)
+                  ? `<select data-no-drag data-quick-pick-relevo="1" data-pick-col="${colId}" data-pick-slot="${slot.idx}" class="relevo-quick-pick-select" style="height:22px;max-width:96px;font-size:10px;" aria-label="Agregar otro relevo a ${escapeHtml(slot.puesto)}" title="Agregar otro relevo en el siguiente bloque de 30 min en ${escapeHtml(slot.puesto)}"><option value="">+ Otro relevo</option>${otherRelOpsForCell.map((rOp) => `<option value="${escapeHtml(rOp.id)}">${escapeHtml(rOp.nombre)}</option>`).join('')}</select>`
+                  : '';
+
+                const chainBtnsHtml = (nextLinesAvail.length > 0 || sameColBtnHtml || addAnotherHereHtml)
                   ? `<div class="relevo-chain-group">${sameColBtnHtml}${nextLinesAvail.map((nc) => {
                       const nt = shiftCfg.slots[nc];
                       return `<button type="button" data-no-drag data-chain-relevo-op="${escapeHtml(op.id)}" data-chain-relevo-line="${nc}" data-chain-relevo-puesto="${escapeHtml(slot.puesto)}" class="relevo-chain-btn" title="Agregar también a ${escapeHtml(colIdShortLabel(nc))} (${escapeHtml(nt.range)})">+ ${escapeHtml(colIdShortLabel(nc))} ${escapeHtml(nt.short.replace(/\s+[AP]M$/, ''))}</button>`;
-                    }).join('')}</div>`
+                    }).join('')}${addAnotherHereHtml}</div>`
                   : '';
                 const hasFlowRow = Boolean(nextHintHtml || chainBtnsHtml);
 
@@ -7852,12 +7859,18 @@
         if (!destDef) return;
         const destTime = shiftCfg.slots[destColId];
 
-        // Si ya había otro relevo en esa misma casilla (colId + puesto), quitarlo de esa casilla
-        const otherOccupants = getRelevosOperatorsForCurrentGroup().filter((other) => {
-          if (other.id === op.id) return false;
+        // Horas ya ocupadas en este mismo puesto por OTROS relevos (para permitir 2.º y 3.er relevo en bloques distintos)
+        const stationUsedStarts = new Set();
+        const sameCellOthers = [];
+        for (const other of getRelevosOperatorsForCurrentGroup()) {
+          if (other.id === op.id) continue;
           const oPlan = getRelevoPlanNormalized(other);
-          return oPlan.paradas.some((p) => p.linea === destColId && (normalizeStrClient(p.puesto) === normalizeStrClient(destDef.puesto) || slotPuestoMatches(destDef.puesto, p.puesto)));
-        });
+          const matchStop = oPlan.paradas.find((p) => p.linea === destColId && (normalizeStrClient(p.puesto) === normalizeStrClient(destDef.puesto) || slotPuestoMatches(destDef.puesto, p.puesto)));
+          if (matchStop) {
+            if (matchStop.inicio) stationUsedStarts.add(matchStop.inicio);
+            sameCellOthers.push({ other, matchStop });
+          }
+        }
 
         // Si se arrastró desde otra casilla del tablero, quitar la parada anterior de origen
         if (origenCol && origenCol !== 'RELEVO_POOL' && origenCol !== 'POOL' && origenSlot >= 0) {
@@ -7865,17 +7878,18 @@
           paradas = paradas.filter((p) => !(p.linea === origenCol && (!origDef || normalizeStrClient(p.puesto) === normalizeStrClient(origDef.puesto) || slotPuestoMatches(origDef.puesto, p.puesto))));
         }
 
-        // Quitar duplicado exacto en el mismo puesto si ya existía
+        // Quitar duplicado exacto en el mismo puesto si ya existía para este mismo operador
         paradas = paradas.filter((p) => !(p.linea === destColId && (normalizeStrClient(p.puesto) === normalizeStrClient(destDef.puesto) || slotPuestoMatches(destDef.puesto, p.puesto))));
 
-        // Si el relevo ya tiene una parada a la hora por defecto de esa línea (ej. vuelve a L1 en otro puesto a las 12:30),
-        // asignar automáticamente el siguiente bloque libre de 30 min del turno
-        const usedStarts = new Set(paradas.map((p) => p.inicio));
+        // Elegir bloque de 30 min libre tanto para el operador como para este puesto (ej. 1.º 05:00, 2.º 05:30, 3.º 06:00)
+        const opUsedStarts = new Set(paradas.map((p) => p.inicio));
         let chosenTime = { inicio: destTime.inicio, fin: destTime.fin, label: destTime.range };
-        if (usedStarts.has(chosenTime.inicio)) {
-          const nextFree = (shiftCfg.blocks || []).find((b) => !usedStarts.has(b.inicio));
-          if (nextFree) {
-            chosenTime = { inicio: nextFree.inicio, fin: nextFree.fin, label: nextFree.label };
+        if (opUsedStarts.has(chosenTime.inicio) || stationUsedStarts.has(chosenTime.inicio)) {
+          const freeForBoth = (shiftCfg.blocks || []).find((b) => !opUsedStarts.has(b.inicio) && !stationUsedStarts.has(b.inicio));
+          const freeForOp = (shiftCfg.blocks || []).find((b) => !opUsedStarts.has(b.inicio));
+          const picked = freeForBoth || freeForOp;
+          if (picked) {
+            chosenTime = { inicio: picked.inicio, fin: picked.fin, label: picked.label };
           }
         }
 
@@ -7892,10 +7906,11 @@
           paradas: sortRelevoParadasByBoardOrder(paradas),
         };
 
-        // Limpiar ocupante previo en segundo plano si existía
-        for (const other of otherOccupants) {
+        // Solo quitar a otro relevo si coincide en el MISMO puesto y la MISMA hora exacta
+        for (const { other, matchStop } of sameCellOthers) {
+          if (matchStop.inicio !== chosenTime.inicio) continue;
           const oPlan = getRelevoPlanNormalized(other);
-          const oParadas = oPlan.paradas.filter((p) => !(p.linea === destColId && (normalizeStrClient(p.puesto) === normalizeStrClient(destDef.puesto) || slotPuestoMatches(destDef.puesto, p.puesto))));
+          const oParadas = oPlan.paradas.filter((p) => !(p.linea === destColId && p.inicio === chosenTime.inicio && (normalizeStrClient(p.puesto) === normalizeStrClient(destDef.puesto) || slotPuestoMatches(destDef.puesto, p.puesto))));
           persistRelevoPlanFast(other.id, { modo: oPlan.modo, paso_actual: 0, paradas: oParadas }, '');
         }
 
