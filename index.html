@@ -6824,9 +6824,11 @@
 
         const shiftLivePill = grupoEnTurno && turnoActual
           ? `<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:#ecfdf5;border:1px solid #6ee7b7;color:#065f46;font-size:11px;font-weight:800;white-space:nowrap;">● En turno ahora: ${escapeHtml(turnoActual)} (${escapeHtml(grupoEnTurno)})</span>`
-          : (turnoActual === 'T3'
-              ? `<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;font-size:11px;font-weight:700;white-space:nowrap;">Turno actual: T3</span>`
-              : '');
+          : (rot.fin_de_semana && rot.T1
+              ? `<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;font-size:11px;font-weight:700;white-space:nowrap;">Fin de semana · Próximo: T1 (${escapeHtml(rot.T1)})</span>`
+              : (turnoActual === 'T3'
+                  ? `<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:#f1f5f9;border:1px solid #cbd5e1;color:#334155;font-size:11px;font-weight:700;white-space:nowrap;">Turno actual: T3</span>`
+                  : ''));
         const viewOnlyPill = (!isRelevosMode && todosOnly)
           ? `<span class="todos-readonly-pill">👁️ Solo lectura · Elige Grupo A/B</span>`
           : '';
