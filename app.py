@@ -2105,7 +2105,7 @@ def build_state_payload(conn: Any, sync_vacations: bool = True) -> Dict[str, Any
         "server_epoch_ms": int(time.time() * 1000),
         "plant_tz_suffix": PLANT_TZ_ISO_SUFFIX,
         "today": today_str,
-        "rotacion_turnos": get_weekly_group_shift_schedule(now_dt.date()),
+        "rotacion_turnos": get_weekly_group_shift_schedule(now_dt),
         "proximo_cierre_semanal": next_friday_reset_cutoff(now_dt).strftime("%Y-%m-%d %H:%M"),
     }
 

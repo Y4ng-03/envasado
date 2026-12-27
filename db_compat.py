@@ -108,30 +108,47 @@ def infer_current_turno(now_dt: Optional[datetime] = None) -> str:
 
 def get_weekly_group_shift_schedule(target_date: Optional[Any] = None) -> Dict[str, Any]:
     """
-    Calcula qué grupo (Grupo A / Grupo B) corresponde a T1 y T2 en la semana de `target_date`.
-    Alterna automáticamente cada lunes:
-      - Semana par desde 2026-11-30: T1 = Grupo A, T2 = Grupo B
-      - Semana impar desde 2026-11-30: T1 = Grupo B, T2 = Grupo A
+    Calcula qué grupo (Grupo A / Grupo B) corresponde a T1 y T2 en la semana operativa.
+    La rotación cierra y cambia cada viernes a las 23:30 (junto al cierre semanal de pizarra),
+    por lo que desde viernes 23:30, sábado y domingo ya aplica la rotación de la semana entrante:
+      - Semana par desde 2026-11-30 (ej. 28 dic 2026): T1 = Grupo A, T2 = Grupo B
+      - Semana impar desde 2026-11-30 (ej. 21 dic 2026): T1 = Grupo B, T2 = Grupo A
     """
+    ref_dt: Optional[datetime] = None
     if target_date is None:
-        d = plant_now().date()
+        ref_dt = plant_now()
+        d = ref_dt.date()
     elif isinstance(target_date, datetime):
+        ref_dt = target_date
         d = target_date.date()
     elif isinstance(target_date, str):
         try:
             d = datetime.strptime(target_date[:10], "%Y-%m-%d").date()
         except ValueError:
-            d = plant_now().date()
+            ref_dt = plant_now()
+            d = ref_dt.date()
     else:
         d = target_date
-    monday_ord = d.toordinal() - d.weekday()
+
+    # Avanzar a la semana entrante a partir del cierre semanal del viernes 23:30 (y sábado/domingo)
+    wd = d.weekday()  # 0=lun ... 4=vie, 5=sáb, 6=dom
+    eff_ord = d.toordinal()
+    if wd == 5:
+        eff_ord += 2
+    elif wd == 6:
+        eff_ord += 1
+    elif wd == 4 and ref_dt is not None and (ref_dt.hour * 60 + ref_dt.minute) >= (23 * 60 + 30):
+        eff_ord += 3
+
+    eff_date = datetime.fromordinal(eff_ord).date()
+    monday_ord = eff_date.toordinal() - eff_date.weekday()
     monday = datetime.fromordinal(monday_ord).date()
     sunday = datetime.fromordinal(monday_ord + 6).date()
     weeks_diff = (monday_ord - _ROTATION_REF_MONDAY_ORDINAL) // 7
     a_is_t1 = (weeks_diff % 2) == 0
     t1_group = "Grupo A" if a_is_t1 else "Grupo B"
     t2_group = "Grupo B" if a_is_t1 else "Grupo A"
-    cur_turno = infer_current_turno()
+    cur_turno = infer_current_turno(ref_dt)
     return {
         "semana_inicio": monday.strftime("%Y-%m-%d"),
         "semana_fin": sunday.strftime("%Y-%m-%d"),

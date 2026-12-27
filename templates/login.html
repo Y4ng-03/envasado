@@ -3,11 +3,13 @@
 
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="color-scheme" content="light only" />
   <meta name="description" content="Acceso autenticado al sistema de Control de Envasado RP06 de Planta Minalba." />
   <title>Acceso al Sistema · Envasado RP06 Planta Minalba</title>
   <link rel="icon" type="image/x-icon" href="/static/favicon.ico" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/static/img/minalba_favicon.png" />
+  <link rel="apple-touch-icon" href="/static/img/minalba_favicon.png" />
   <style>
     :root {
       color-scheme: light only;
@@ -25,6 +27,7 @@
       --danger-bg: #fef2f2;
       --danger-border: #fecaca;
       --danger-text: #b91c1c;
+      --danger-ring: #dc2626;
       --info-bg: #f0f9ff;
       --info-border: #bae6fd;
       --info-text: #0369a1;
@@ -42,9 +45,21 @@
       padding: 0;
     }
 
+    html {
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+      overscroll-behavior: none;
+      background-color: #031933;
+    }
+
     body {
       background: var(--bg);
-      min-height: 100vh;
+      width: 100%;
+      max-width: 100%;
+      min-height: 100dvh;
+      overflow-x: hidden;
+      overscroll-behavior: none;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -53,6 +68,36 @@
       color: var(--ink);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       -webkit-font-smoothing: antialiased;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .skip-link {
+      position: fixed;
+      top: 8px;
+      left: 12px;
+      z-index: 100;
+      background: var(--navy);
+      color: #ffffff;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      clip-path: inset(50%);
+      overflow: hidden;
+      width: 1px;
+      height: 1px;
+    }
+
+    .skip-link:focus-visible {
+      clip-path: none;
+      width: auto;
+      height: auto;
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }
 
     .login-container {
@@ -68,31 +113,42 @@
 
     .header-logo {
       display: flex;
+      flex-direction: column;
       align-items: center;
-      gap: 14px;
+      justify-content: center;
+      gap: 10px;
       margin-bottom: 24px;
+      text-align: center;
     }
 
     .login-logo-img {
-      height: 52px;
+      height: 40px;
       width: auto;
+      max-width: 100%;
       display: block;
       flex-shrink: 0;
+      border-radius: 0;
+      filter: drop-shadow(0 1px 4px rgba(2, 22, 48, 0.08));
     }
 
     .logo-title {
-      font-size: 20px;
-      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: "Segoe UI Variable Display", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", sans-serif;
+      font-size: 23px;
+      font-weight: 800;
       color: var(--navy);
-      letter-spacing: -0.02em;
-      line-height: 1.25;
-      margin-bottom: 2px;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      margin: 0;
+      text-wrap: balance;
     }
 
     .logo-subtitle {
-      font-size: 13px;
+      font-size: 12.5px;
       color: var(--ink-secondary);
-      font-weight: 400;
+      font-weight: 500;
     }
 
     .error-banner {
@@ -107,6 +163,12 @@
       display: flex;
       align-items: flex-start;
       gap: 8px;
+      text-wrap: pretty;
+    }
+
+    .error-banner-icon {
+      flex-shrink: 0;
+      margin-top: 2px;
     }
 
     .info-banner {
@@ -118,6 +180,7 @@
       font-size: 12.5px;
       margin-bottom: 16px;
       line-height: 1.5;
+      text-wrap: pretty;
     }
 
     .info-banner code {
@@ -146,7 +209,7 @@
     .input-icon {
       position: absolute;
       left: 12px;
-      color: var(--ink-muted);
+      color: #475569;
       pointer-events: none;
       display: inline-flex;
       align-items: center;
@@ -154,37 +217,39 @@
 
     .form-input {
       width: 100%;
-      height: 44px;
+      height: 46px;
       padding: 0 42px 0 38px;
-      background: var(--surface-subtle);
-      border: 1px solid var(--border-strong);
+      background: #e9eff6;
+      border: 1.5px solid #cbd5e1;
       border-radius: var(--radius-sm);
       color: var(--ink);
-      font-size: 14.5px;
+      font-size: 16px;
       font-family: inherit;
       transition: border-color 160ms var(--ease), background-color 160ms var(--ease), box-shadow 160ms var(--ease);
     }
 
     .form-input::placeholder {
-      color: var(--ink-muted);
+      color: #64748b;
     }
 
     .form-input:hover {
-      border-color: rgba(15, 23, 42, 0.28);
+      background: #e2eaf3;
+      border-color: #94a3b8;
     }
 
     .form-input:focus-visible {
-      outline: none;
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
       border-color: var(--accent);
-      background: var(--surface);
+      background: #f1f5f9;
       box-shadow: 0 0 0 3px rgba(0, 119, 182, 0.14);
     }
 
     .toggle-pwd {
       position: absolute;
-      right: 6px;
-      width: 32px;
-      height: 32px;
+      right: 4px;
+      width: 36px;
+      height: 36px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -204,6 +269,18 @@
     .toggle-pwd:focus-visible {
       outline: 2px solid var(--accent);
       outline-offset: 1px;
+    }
+
+    .toggle-pwd .icon-eye-off {
+      display: none;
+    }
+
+    .toggle-pwd[aria-pressed="true"] .icon-eye {
+      display: none;
+    }
+
+    .toggle-pwd[aria-pressed="true"] .icon-eye-off {
+      display: block;
     }
 
     .btn-submit {
@@ -248,10 +325,9 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      margin: 14px 0 12px;
+      margin: 16px 0 12px;
+      font-size: 11.5px;
       color: var(--ink-muted);
-      font-size: 12px;
-      font-weight: 500;
     }
 
     .bio-divider::before,
@@ -265,36 +341,29 @@
     .btn-biometric {
       width: 100%;
       height: 44px;
-      background: #f0fdf4;
-      border: 1.5px solid #16a34a;
+      background: #f0f9ff;
+      border: 1.5px solid #bae6fd;
       border-radius: var(--radius-sm);
-      color: #166534;
+      color: var(--navy);
       font-size: 14px;
-      font-weight: 600;
+      font-weight: 700;
       font-family: inherit;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      transition: background-color 160ms var(--ease), transform 120ms var(--ease), opacity 140ms var(--ease);
+      transition: background-color 140ms var(--ease), border-color 140ms var(--ease);
     }
 
     .btn-biometric:hover:not(:disabled) {
-      background: #dcfce7;
-    }
-
-    .btn-biometric:active:not(:disabled) {
-      transform: scale(0.99);
+      background: #e0f2fe;
+      border-color: var(--accent);
     }
 
     .btn-biometric:disabled {
       opacity: 0.7;
       cursor: wait;
-    }
-
-    .hidden {
-      display: none !important;
     }
 
     .footer-copy {
@@ -320,7 +389,8 @@
       font-weight: 500;
     }
 
-    .legal-links a:hover {
+    .legal-links a:hover,
+    .legal-links a:focus-visible {
       color: var(--navy);
       text-decoration: underline;
     }
@@ -347,10 +417,6 @@
       box-shadow: 0 8px 24px rgba(15, 23, 42, 0.10);
     }
 
-    .cookie-banner.hidden {
-      display: none;
-    }
-
     .cookie-banner a {
       color: var(--accent);
       text-decoration: underline;
@@ -364,6 +430,7 @@
 
     .cookie-btn {
       padding: 6px 12px;
+      min-height: 32px;
       border-radius: var(--radius-sm);
       font-size: 12px;
       font-weight: 600;
@@ -372,11 +439,6 @@
       border: 1px solid var(--border-strong);
       background: var(--surface);
       color: var(--ink);
-      transition: background-color 140ms var(--ease);
-    }
-
-    .cookie-btn:hover {
-      background: var(--surface-subtle);
     }
 
     .cookie-btn.primary {
@@ -385,8 +447,123 @@
       color: #ffffff;
     }
 
-    .cookie-btn.primary:hover {
-      background: var(--navy-hover);
+    /* ===== Fondo HD "Aquí nace la pureza" (PC y móvil) ===== */
+    body.login-pureza {
+      position: relative;
+      isolation: isolate;
+      flex-direction: row;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 48px;
+      padding: 32px clamp(20px, 6vw, 96px) 88px;
+      background-color: #031933;
+      background-image: url("/static/img/login_bg_pureza.jpg?v=2");
+      background-image: image-set(
+        url("/static/img/login_bg_pureza.avif?v=2") type("image/avif"),
+        url("/static/img/login_bg_pureza.webp?v=2") type("image/webp"),
+        url("/static/img/login_bg_pureza.jpg?v=2") type("image/jpeg")
+      );
+      background-size: cover;
+      background-position: right center;
+      background-repeat: no-repeat;
+      background-attachment: fixed;
+      overflow-x: hidden;
+    }
+
+    body.login-pureza::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background: linear-gradient(90deg, rgba(2, 22, 48, .58) 0%, rgba(2, 22, 48, .28) 44%, rgba(2, 22, 48, .04) 70%, rgba(2, 22, 48, 0) 100%);
+    }
+
+    body.login-pureza .login-container {
+      flex: 0 0 auto;
+      background: rgba(255, 255, 255, .93);
+      -webkit-backdrop-filter: blur(18px) saturate(155%);
+      backdrop-filter: blur(18px) saturate(155%);
+      border: 1px solid rgba(255, 255, 255, .55);
+      border-top: 4px solid var(--navy);
+      border-radius: 16px;
+      box-shadow: 0 2px 6px rgba(2, 22, 48, .10), 0 24px 60px rgba(2, 22, 48, .32);
+    }
+
+    body.login-pureza .login-logo-img {
+      background: transparent;
+    }
+
+    .brand-hero {
+      align-self: flex-end;
+      max-width: 340px;
+      margin-bottom: 4vh;
+      color: #ffffff;
+      text-shadow: 0 2px 14px rgba(2, 22, 48, .55);
+    }
+
+    .brand-pill {
+      display: inline-block;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(2, 22, 48, .45);
+      border: 1px solid rgba(255, 255, 255, .35);
+      -webkit-backdrop-filter: blur(6px);
+      backdrop-filter: blur(6px);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      text-shadow: none;
+    }
+
+    .brand-headline {
+      margin-top: 14px;
+      font-size: clamp(34px, 3.6vw, 48px);
+      font-weight: 900;
+      line-height: 1.02;
+      letter-spacing: -0.01em;
+      text-transform: uppercase;
+      text-wrap: balance;
+    }
+
+    @media (max-width: 960px) {
+      body.login-pureza {
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        gap: 22px;
+        min-height: 100dvh;
+        padding: 28px 18px 36px;
+        background-attachment: scroll;
+        background-position: 72% center;
+        background-size: cover;
+      }
+
+      body.login-pureza::before {
+        background: linear-gradient(180deg, rgba(2, 22, 48, .48) 0%, rgba(2, 22, 48, .22) 45%, rgba(2, 22, 48, .68) 100%);
+      }
+
+      .brand-hero {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        align-self: center;
+        max-width: 360px;
+        margin-bottom: 0;
+      }
+
+      .brand-pill {
+        font-size: 10.5px;
+        padding: 5px 12px;
+      }
+
+      .brand-headline {
+        margin-top: 10px;
+        font-size: clamp(24px, 6.8vw, 34px);
+        line-height: 1.05;
+      }
     }
 
     @media (max-width: 480px) {
@@ -397,32 +574,30 @@
   </style>
 </head>
 
-<body>
-  <main class="login-container">
+<body class="login-pureza">
+  <a href="#main-content" class="skip-link">Saltar al contenido principal</a>
+
+  <main id="main-content" class="login-container" tabindex="-1">
     <div class="header-logo">
       <picture>
-        <source type="image/avif" srcset="/static/img/minalba_logo.avif" />
-        <source type="image/webp" srcset="/static/img/minalba_logo.webp" />
-        <img src="/static/img/minalba_logo.png" alt="Logo Planta Minalba" width="51" height="52" fetchpriority="high"
-          class="login-logo-img" />
+        <source type="image/avif" srcset="/static/img/minalba_logo_nuevo.avif" />
+        <source type="image/webp" srcset="/static/img/minalba_logo_nuevo.webp" />
+        <img src="/static/img/minalba_logo_nuevo.png" alt="Logo Minalba" width="140" height="40" fetchpriority="high" class="login-logo-img" />
       </picture>
-      <div>
-        <h1 class="logo-title">Pizarra de Envasado</h1>
-        <p class="logo-subtitle">Planta Minalba · RP06 · SAN PEDRO</p>
-      </div>
+      <h1 class="logo-title">Control de Envasado</h1>
+      <p class="logo-subtitle">Planta Minalba · San Pedro (RP06)</p>
     </div>
 
     {% if sin_usuarios %}
     <div class="info-banner" role="status">
       Crea el acceso inicial ejecutando en terminal:<br />
-      <code>python admin_usuarios.py crear envasado admin "Envasado RP06"</code>
+      <code>python admin_usuarios.py crear admin admin "Administrador RP06"</code>
     </div>
     {% endif %}
 
     {% if error %}
     <div class="error-banner" role="alert">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
-        aria-hidden="true" style="flex-shrink:0;margin-top:2px;">
+      <svg class="error-banner-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
         <circle cx="12" cy="12" r="10"></circle>
         <line x1="12" y1="8" x2="12" y2="12"></line>
         <line x1="12" y1="16" x2="12.01" y2="16"></line>
@@ -439,15 +614,12 @@
         <label class="form-label" for="username">Usuario o correo corporativo</label>
         <div class="input-wrapper">
           <span class="input-icon" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
-              stroke-linecap="round" stroke-linejoin="round">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
               <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
               <circle cx="12" cy="7" r="4"></circle>
             </svg>
           </span>
-          <input type="text" id="username" name="username" class="form-input" maxlength="120"
-            placeholder="usuario@empresas-polar.com" required autofocus autocomplete="username webauthn" autocorrect="off"
-            autocapitalize="none" spellcheck="false" enterkeyhint="next" />
+          <input type="text" id="username" name="username" class="form-input" maxlength="120" required autofocus autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next" />
         </div>
       </div>
 
@@ -455,20 +627,21 @@
         <label class="form-label" for="password">Contraseña</label>
         <div class="input-wrapper">
           <span class="input-icon" aria-hidden="true">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
-              stroke-linecap="round" stroke-linejoin="round">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
               <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
             </svg>
           </span>
-          <input type="password" id="password" name="password" class="form-input" maxlength="128"
-            placeholder="Tu contraseña" required autocomplete="current-password" enterkeyhint="done" />
-          <button type="button" id="toggle-pwd-btn" class="toggle-pwd" aria-pressed="false"
-            aria-label="Mostrar u ocultar contraseña">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
-              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <input type="password" id="password" name="password" class="form-input" maxlength="128" required autocomplete="current-password" enterkeyhint="done" />
+          <button type="button" id="toggle-pwd-btn" class="toggle-pwd" aria-pressed="false" aria-label="Mostrar u ocultar contraseña">
+            <svg class="icon-eye" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
               <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+            <svg class="icon-eye-off" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+              <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+              <line x1="1" y1="1" x2="23" y2="23"></line>
             </svg>
           </button>
         </div>
@@ -476,8 +649,7 @@
 
       <button type="submit" id="btn-login-submit" class="btn-submit">
         <span id="btn-login-label">Ingresar a la pizarra</span>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
-          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="5" y1="12" x2="19" y2="12"></line>
           <polyline points="12 5 19 12 12 19"></polyline>
         </svg>
@@ -487,8 +659,7 @@
         <div class="bio-divider"><span>o en tu teléfono / dispositivo</span></div>
         <div id="bio-err-banner" class="error-banner hidden" role="alert" style="margin-bottom:10px;"></div>
         <button type="button" id="btn-biometric-login" class="btn-biometric">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 11c0 3.517-1.009 6.799-2.753 9.571"></path>
             <path d="M15.17 16.5A18.5 18.5 0 0 1 12 22"></path>
             <path d="M8.5 8.5a4 4 0 0 1 7 2.5c0 1.4-.2 2.7-.6 4"></path>
@@ -509,9 +680,13 @@
     </footer>
   </main>
 
+  <section class="brand-hero" aria-label="Aquí nace la pureza">
+    <span class="brand-pill">Planta Minalba · RP06 · San Pedro</span>
+    <p class="brand-headline">Aquí nace la pureza</p>
+  </section>
+
   <aside id="cookie-consent-banner" class="cookie-banner hidden" aria-label="Aviso de cookies">
-    <span>Usamos una cookie esencial de sesión y almacenamiento opcional de preferencias. <a href="/cookies">Política de
-        cookies</a></span>
+    <span>Usamos una cookie esencial de sesión y almacenamiento opcional de preferencias. <a href="/cookies">Política de cookies</a></span>
     <div class="cookie-actions">
       <button type="button" id="btn-cookie-essential" class="cookie-btn">Solo esenciales</button>
       <button type="button" id="btn-cookie-accept" class="cookie-btn primary">Aceptar</button>
@@ -527,10 +702,10 @@
           const show = pwd.type === 'password';
           pwd.type = show ? 'text' : 'password';
           toggleBtn.setAttribute('aria-pressed', String(show));
+          toggleBtn.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña');
         });
       }
 
-      // Bloqueo inmediato de doble envío en el botón de acceso
       const loginForm = document.getElementById('login-form');
       const submitBtn = document.getElementById('btn-login-submit');
       const submitLabel = document.getElementById('btn-login-label');

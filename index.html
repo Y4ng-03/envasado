@@ -2578,6 +2578,36 @@
     body.relevos-view-mode .pool-header .col-badge {
       background: #b45309;
     }
+    body.relevos-view-mode .pool-toolbar {
+      padding: 8px 10px 6px;
+      gap: 0;
+    }
+    body.relevos-view-mode .pool-cards-list {
+      padding-top: 6px;
+    }
+    .mobile-drawer-stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--hairline);
+      background: var(--surface-alt);
+    }
+    .mobile-drawer-stats .stat-chip-btn {
+      width: 100%;
+      justify-content: space-between;
+      height: 32px;
+      padding: 0 10px;
+      font-size: 12px;
+    }
+    .mobile-drawer-stats .stat-chip-btn.chip-activos {
+      grid-column: 1 / -1;
+    }
+    @media (max-width: 859px) {
+      .subbar .stats-widget {
+        display: none !important;
+      }
+    }
     .relevo-col-time-badge {
       display: inline-flex;
       align-items: center;
@@ -4351,6 +4381,24 @@
       <div class="mobile-drawer-user">
         <span id="mobile-auth-user-name">Conectando...</span>
         <span id="mobile-auth-user-role" class="op-group-pill" style="text-transform:uppercase;">—</span>
+      </div>
+
+      <div id="mobile-stats-widget" class="mobile-drawer-stats" aria-label="Resumen de personal">
+        <button type="button" data-stat-tab="disponibles" class="stat-chip-btn chip-activos">
+          <span>Activos:</span><strong id="mobile-stat-activos">0</strong>
+        </button>
+        <button type="button" data-stat-tab="en_lineas" class="stat-chip-btn">
+          <span>Asignados:</span><strong id="mobile-stat-total">0</strong>
+        </button>
+        <button type="button" data-stat-tab="vacaciones" class="stat-chip-btn chip-vac">
+          <span>Vacaciones:</span><strong id="mobile-stat-vacaciones">0</strong>
+        </button>
+        <button type="button" data-stat-tab="ausentes" class="stat-chip-btn chip-aus">
+          <span>Ausentes:</span><strong id="mobile-stat-ausentes">0</strong>
+        </button>
+        <button type="button" data-stat-tab="licencias" class="stat-chip-btn chip-lic">
+          <span>Licencias:</span><strong id="mobile-stat-licencias">0</strong>
+        </button>
       </div>
 
       <nav class="mobile-drawer-nav" aria-label="Acciones principales">
@@ -6875,6 +6923,16 @@
         if (statVacacionesEl) statVacacionesEl.textContent = String(vacaciones);
         if (statAusentesEl) statAusentesEl.textContent = String(ausentes);
         if (statLicenciasEl) statLicenciasEl.textContent = String(licencias);
+        const mAct = document.getElementById('mobile-stat-activos');
+        const mTot = document.getElementById('mobile-stat-total');
+        const mVac = document.getElementById('mobile-stat-vacaciones');
+        const mAus = document.getElementById('mobile-stat-ausentes');
+        const mLic = document.getElementById('mobile-stat-licencias');
+        if (mAct) mAct.textContent = String(activos);
+        if (mTot) mTot.textContent = String(enVista);
+        if (mVac) mVac.textContent = String(vacaciones);
+        if (mAus) mAus.textContent = String(ausentes);
+        if (mLic) mLic.textContent = String(licencias);
 
         const searchBadgeEl = document.getElementById('search-match-badge');
         const searchClearEl = document.getElementById('search-clear-btn');
@@ -7048,7 +7106,7 @@
         const groupLabel = appState.groupFilter === 'ALL' ? 'Todos los grupos' : appState.groupFilter;
 
         if (poolTitleEl) poolTitleEl.textContent = 'Personal de Relevo';
-        if (poolHeaderSubEl) poolHeaderSubEl.textContent = `${groupLabel} · ${shiftCfg.shortLabel} · Arrastra a línea →`;
+        if (poolHeaderSubEl) poolHeaderSubEl.textContent = `${groupLabel} · Arrastra a línea →`;
         if (poolTabsEl) poolTabsEl.classList.add('hidden');
 
         // En vista de Relevos el panel izquierdo se mantiene visible salvo que el usuario lo oculte manualmente
@@ -7094,7 +7152,7 @@
           });
         }
 
-        const hintHtml = tabsRowHtml + `<div class="relevo-sidebar-hint">${activeTab === 'asignados' ? 'Personal ya programado. Puedes arrastrarlo a otro puesto o limpiar su ruta con ✕.' : `Arrastra un relevo a L1–L4: se asigna su hora (${escapeHtml(shiftCfg.shortLabel)}) automáticamente.`}</div>`;
+        const hintHtml = tabsRowHtml;
 
         if (relOps.length === 0) {
           const emptyMsg = q
@@ -12508,6 +12566,13 @@
         mobileNavDrawer.addEventListener('click', (e) => {
           if (e.target === mobileNavDrawer) {
             closeMobileDrawer();
+            return;
+          }
+          const statBtn = e.target.closest('[data-stat-tab]');
+          if (statBtn) {
+            const tabKey = statBtn.getAttribute('data-stat-tab');
+            closeMobileDrawer();
+            openRosterModal(appState.rosterTargetCol || 'L1', tabKey);
             return;
           }
           const proxy = e.target.closest('[data-proxy-btn]');
