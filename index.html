@@ -6277,6 +6277,7 @@
 
       function isOpInactive(op) {
         if (!op) return false;
+        if (op.inactivo || op.en_vacaciones_hoy) return true;
         const today = getLocalTodayYMD();
         if (op.estado === 'ausente' || op.estado === 'licencia') return true;
         if (op.estado === 'vacaciones') {
@@ -6285,7 +6286,7 @@
           }
           return false;
         }
-        return Boolean(op.inactivo);
+        return false;
       }
 
       function getAbsenceCountdownMins(op) {
