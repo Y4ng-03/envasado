@@ -7621,8 +7621,9 @@
                 const stopFin = stop.fin || timeSlot.fin;
                 const sMin = parseHHMMToMins(stopInicio);
                 const eMin = parseHHMMToMins(stopFin);
-                const isLiveStop = isNowInHHMMWindow(stopInicio, stopFin);
-                const isDoneStop = !isLiveStop && eMin !== null && sMin !== null && sMin < eMin && nowMin >= eMin;
+                const isWeekendNow = Boolean(appState.rotacionTurnos && appState.rotacionTurnos.fin_de_semana);
+                const isLiveStop = !isWeekendNow && isNowInHHMMWindow(stopInicio, stopFin);
+                const isDoneStop = !isWeekendNow && !isLiveStop && eMin !== null && sMin !== null && sMin < eMin && nowMin >= eMin;
                 const timeBadgeCls = isLiveStop ? 'is-now' : (isDoneStop ? 'is-done' : '');
 
                 let countdownHtml = '';
@@ -7734,18 +7735,17 @@
               }).join('');
             }
 
-            const subText = isTodosViewOnly() ? 'Solo lectura' : `Auto: ${timeSlot.short}`;
-            const timeShortClean = timeSlot.short.replace(/\s+[AP]M$/, '');
+            const subText = isTodosViewOnly() ? 'Solo lectura' : `Sugerido: ${timeSlot.short}`;
             const quickPickHtml = relOps.length > 0
-              ? `<select data-no-drag data-quick-pick-relevo="1" data-pick-col="${colId}" data-pick-slot="${slot.idx}" class="relevo-quick-pick-select" aria-label="Elegir relevo para ${escapeHtml(cfg.corto)} ${escapeHtml(slot.puesto)}" title="Elige cualquier relevo para cruzar o asignar en ${escapeHtml(slot.puesto)}">
-                  <option value="">+ ${escapeHtml(timeShortClean)}</option>
+              ? `<select data-no-drag data-quick-pick-relevo="1" data-pick-col="${colId}" data-pick-slot="${slot.idx}" class="relevo-quick-pick-select" aria-label="Elegir relevo para ${escapeHtml(cfg.corto)} ${escapeHtml(slot.puesto)}" title="Elige cualquier relevo para asignar en ${escapeHtml(slot.puesto)} (puedes cambiar la hora en cualquier momento)">
+                  <option value="">+ Relevo</option>
                   ${relOps.map((rOp) => {
                     const rStops = getRelevoPlanNormalized(rOp).paradas.filter((p) => RELEVO_BOARD_COLS.includes(p.linea));
                     const tag = rStops.length > 0 ? ` (${rStops.map((p) => colIdShortLabel(p.linea)).join('·')})` : '';
                     return `<option value="${escapeHtml(rOp.id)}">${escapeHtml(rOp.nombre + tag)}</option>`;
                   }).join('')}
                 </select>`
-              : `<span class="slot-drop-hint">${escapeHtml(timeShortClean)}</span>`;
+              : `<span class="slot-drop-hint">${escapeHtml(timeSlot.short.replace(/\s+[AP]M$/, ''))}</span>`;
             return `
               <div
                 data-slot-col="${colId}"
@@ -7892,15 +7892,30 @@
         // Quitar duplicado exacto en el mismo puesto si ya existía para este mismo operador
         paradas = paradas.filter((p) => !(p.linea === destColId && (normalizeStrClient(p.puesto) === normalizeStrClient(destDef.puesto) || slotPuestoMatches(destDef.puesto, p.puesto))));
 
-        // Elegir bloque de 30 min libre tanto para el operador como para este puesto (ej. 1.º 05:00, 2.º 05:30, 3.º 06:00)
+        // Elegir bloque de 30 min:
+        // - Si el relevo ya tiene paradas, continuar automáticamente en la media hora siguiente (ej. L1 5:00 -> L4 5:30 -> Siat 6:00)
+        // - Si es su primera parada, usar el horario por defecto de la línea (L1 5:00, L2 5:30, L3 6:00, L4 6:30)
         const opUsedStarts = new Set(paradas.map((p) => p.inicio));
+        const blocks = shiftCfg.blocks || [];
         let chosenTime = { inicio: destTime.inicio, fin: destTime.fin, label: destTime.range };
-        if (opUsedStarts.has(chosenTime.inicio) || stationUsedStarts.has(chosenTime.inicio)) {
-          const freeForBoth = (shiftCfg.blocks || []).find((b) => !opUsedStarts.has(b.inicio) && !stationUsedStarts.has(b.inicio));
-          const freeForOp = (shiftCfg.blocks || []).find((b) => !opUsedStarts.has(b.inicio));
-          const picked = freeForBoth || freeForOp;
-          if (picked) {
-            chosenTime = { inicio: picked.inicio, fin: picked.fin, label: picked.label };
+        if (paradas.length > 0) {
+          const sortedExisting = sortRelevoParadasByBoardOrder(paradas);
+          const lastStop = sortedExisting[sortedExisting.length - 1];
+          const nextAfterLast = lastStop && lastStop.fin
+            ? blocks.find((b) => b.inicio === lastStop.fin && !opUsedStarts.has(b.inicio) && !stationUsedStarts.has(b.inicio))
+            : null;
+          if (nextAfterLast) {
+            chosenTime = { inicio: nextAfterLast.inicio, fin: nextAfterLast.fin, label: nextAfterLast.label };
+          } else if (opUsedStarts.has(chosenTime.inicio) || stationUsedStarts.has(chosenTime.inicio)) {
+            const freeForBoth = blocks.find((b) => !opUsedStarts.has(b.inicio) && !stationUsedStarts.has(b.inicio));
+            const freeForOp = blocks.find((b) => !opUsedStarts.has(b.inicio));
+            const picked = freeForBoth || freeForOp;
+            if (picked) chosenTime = { inicio: picked.inicio, fin: picked.fin, label: picked.label };
+          }
+        } else if (stationUsedStarts.has(chosenTime.inicio)) {
+          const freeForStation = blocks.find((b) => !stationUsedStarts.has(b.inicio));
+          if (freeForStation) {
+            chosenTime = { inicio: freeForStation.inicio, fin: freeForStation.fin, label: freeForStation.label };
           }
         }
 
