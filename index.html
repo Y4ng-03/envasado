@@ -7608,11 +7608,23 @@
                 const curPos = opPlan.findIndex((p) => p.linea === colId && (normalizeStrClient(p.puesto) === normalizeStrClient(slot.puesto) || slotPuestoMatches(slot.puesto, p.puesto)));
                 const nextStop = curPos >= 0 && curPos + 1 < opPlan.length ? opPlan[curPos + 1] : null;
                 const assignedLines = new Set(opPlan.map((p) => p.linea));
-                const nextLinesAvail = ['L1', 'L2', 'L3', 'L4'].filter((c) => !assignedLines.has(c));
+
+                // Solo ofrecer encadenar a líneas que REALMENTE tengan este puesto (ej. Despaletizado/Llenadora/Empaquetadora/Paletizado).
+                // Para puestos únicos de una línea (Pela Paleta, Posicionadora, Etiquetadora) ofrecer Siat / Montacargas.
+                const slotNorm = normalizeStrClient(slot.puesto);
+                const matchingProdLines = ['L1', 'L2', 'L3', 'L4'].filter((c) =>
+                  getRelevoSlotsForCol(c).some((s) => normalizeStrClient(s.puesto) === slotNorm)
+                );
+                let nextLinesAvail = [];
+                if (matchingProdLines.length > 1) {
+                  nextLinesAvail = matchingProdLines.filter((c) => !assignedLines.has(c));
+                } else {
+                  nextLinesAvail = ['SIAT', 'MONTACARGAS'].filter((c) => c !== colId && !assignedLines.has(c));
+                }
 
                 const nextHintHtml = nextStop
                   ? `<span class="relevo-next-hint"><span>Luego →</span><span class="relevo-line-tag rl-${escapeHtml(nextStop.linea)}">${escapeHtml(colIdShortLabel(nextStop.linea))}</span><span>${escapeHtml(nextStop.puesto)}${(nextStop.inicio && nextStop.fin) ? ` (${escapeHtml(formatHHMM12h(nextStop.inicio).replace(/\s+[AP]M$/, ''))}–${escapeHtml(formatHHMM12h(nextStop.fin).replace(/\s+[AP]M$/, ''))})` : ''}</span></span>`
-                  : `<span class="relevo-next-hint" style="color:var(--mid-gray);">Seguir ruta:</span>`;
+                  : (nextLinesAvail.length > 0 ? `<span class="relevo-next-hint" style="color:var(--mid-gray);">Seguir ruta:</span>` : '');
 
                 const chainBtnsHtml = nextLinesAvail.length > 0
                   ? `<div class="relevo-chain-group">${nextLinesAvail.map((nc) => {
@@ -7620,6 +7632,7 @@
                       return `<button type="button" data-no-drag data-chain-relevo-op="${escapeHtml(op.id)}" data-chain-relevo-line="${nc}" data-chain-relevo-puesto="${escapeHtml(slot.puesto)}" class="relevo-chain-btn" title="Agregar también a ${escapeHtml(colIdShortLabel(nc))} (${escapeHtml(nt.range)})">+ ${escapeHtml(colIdShortLabel(nc))} ${escapeHtml(nt.short.replace(/\s+[AP]M$/, ''))}</button>`;
                     }).join('')}</div>`
                   : '';
+                const hasFlowRow = Boolean(nextHintHtml || chainBtnsHtml);
 
                 const hay = normalizeStrClient(`${op.nombre} ${slot.puesto} ${colId} ${op.grupo || ''}`);
                 const isMatched = query.length > 0 && hay.includes(query);
@@ -7663,10 +7676,7 @@
                       aria-label="Quitar parada de ${escapeHtml(op.nombre)}"
                     >✕</button>
                     </div>
-                    <div class="relevo-card-flow" data-no-drag>
-                      ${nextHintHtml}
-                      ${chainBtnsHtml}
-                    </div>
+                    ${hasFlowRow ? `<div class="relevo-card-flow" data-no-drag>${nextHintHtml}${chainBtnsHtml}</div>` : ''}
                   </article>
                 `;
               }).join('');
