@@ -1586,6 +1586,43 @@ def init_seguridad(app) -> None:
             "has_prev": page > 1,
         })
 
+    @app.route("/api/auth/sso-verify", methods=["POST"])
+    def api_auth_sso_verify():
+        """
+        Verificación SSO segura (cero exposición de hashes) para que Dashboard 4.0
+        pueda autenticar a los mismos usuarios y contraseñas ya registrados en la Pizarra.
+        """
+        ip = ip_cliente()
+        if _fallos_recientes(_login_fallos_ip, ip) >= LOGIN_MAX_FALLOS_IP:
+            return jsonify({"ok": False, "error": "Demasiados intentos fallidos."}), 429
+        data = request.get_json(silent=True) or {}
+        username = str(data.get("username") or "").strip()[:120]
+        password = str(data.get("password") or "").strip()[:128]
+        if not username or not password:
+            return jsonify({"ok": False, "error": "Credenciales incompletas."}), 400
+        ukey = username.lower()
+        if _fallos_recientes(_login_fallos_user, ukey) >= LOGIN_MAX_FALLOS_USUARIO:
+            return jsonify({"ok": False, "error": "Demasiados intentos fallidos."}), 429
+        u = verificar_usuario(username, password)
+        if not u:
+            _registrar_fallo(_login_fallos_ip, ip)
+            _registrar_fallo(_login_fallos_user, ukey)
+            registrar_auditoria("SSO_LOGIN_FAIL", usuario=ukey, ip=ip, ruta=request.path, metodo="POST", detalle="Dashboard 4.0 SSO")
+            return jsonify({"ok": False, "error": "Credenciales inválidas."}), 401
+        with _lock:
+            _login_fallos_ip.pop(ip, None)
+            _login_fallos_user.pop(ukey, None)
+        registrar_auditoria("SSO_LOGIN_OK", usuario=u.get("username"), rol=u.get("rol"), ip=ip, ruta=request.path, metodo="POST", detalle="Dashboard 4.0 SSO")
+        return jsonify({
+            "ok": True,
+            "user": {
+                "username": u.get("username"),
+                "nombre": u.get("nombre") or u.get("username"),
+                "rol": u.get("rol") or "supervisor",
+                "cargo": u.get("cargo") or "",
+            },
+        })
+
     @app.route("/healthz", methods=["GET"])
     def healthz():
         return jsonify({"status": "ok"})
