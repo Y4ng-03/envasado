@@ -2972,36 +2972,25 @@ def api_contadores_lineas():
 
 
 _dashboard_cajas_cache: Dict[str, Any] = {}
+_dashboard_cajas_fetching: set = set()
+_dashboard_cajas_lock = threading.Lock()
 
 
-@app.route("/api/dashboard/cajas", methods=["GET"])
-def api_dashboard_cajas():
-    """
-    Proxy ligero (caché 5s) para mostrar en la Pizarra las cajas actuales por línea (L1-L4)
-    desde Dashboard 4.0 (cortes manuales + cámara Baumer L4).
-    """
+def _fetch_dashboard_cajas_bg(turno: str):
+    """Refresca en segundo plano las cajas del Dashboard 4.0 sin bloquear requests HTTP de la Pizarra."""
     import urllib.request
     import urllib.parse
-
-    turno = (request.args.get("turno") or "").strip().upper()
-    ahora = time.time()
-    cached = _dashboard_cajas_cache.get(turno)
-    if cached and (ahora - cached["ts"]) < 5.0:
-        resp = jsonify(cached["data"])
-        resp.headers["Cache-Control"] = "no-store"
-        return resp
-
-    base_url = (os.environ.get("DASHBOARD_URL") or "https://dashboard-demo-hoy.onrender.com").strip().rstrip("/")
-    qs = f"?turno={urllib.parse.quote(turno)}" if turno else ""
-    url = f"{base_url}/api/public/cajas_lineas{qs}"
     try:
+        base_url = (os.environ.get("DASHBOARD_URL") or "https://dashboard-demo-hoy.onrender.com").strip().rstrip("/")
+        qs = f"?turno={urllib.parse.quote(turno)}" if turno else ""
+        url = f"{base_url}/api/public/cajas_lineas{qs}"
         req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "PizarraEnvasado/1.0"})
         proxy_url = os.environ.get("SUPABASE_PROXY", "").strip()
         if proxy_url:
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}))
-            resp_ctx = opener.open(req, timeout=5)
+            resp_ctx = opener.open(req, timeout=4.5)
         else:
-            resp_ctx = urllib.request.urlopen(req, timeout=5)
+            resp_ctx = urllib.request.urlopen(req, timeout=4.5)
         with resp_ctx as r:
             raw = json.loads(r.read().decode("utf-8", "ignore"))
         if isinstance(raw, dict) and raw.get("ok") and isinstance(raw.get("lineas"), dict):
@@ -3017,16 +3006,46 @@ def api_dashboard_cajas():
                 "lineas": raw.get("lineas") or {},
                 "total_cajas": int(raw.get("total_cajas") or 0),
             }
-            _dashboard_cajas_cache[turno] = {"ts": ahora, "data": data_out}
-            resp = jsonify(data_out)
-            resp.headers["Cache-Control"] = "no-store"
-            return resp
+            with _dashboard_cajas_lock:
+                _dashboard_cajas_cache[turno] = {"ts": time.time(), "data": data_out}
     except Exception:
-        pass
+        with _dashboard_cajas_lock:
+            if turno not in _dashboard_cajas_cache:
+                _dashboard_cajas_cache[turno] = {
+                    "ts": time.time() - 3.0,
+                    "data": {"ok": True, "disponible": False, "lineas": {}, "total_cajas": 0},
+                }
+            else:
+                _dashboard_cajas_cache[turno]["ts"] = time.time() - 3.0
+    finally:
+        with _dashboard_cajas_lock:
+            _dashboard_cajas_fetching.discard(turno)
 
-    fallback = {"ok": True, "disponible": False, "lineas": {}, "total_cajas": 0}
-    _dashboard_cajas_cache[turno] = {"ts": ahora - 2.0, "data": fallback}
-    resp = jsonify(fallback)
+
+@app.route("/api/dashboard/cajas", methods=["GET"])
+def api_dashboard_cajas():
+    """
+    Proxy ligero no-bloqueante (stale-while-revalidate 6s) para mostrar en la Pizarra
+    las cajas actuales por línea (L1-L4: tickets y cámara L4) desde Dashboard 4.0.
+    """
+    turno = (request.args.get("turno") or "").strip().upper()
+    ahora = time.time()
+    with _dashboard_cajas_lock:
+        cached = _dashboard_cajas_cache.get(turno)
+        debe_refrescar = (not cached or (ahora - cached["ts"]) >= 6.0) and (turno not in _dashboard_cajas_fetching)
+        if debe_refrescar:
+            _dashboard_cajas_fetching.add(turno)
+
+    if debe_refrescar:
+        t = threading.Thread(target=_fetch_dashboard_cajas_bg, args=(turno,), name="dashboard-cajas-fetch", daemon=True)
+        t.start()
+        if not cached:
+            t.join(timeout=1.2)
+            with _dashboard_cajas_lock:
+                cached = _dashboard_cajas_cache.get(turno)
+
+    payload = cached["data"] if cached else {"ok": True, "disponible": False, "lineas": {}, "total_cajas": 0}
+    resp = jsonify(payload)
     resp.headers["Cache-Control"] = "no-store"
     return resp
 

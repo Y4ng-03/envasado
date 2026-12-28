@@ -13685,15 +13685,22 @@
           if (!valEl) return;
           if (lblEl) lblEl.textContent = `📦 Cajas ${turnoVisible}`;
           const cajas = Number(info.cajas || 0);
+          const cajasTkt = Number(info.cajas_tickets != null ? info.cajas_tickets : cajas);
+          const cajasCam = (info.cajas_camara !== null && info.cajas_camara !== undefined) ? Number(info.cajas_camara) : null;
           const plan = Number(info.plan || 0);
           const pct = Number(info.cat_pct || 0);
-          const camTag = (lin === 'L4' && info.cajas_camara !== null && info.cajas_camara !== undefined) ? ' 📷' : '';
-          if (plan > 0) {
-            valEl.innerHTML = `${fmt(cajas)} <span class="col-cajas-meta">/ ${fmt(plan)} cj (${pct.toFixed(1)}%)${camTag}</span>`;
+          if (lin === 'L4') {
+            const camPart = (cajasCam !== null) ? ` · <span style="color:#7c3aed;">📷 ${fmt(cajasCam)}</span>` : '';
+            valEl.innerHTML = `🎟️ ${fmt(cajasTkt)}${camPart} <span class="col-cajas-meta">cj</span>`;
+            bar.title = `L4 · ${turnoVisible} en curso: Tickets ${fmt(cajasTkt)} cj${cajasCam !== null ? ` · Cámara ${fmt(cajasCam)} cj` : ''}${plan > 0 ? ` · Meta ${fmt(plan)} cj (${pct.toFixed(1)}%)` : ''}`;
           } else {
-            valEl.innerHTML = `${fmt(cajas)} <span class="col-cajas-meta">cj${camTag}</span>`;
+            if (plan > 0) {
+              valEl.innerHTML = `${fmt(cajas)} <span class="col-cajas-meta">/ ${fmt(plan)} cj (${pct.toFixed(1)}%)</span>`;
+            } else {
+              valEl.innerHTML = `${fmt(cajas)} <span class="col-cajas-meta">cj</span>`;
+            }
+            bar.title = `${lin} · ${turnoVisible} en curso: ${fmt(cajas)} cajas${plan > 0 ? ` de ${fmt(plan)} (${pct.toFixed(1)}%)` : ''}${info.paletas ? ` · ${fmt(info.paletas)} paletas` : ''}`;
           }
-          bar.title = `${lin} · ${turnoVisible} en curso: ${fmt(cajas)} cajas${plan > 0 ? ` de ${fmt(plan)} (${pct.toFixed(1)}%)` : ''}${info.paletas ? ` · ${fmt(info.paletas)} paletas` : ''}`;
           bar.style.display = 'flex';
         });
       };
