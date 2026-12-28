@@ -3174,6 +3174,42 @@
       border-color: #fde68a;
     }
 
+    .col-cajas-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 5px 10px;
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 11px;
+      line-height: 1.2;
+      color: #334155;
+    }
+    .col-cajas-label {
+      font-weight: 700;
+      color: #475569;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+    .col-cajas-val {
+      font-weight: 800;
+      color: #0f172a;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .col-cajas-val .col-cajas-meta {
+      font-weight: 600;
+      color: #64748b;
+      font-size: 10.5px;
+    }
+    body.kiosk-mode .col-cajas-bar {
+      padding: 5px 11px;
+      font-size: clamp(11px, 0.9vw, 15px);
+    }
+
     .lineas-cargo-grid {
       display: flex;
       flex-wrap: wrap;
@@ -7783,10 +7819,15 @@
                   <span class="col-badge">${filledCount} / ${colSlots.length}</span>
                 </div>
               </div>
+              ${['L1', 'L2', 'L3', 'L4'].includes(colId) ? `<div class="col-cajas-bar" data-cajas-linea="${colId}" style="display:none;"><span class="col-cajas-label">📦 Cajas actuales</span><span class="col-cajas-val">—</span></div>` : ''}
               <div data-cards-list="${colId}" class="cards-list">${bodyHtml}</div>
             </section>
           `;
         }).join('');
+
+        if (typeof window.__aplicarDashboardCajasUI === 'function') {
+          window.__aplicarDashboardCajasUI();
+        }
 
         if (flipState && window.Flip) {
           Flip.from(flipState, {
@@ -8172,11 +8213,16 @@
                     <span class="col-badge">${badgeText}</span>
                   </div>
                 </div>
+                ${['L1', 'L2', 'L3', 'L4'].includes(colId) ? `<div class="col-cajas-bar" data-cajas-linea="${colId}" style="display:none;"><span class="col-cajas-label">📦 Cajas actuales</span><span class="col-cajas-val">—</span></div>` : ''}
                 <div data-cards-list="${colId}" class="cards-list">${bodyHtml}</div>
               </section>
             `;
           })
           .join('');
+
+        if (typeof window.__aplicarDashboardCajasUI === 'function') {
+          window.__aplicarDashboardCajasUI();
+        }
 
         if (flipState && window.Flip) {
           Flip.from(flipState, {
@@ -13588,6 +13634,52 @@
           } catch (_) {}
         }, 1200);
       }
+
+      // Sincronización en tiempo real de Cajas actuales por línea (L1-L4) desde Dashboard 4.0
+      window.__dashboardCajasData = null;
+      window.__aplicarDashboardCajasUI = function () {
+        const d = window.__dashboardCajasData;
+        if (!d || !d.disponible || !d.lineas) return;
+        const fmt = (n) => Number(n || 0).toLocaleString('es-VE');
+        document.querySelectorAll('[data-cajas-linea]').forEach((bar) => {
+          const lin = bar.getAttribute('data-cajas-linea');
+          const info = d.lineas[lin];
+          if (!info) return;
+          const valEl = bar.querySelector('.col-cajas-val');
+          if (!valEl) return;
+          const cajas = Number(info.cajas || 0);
+          const plan = Number(info.plan || 0);
+          const pct = Number(info.cat_pct || 0);
+          const camTag = (lin === 'L4' && info.cajas_camara !== null && info.cajas_camara !== undefined) ? ' 📷' : '';
+          if (plan > 0) {
+            valEl.innerHTML = `${fmt(cajas)} <span class="col-cajas-meta">/ ${fmt(plan)} cj (${pct.toFixed(1)}%)${camTag}</span>`;
+          } else {
+            valEl.innerHTML = `${fmt(cajas)} <span class="col-cajas-meta">cj${camTag}</span>`;
+          }
+          bar.title = `${lin} · ${d.turno || 'Turno actual'}: ${fmt(cajas)} cajas${plan > 0 ? ` de ${fmt(plan)} (${pct.toFixed(1)}%)` : ''}${info.paletas ? ` · ${fmt(info.paletas)} paletas` : ''}`;
+          bar.style.display = 'flex';
+        });
+      };
+
+      async function refreshDashboardCajas() {
+        try {
+          const r = await fetch('/api/dashboard/cajas', { credentials: 'same-origin', cache: 'no-store' });
+          if (!r.ok) return;
+          const d = await r.json();
+          if (d && d.disponible) {
+            window.__dashboardCajasData = d;
+            window.__aplicarDashboardCajasUI();
+          }
+        } catch (_) {}
+      }
+      setTimeout(refreshDashboardCajas, 600);
+      setInterval(() => {
+        if (!document.hidden) refreshDashboardCajas();
+      }, 8000);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) refreshDashboardCajas();
+      });
+      window.addEventListener('focus', refreshDashboardCajas);
     });
   </script>
 </body>

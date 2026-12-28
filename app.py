@@ -2967,7 +2967,64 @@ def api_contadores_lineas():
         "siat": _contar_col("SIAT", total_override=2),
         "montacargas": _contar_col("MONTACARGAS"),
     })
-    resp.headers["Cache-Control"] = "public, max-age=15"
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+_dashboard_cajas_cache: Dict[str, Any] = {}
+
+
+@app.route("/api/dashboard/cajas", methods=["GET"])
+def api_dashboard_cajas():
+    """
+    Proxy ligero (caché 5s) para mostrar en la Pizarra las cajas actuales por línea (L1-L4)
+    desde Dashboard 4.0 (cortes manuales + cámara Baumer L4).
+    """
+    import urllib.request
+    import urllib.parse
+
+    turno = (request.args.get("turno") or "").strip().upper()
+    ahora = time.time()
+    cached = _dashboard_cajas_cache.get(turno)
+    if cached and (ahora - cached["ts"]) < 5.0:
+        resp = jsonify(cached["data"])
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+    base_url = (os.environ.get("DASHBOARD_URL") or "https://dashboard-demo-hoy.onrender.com").strip().rstrip("/")
+    qs = f"?turno={urllib.parse.quote(turno)}" if turno else ""
+    url = f"{base_url}/api/public/cajas_lineas{qs}"
+    try:
+        req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "PizarraEnvasado/1.0"})
+        proxy_url = os.environ.get("SUPABASE_PROXY", "").strip()
+        if proxy_url:
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}))
+            resp_ctx = opener.open(req, timeout=5)
+        else:
+            resp_ctx = urllib.request.urlopen(req, timeout=5)
+        with resp_ctx as r:
+            raw = json.loads(r.read().decode("utf-8", "ignore"))
+        if isinstance(raw, dict) and raw.get("ok") and isinstance(raw.get("lineas"), dict):
+            data_out = {
+                "ok": True,
+                "disponible": True,
+                "fecha": raw.get("fecha") or "",
+                "turno": raw.get("turno") or "",
+                "turno_codigo": raw.get("turno_codigo") or "",
+                "lineas": raw.get("lineas") or {},
+                "total_cajas": int(raw.get("total_cajas") or 0),
+            }
+            _dashboard_cajas_cache[turno] = {"ts": ahora, "data": data_out}
+            resp = jsonify(data_out)
+            resp.headers["Cache-Control"] = "no-store"
+            return resp
+    except Exception:
+        pass
+
+    fallback = {"ok": True, "disponible": False, "lineas": {}, "total_cajas": 0}
+    _dashboard_cajas_cache[turno] = {"ts": ahora - 2.0, "data": fallback}
+    resp = jsonify(fallback)
+    resp.headers["Cache-Control"] = "no-store"
     return resp
 
 
