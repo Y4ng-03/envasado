@@ -13635,10 +13635,11 @@
         }, 1200);
       }
 
-      // Sincronización en tiempo real de Cajas actuales por línea (L1-L4) desde Dashboard 4.0
-      // Respeta la rotación semanal de grupos (Grupo A / Grupo B <-> T1 / T2) y la hora real de planta:
-      // solo muestra cajas cuando el grupo/turno visible en la Pizarra es el turno que está corriendo ahora.
-      window.__dashboardCajasData = null;
+      // Sincronización en tiempo real de Cajas por línea (L1-L4) y por turno (T1 / T2) desde Dashboard 4.0:
+      // - Antes de las 2:30 PM (T1 en curso): T1 cuenta en vivo; T2 muestra 0 cj.
+      // - Después de las 2:30 PM (T2 en curso): T1 conserva su cierre guardado; T2 cuenta en vivo.
+      window.__dashboardCajasByTurno = { T1: null, T2: null };
+      window.__dashboardCajasFetchTs = { T1: 0, T2: 0 };
 
       function _resolverTurnoVisiblePizarra() {
         const rot = (typeof appState !== 'undefined' && appState && appState.rotacionTurnos) || {};
@@ -13652,27 +13653,75 @@
         if (grp && grp !== 'ALL' && (rot[grp] === 'T1' || rot[grp] === 'T2')) {
           return { turnoVisible: rot[grp], turnoReloj, grupoVisible: grp };
         }
-        return { turnoVisible: turnoReloj, turnoReloj, grupoVisible: grp };
+        return { turnoVisible: 'ALL', turnoReloj, grupoVisible: grp };
       }
 
       window.__aplicarDashboardCajasUI = function () {
-        const d = window.__dashboardCajasData;
         const bars = document.querySelectorAll('[data-cajas-linea]');
         if (!bars.length) return;
 
         const { turnoVisible, turnoReloj } = _resolverTurnoVisiblePizarra();
-        const relojRef = turnoReloj || (d && d.turno_reloj) || '';
-        const turnoEnCursoPorRotacion = Boolean(
-          (turnoVisible === 'T1' || turnoVisible === 'T2') &&
-          relojRef === turnoVisible
-        );
+        const dT1 = window.__dashboardCajasByTurno.T1;
+        const dT2 = window.__dashboardCajasByTurno.T2;
+        const fmt = (n) => Number(n || 0).toLocaleString('es-VE');
 
-        if (!d || !d.disponible || !d.lineas || !d.en_curso || !turnoEnCursoPorRotacion || (d.turno_codigo && d.turno_codigo !== turnoVisible)) {
+        // Vista "Todos los grupos": muestra el turno en curso (y si ya corre T2, muestra T1 + T2 separados)
+        if (turnoVisible === 'ALL') {
+          const tRef = (turnoReloj === 'T2') ? 'T2' : 'T1';
+          const dAct = window.__dashboardCajasByTurno[tRef];
+          if (!dAct || !dAct.disponible || !dAct.lineas) {
+            bars.forEach((bar) => { bar.style.display = 'none'; });
+            return;
+          }
+          bars.forEach((bar) => {
+            const lin = bar.getAttribute('data-cajas-linea');
+            const infoAct = dAct.lineas[lin];
+            if (!infoAct) { bar.style.display = 'none'; return; }
+            const lblEl = bar.querySelector('.col-cajas-label');
+            const valEl = bar.querySelector('.col-cajas-val');
+            if (!valEl) return;
+            if (turnoReloj === 'T2' && dT1 && dT1.disponible && dT1.lineas && dT1.lineas[lin]) {
+              const c1 = Number(dT1.lineas[lin].cajas || 0);
+              const c2 = Number(infoAct.cajas || 0);
+              if (lblEl) lblEl.textContent = '📦 T1 / T2';
+              valEl.innerHTML = `<span class="col-cajas-meta">T1:</span> ${fmt(c1)} · <span style="color:#0284c7;">T2: ${fmt(c2)}</span> <span class="col-cajas-meta">cj</span>`;
+              bar.title = `${lin} · Turno 1 (cierre): ${fmt(c1)} cj · Turno 2 (en curso): ${fmt(c2)} cj`;
+            } else {
+              const cajas = Number(infoAct.cajas || 0);
+              const cajasTkt = Number(infoAct.cajas_tickets != null ? infoAct.cajas_tickets : cajas);
+              const cajasCam = (infoAct.cajas_camara !== null && infoAct.cajas_camara !== undefined) ? Number(infoAct.cajas_camara) : null;
+              const plan = Number(infoAct.plan || 0);
+              const pct = Number(infoAct.cat_pct || 0);
+              if (lblEl) lblEl.textContent = `📦 Cajas ${tRef}`;
+              if (lin === 'L4') {
+                const camPart = (cajasCam !== null) ? ` · <span style="color:#7c3aed;">📷 ${fmt(cajasCam)}</span>` : '';
+                valEl.innerHTML = `🎟️ ${fmt(cajasTkt)}${camPart} <span class="col-cajas-meta">cj</span>`;
+              } else if (plan > 0) {
+                valEl.innerHTML = `${fmt(cajas)} <span class="col-cajas-meta">/ ${fmt(plan)} cj (${pct.toFixed(1)}%)</span>`;
+              } else {
+                valEl.innerHTML = `${fmt(cajas)} <span class="col-cajas-meta">cj</span>`;
+              }
+              bar.title = `${lin} · ${tRef}: ${fmt(cajas)} cajas`;
+            }
+            bar.style.display = 'flex';
+          });
+          return;
+        }
+
+        // Vista filtrada por grupo (T1 o T2 según rotación semanal)
+        const d = window.__dashboardCajasByTurno[turnoVisible];
+        if (!d || !d.disponible || !d.lineas) {
+          // Si cambió a un turno aún no descargado, disparar recarga inmediata
+          if ((turnoVisible === 'T1' || turnoVisible === 'T2') && typeof window.__refreshDashboardCajas === 'function') {
+            window.__refreshDashboardCajas(turnoVisible);
+          }
           bars.forEach((bar) => { bar.style.display = 'none'; });
           return;
         }
 
-        const fmt = (n) => Number(n || 0).toLocaleString('es-VE');
+        const esNoIniciado = d.estado_turno === 'NO_INICIADO';
+        const esFinalizado = d.estado_turno === 'FINALIZADO';
+
         bars.forEach((bar) => {
           const lin = bar.getAttribute('data-cajas-linea');
           const info = d.lineas[lin];
@@ -13683,49 +13732,84 @@
           const lblEl = bar.querySelector('.col-cajas-label');
           const valEl = bar.querySelector('.col-cajas-val');
           if (!valEl) return;
-          if (lblEl) lblEl.textContent = `📦 Cajas ${turnoVisible}`;
+
+          if (esNoIniciado) {
+            if (lblEl) lblEl.textContent = `📦 Cajas ${turnoVisible}`;
+            valEl.innerHTML = `<span class="col-cajas-meta">0 cj · aún no inicia</span>`;
+            bar.title = `${lin} · ${turnoVisible} aún no inicia por horario (0 cajas)`;
+            bar.style.display = 'flex';
+            return;
+          }
+
+          if (lblEl) lblEl.textContent = esFinalizado ? `📦 Cajas ${turnoVisible} (cierre)` : `📦 Cajas ${turnoVisible}`;
           const cajas = Number(info.cajas || 0);
           const cajasTkt = Number(info.cajas_tickets != null ? info.cajas_tickets : cajas);
           const cajasCam = (info.cajas_camara !== null && info.cajas_camara !== undefined) ? Number(info.cajas_camara) : null;
           const plan = Number(info.plan || 0);
           const pct = Number(info.cat_pct || 0);
+          const estadoTxt = esFinalizado ? 'cierre guardado' : 'en curso';
+
           if (lin === 'L4') {
             const camPart = (cajasCam !== null) ? ` · <span style="color:#7c3aed;">📷 ${fmt(cajasCam)}</span>` : '';
             valEl.innerHTML = `🎟️ ${fmt(cajasTkt)}${camPart} <span class="col-cajas-meta">cj</span>`;
-            bar.title = `L4 · ${turnoVisible} en curso: Tickets ${fmt(cajasTkt)} cj${cajasCam !== null ? ` · Cámara ${fmt(cajasCam)} cj` : ''}${plan > 0 ? ` · Meta ${fmt(plan)} cj (${pct.toFixed(1)}%)` : ''}`;
+            bar.title = `L4 · ${turnoVisible} (${estadoTxt}): Tickets ${fmt(cajasTkt)} cj${cajasCam !== null ? ` · Cámara ${fmt(cajasCam)} cj` : ''}${plan > 0 ? ` · Meta ${fmt(plan)} cj (${pct.toFixed(1)}%)` : ''}`;
           } else {
             if (plan > 0) {
               valEl.innerHTML = `${fmt(cajas)} <span class="col-cajas-meta">/ ${fmt(plan)} cj (${pct.toFixed(1)}%)</span>`;
             } else {
               valEl.innerHTML = `${fmt(cajas)} <span class="col-cajas-meta">cj</span>`;
             }
-            bar.title = `${lin} · ${turnoVisible} en curso: ${fmt(cajas)} cajas${plan > 0 ? ` de ${fmt(plan)} (${pct.toFixed(1)}%)` : ''}${info.paletas ? ` · ${fmt(info.paletas)} paletas` : ''}`;
+            bar.title = `${lin} · ${turnoVisible} (${estadoTxt}): ${fmt(cajas)} cajas${plan > 0 ? ` de ${fmt(plan)} (${pct.toFixed(1)}%)` : ''}${info.paletas ? ` · ${fmt(info.paletas)} paletas` : ''}`;
           }
           bar.style.display = 'flex';
         });
       };
 
-      async function refreshDashboardCajas() {
+      async function _fetchTurnoCajas(turnoCode, force = false) {
+        if (turnoCode !== 'T1' && turnoCode !== 'T2') return;
+        const ahora = Date.now();
+        const prev = window.__dashboardCajasByTurno[turnoCode];
+        // Si T1 ya cerró (FINALIZADO), refrescarlo solo cada 45s para ahorrar tráfico; el turno en curso cada 7s
+        const minGap = (prev && prev.estado_turno === 'FINALIZADO' && !force) ? 45000 : 6000;
+        if (!force && prev && (ahora - (window.__dashboardCajasFetchTs[turnoCode] || 0)) < minGap) {
+          return;
+        }
         try {
-          const { turnoVisible, turnoReloj } = _resolverTurnoVisiblePizarra();
-          const turnoQuery = (turnoReloj === 'T1' || turnoReloj === 'T2') ? `?turno=${encodeURIComponent(turnoReloj)}` : '';
-          const r = await fetch(`/api/dashboard/cajas${turnoQuery}`, { credentials: 'same-origin', cache: 'no-store' });
+          window.__dashboardCajasFetchTs[turnoCode] = ahora;
+          const r = await fetch(`/api/dashboard/cajas?turno=${encodeURIComponent(turnoCode)}`, { credentials: 'same-origin', cache: 'no-store' });
           if (!r.ok) return;
           const d = await r.json();
           if (d && d.disponible) {
-            window.__dashboardCajasData = d;
-            window.__aplicarDashboardCajasUI();
+            window.__dashboardCajasByTurno[turnoCode] = d;
           }
         } catch (_) {}
       }
-      setTimeout(refreshDashboardCajas, 600);
+
+      async function refreshDashboardCajas(turnoForzado = null) {
+        const { turnoVisible, turnoReloj } = _resolverTurnoVisiblePizarra();
+        const targets = new Set();
+        if (turnoForzado === 'T1' || turnoForzado === 'T2') {
+          targets.add(turnoForzado);
+        } else {
+          if (turnoVisible === 'T1' || turnoVisible === 'T2') targets.add(turnoVisible);
+          if (turnoReloj === 'T1' || turnoReloj === 'T2') targets.add(turnoReloj);
+          // Si ya estamos en T2 (después de las 2:30 PM), traer también el cierre de T1 para verlo al instante
+          if (turnoReloj === 'T2') targets.add('T1');
+          if (!targets.size) targets.add('T1');
+        }
+        await Promise.all([...targets].map((t) => _fetchTurnoCajas(t, Boolean(turnoForzado))));
+        window.__aplicarDashboardCajasUI();
+      }
+      window.__refreshDashboardCajas = refreshDashboardCajas;
+
+      setTimeout(() => refreshDashboardCajas(), 600);
       setInterval(() => {
         if (!document.hidden) refreshDashboardCajas();
       }, 8000);
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) refreshDashboardCajas();
       });
-      window.addEventListener('focus', refreshDashboardCajas);
+      window.addEventListener('focus', () => refreshDashboardCajas());
     });
   </script>
 </body>
