@@ -3011,6 +3011,9 @@ def api_dashboard_cajas():
                 "fecha": raw.get("fecha") or "",
                 "turno": raw.get("turno") or "",
                 "turno_codigo": raw.get("turno_codigo") or "",
+                "turno_reloj": raw.get("turno_reloj") or "",
+                "en_curso": bool(raw.get("en_curso", False)),
+                "estado_turno": raw.get("estado_turno") or "",
                 "lineas": raw.get("lineas") or {},
                 "total_cajas": int(raw.get("total_cajas") or 0),
             }

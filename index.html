@@ -13636,17 +13636,54 @@
       }
 
       // Sincronización en tiempo real de Cajas actuales por línea (L1-L4) desde Dashboard 4.0
+      // Respeta la rotación semanal de grupos (Grupo A / Grupo B <-> T1 / T2) y la hora real de planta:
+      // solo muestra cajas cuando el grupo/turno visible en la Pizarra es el turno que está corriendo ahora.
       window.__dashboardCajasData = null;
+
+      function _resolverTurnoVisiblePizarra() {
+        const rot = (typeof appState !== 'undefined' && appState && appState.rotacionTurnos) || {};
+        const turnoReloj = rot.turno_actual || '';
+        const grp = (typeof appState !== 'undefined' && appState && appState.groupFilter) || 'ALL';
+        const isRelevoView = document.body && document.body.classList.contains('relevos-view-mode');
+        if (isRelevoView && typeof getActiveRelevoShift === 'function') {
+          const tRel = getActiveRelevoShift();
+          return { turnoVisible: tRel, turnoReloj, grupoVisible: grp };
+        }
+        if (grp && grp !== 'ALL' && (rot[grp] === 'T1' || rot[grp] === 'T2')) {
+          return { turnoVisible: rot[grp], turnoReloj, grupoVisible: grp };
+        }
+        return { turnoVisible: turnoReloj, turnoReloj, grupoVisible: grp };
+      }
+
       window.__aplicarDashboardCajasUI = function () {
         const d = window.__dashboardCajasData;
-        if (!d || !d.disponible || !d.lineas) return;
+        const bars = document.querySelectorAll('[data-cajas-linea]');
+        if (!bars.length) return;
+
+        const { turnoVisible, turnoReloj } = _resolverTurnoVisiblePizarra();
+        const relojRef = turnoReloj || (d && d.turno_reloj) || '';
+        const turnoEnCursoPorRotacion = Boolean(
+          (turnoVisible === 'T1' || turnoVisible === 'T2') &&
+          relojRef === turnoVisible
+        );
+
+        if (!d || !d.disponible || !d.lineas || !d.en_curso || !turnoEnCursoPorRotacion || (d.turno_codigo && d.turno_codigo !== turnoVisible)) {
+          bars.forEach((bar) => { bar.style.display = 'none'; });
+          return;
+        }
+
         const fmt = (n) => Number(n || 0).toLocaleString('es-VE');
-        document.querySelectorAll('[data-cajas-linea]').forEach((bar) => {
+        bars.forEach((bar) => {
           const lin = bar.getAttribute('data-cajas-linea');
           const info = d.lineas[lin];
-          if (!info) return;
+          if (!info) {
+            bar.style.display = 'none';
+            return;
+          }
+          const lblEl = bar.querySelector('.col-cajas-label');
           const valEl = bar.querySelector('.col-cajas-val');
           if (!valEl) return;
+          if (lblEl) lblEl.textContent = `📦 Cajas ${turnoVisible}`;
           const cajas = Number(info.cajas || 0);
           const plan = Number(info.plan || 0);
           const pct = Number(info.cat_pct || 0);
@@ -13656,14 +13693,16 @@
           } else {
             valEl.innerHTML = `${fmt(cajas)} <span class="col-cajas-meta">cj${camTag}</span>`;
           }
-          bar.title = `${lin} · ${d.turno || 'Turno actual'}: ${fmt(cajas)} cajas${plan > 0 ? ` de ${fmt(plan)} (${pct.toFixed(1)}%)` : ''}${info.paletas ? ` · ${fmt(info.paletas)} paletas` : ''}`;
+          bar.title = `${lin} · ${turnoVisible} en curso: ${fmt(cajas)} cajas${plan > 0 ? ` de ${fmt(plan)} (${pct.toFixed(1)}%)` : ''}${info.paletas ? ` · ${fmt(info.paletas)} paletas` : ''}`;
           bar.style.display = 'flex';
         });
       };
 
       async function refreshDashboardCajas() {
         try {
-          const r = await fetch('/api/dashboard/cajas', { credentials: 'same-origin', cache: 'no-store' });
+          const { turnoVisible, turnoReloj } = _resolverTurnoVisiblePizarra();
+          const turnoQuery = (turnoReloj === 'T1' || turnoReloj === 'T2') ? `?turno=${encodeURIComponent(turnoReloj)}` : '';
+          const r = await fetch(`/api/dashboard/cajas${turnoQuery}`, { credentials: 'same-origin', cache: 'no-store' });
           if (!r.ok) return;
           const d = await r.json();
           if (d && d.disponible) {
