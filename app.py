@@ -2926,6 +2926,7 @@ def api_contadores_lineas():
     tablero = base_payload.get("tablero") or {}
     rot = base_payload.get("rotacion_turnos") or {}
     max_col = base_payload.get("max_por_columna") or MAX_POR_COLUMNA
+    slots_def = base_payload.get("slots_definicion") or SLOTS_DEFINICION
 
     turno_req = (request.args.get("turno") or "").strip().upper()
     if turno_req in ("T1", "1", "TURNO 1", "MAÑANA"):
@@ -2948,7 +2949,12 @@ def api_contadores_lineas():
             ]
         else:
             filtrados = [o for o in ops if not o.get("inactivo")]
-        total_slots = int(total_override if total_override is not None else max_col.get(col_name, 0))
+        if total_override is not None:
+            total_slots = int(total_override)
+        else:
+            col_slots = slots_def.get(col_name) or []
+            obligatorios = [s for s in col_slots if not s.get("optional")]
+            total_slots = len(obligatorios) if obligatorios else int(max_col.get(col_name, 0))
         return {"ocupados": len(filtrados), "total": total_slots}
 
     lineas_out = {lin: _contar_col(lin) for lin in ("L1", "L2", "L3", "L4")}
