@@ -181,7 +181,7 @@ PERMISOS = [
     ("POST", r"^/api/auth/passkeys/register/(options|verify)$", ROLES_PASSKEY),
     ("DELETE", r"^/api/auth/passkeys/.+$", ROLES_PASSKEY),
     ("POST", r"^/api/auth/cambiar-clave$", ROLES_PASSKEY),
-    ("GET", r"^/api/(tablero|operadores|historial)(/.*)?$", ROLES_PIZARRA_LECTURA),
+    ("GET", r"^/api/(tablero|operadores|historial|incidencias_personal)(/.*)?$", ROLES_PIZARRA_LECTURA),
     ("GET", r"^/api/cuaderno/exportar$", ROLES_CUADERNO_ADMIN),
     ("POST", r"^/api/cuaderno/importar$", ROLES_CUADERNO_ADMIN),
     ("GET", r"^/api/cuaderno/mi-firma$", ROLES_CUADERNO_ADMIN),
@@ -205,7 +205,7 @@ PERMISOS = [
 PERMISOS = [(m, re.compile(rx), roles) for m, rx, roles in PERMISOS]
 
 _RUTAS_AUDITABLES = re.compile(
-    r"^/api/(asignaciones/|operadores|usuarios|cuaderno/|importar/aplicar|tablero/(limpiar_lineas|reset|vaciar))"
+    r"^/api/(asignaciones/|operadores|usuarios|cuaderno/|importar/aplicar|tablero/(limpiar_lineas|reset|vaciar)|incidencias_personal)"
 )
 
 _RUTAS_PUBLICAS = {
@@ -219,6 +219,7 @@ _RUTAS_PUBLICAS = {
     "/privacidad",
     "/cookies",
     "/api/contadores_lineas",
+    "/api/incidencias_personal/resumen_publico",
 }
 
 _lock = threading.Lock()

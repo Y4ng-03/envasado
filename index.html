@@ -4210,6 +4210,227 @@
     @media (max-width: 820px) {
       .cal-layout { grid-template-columns: 1fr; }
     }
+
+    /* ===== Bitácora Histórica de Incidencias de Personal, Relevos y Cajas Perdidas ===== */
+    .inc-modal-panel {
+      width: 100%;
+      max-width: 960px;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding: 0;
+    }
+    .inc-modal-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--hairline);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--surface-alt);
+      flex-shrink: 0;
+    }
+    .inc-tabs {
+      display: flex;
+      gap: 6px;
+      padding: 10px 18px 0;
+      border-bottom: 1px solid var(--hairline);
+      background: var(--surface);
+      flex-shrink: 0;
+    }
+    .inc-tab-btn {
+      border: none;
+      background: transparent;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--mid-gray);
+      border-bottom: 2px solid transparent;
+      cursor: pointer;
+      border-radius: 8px 8px 0 0;
+      transition: all 0.15s ease;
+    }
+    .inc-tab-btn.is-active {
+      color: var(--polar-navy);
+      border-bottom-color: var(--polar-cyan);
+      background: rgba(0, 159, 227, 0.06);
+    }
+    .inc-modal-body {
+      padding: 16px 18px 20px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      flex: 1 1 auto;
+    }
+    .inc-form-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .inc-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .inc-field.span-2 { grid-column: span 2; }
+    .inc-field.span-3 { grid-column: 1 / -1; }
+    .inc-field label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--mid-gray);
+    }
+    .inc-field input,
+    .inc-field select,
+    .inc-field textarea {
+      width: 100%;
+      box-sizing: border-box;
+      border: 1px solid var(--hairline);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 14px;
+      background: var(--surface);
+      color: var(--ink);
+      font-family: inherit;
+    }
+    .inc-quick-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .inc-chip {
+      border: 1px solid var(--hairline);
+      background: var(--surface-alt);
+      color: var(--polar-navy);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .inc-chip:hover {
+      border-color: var(--polar-cyan);
+      background: rgba(0, 159, 227, 0.1);
+    }
+    .inc-range-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .inc-range-pill {
+      border: 1px solid var(--hairline);
+      background: var(--surface-alt);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .inc-range-pill.is-active {
+      background: var(--polar-navy);
+      color: #ffffff;
+      border-color: var(--polar-navy);
+    }
+    .inc-filters-row {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .inc-filters-row input,
+    .inc-filters-row select {
+      width: 100%;
+      box-sizing: border-box;
+      border: 1px solid var(--hairline);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 13px;
+      background: var(--surface);
+      color: var(--ink);
+    }
+    .inc-kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .inc-kpi-card {
+      border: 1px solid var(--hairline);
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: var(--surface-alt);
+    }
+    .inc-kpi-label {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--mid-gray);
+      letter-spacing: 0.03em;
+    }
+    .inc-kpi-val {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--polar-navy);
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+    .inc-kpi-sub {
+      font-size: 11px;
+      color: var(--mid-gray);
+      margin-top: 2px;
+    }
+    .inc-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .inc-item {
+      border: 1px solid var(--hairline);
+      border-left: 4px solid var(--polar-cyan);
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .inc-item.is-no-just { border-left-color: #ef4444; }
+    .inc-item.is-just { border-left-color: #10b981; }
+    .inc-item.is-pend { border-left-color: #f59e0b; }
+    .inc-item-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .inc-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .inc-badge-linea { background: #e0f2fe; color: #0369a1; }
+    .inc-badge-no-just { background: #fee2e2; color: #b91c1c; }
+    .inc-badge-just { background: #dcfce7; color: #15803d; }
+    .inc-badge-pend { background: #fef3c7; color: #b45309; }
+    .inc-badge-na { background: #f1f5f9; color: #475569; }
+    .inc-badge-cajas { background: #fff1f2; color: #be123c; font-variant-numeric: tabular-nums; }
+    @media (max-width: 720px) {
+      .inc-modal-panel { max-height: 94vh; border-radius: 14px; }
+      .inc-form-grid { grid-template-columns: 1fr; }
+      .inc-field.span-2, .inc-field.span-3 { grid-column: 1 / -1; }
+      .inc-field input, .inc-field select, .inc-field textarea { font-size: 16px; }
+      .inc-filters-row { grid-template-columns: 1fr 1fr; }
+      .inc-kpi-grid { grid-template-columns: 1fr 1fr; }
+    }
   </style>
 </head>
 <body>
@@ -4272,6 +4493,12 @@
             <span id="cuaderno-pending-badge" class="hidden" style="background:#f59e0b;color:#ffffff;font-size:10px;font-weight:800;padding:1px 5px;border-radius:999px;line-height:1.2;margin-left:2px;">0</span>
           </a>
 
+          <button id="btn-open-incidencias" type="button" class="btn-action kiosk-hide desktop-nav-item" title="Bitácora Histórica de Incidencias de Personal, Relevos y Cajas Perdidas" style="position:relative;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span>Incidencias</span>
+            <span id="incidencias-hoy-badge" class="hidden" style="background:#ef4444;color:#ffffff;font-size:10px;font-weight:800;padding:1px 5px;border-radius:999px;line-height:1.2;margin-left:2px;">0</span>
+          </button>
+
           <button id="btn-exit-kiosk" type="button" class="btn-action hidden" title="Salir de Modo TV">
             <span>Salir Modo TV</span>
           </button>
@@ -4290,6 +4517,9 @@
                 <a href="/cuaderno" data-icon="▤" class="topbar-more-item" style="text-decoration:none;">
                   <span>Cuaderno Digital Envases (FO003)</span>
                 </a>
+                <button id="btn-more-incidencias" type="button" data-icon="📋" class="topbar-more-item">
+                  <span>Incidencias de Personal / Relevos</span>
+                </button>
                 <button id="btn-kiosk" type="button" data-icon="▣" class="topbar-more-item">
                   <span id="kiosk-btn-label">Modo TV</span>
                 </button>
@@ -4521,6 +4751,9 @@
         <a href="/cuaderno" class="mobile-drawer-item is-cyan" style="text-decoration:none;">
           <span>📋 Cuaderno de Envases (FO003)</span>
         </a>
+        <button type="button" data-proxy-btn="btn-open-incidencias" class="mobile-drawer-item">
+          <span>📝 Incidencias / Histórico Relevos</span>
+        </button>
         <button type="button" data-proxy-btn="btn-open-import" class="mobile-drawer-item">
           <span>Excel (Importar / Plantilla)</span>
         </button>
@@ -5356,6 +5589,201 @@
         <button id="btn-confirm-reset" type="button" class="btn-action btn-polar-navy" style="width:100%;height:40px;">Restaurar Nómina del Último Excel</button>
         <button id="btn-confirm-vaciar" type="button" class="btn-action btn-destructive" style="width:100%;height:40px;">Eliminar Todo el Registro</button>
         <button id="btn-cancel-reset" type="button" class="btn-action" style="width:100%;height:40px;">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Bitácora Histórica de Incidencias de Personal, Relevos y Cajas Perdidas -->
+  <div id="modal-incidencias-personal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-inc-title">
+    <div class="modal-panel inc-modal-panel">
+      <div class="inc-modal-header">
+        <div>
+          <h2 id="modal-inc-title" style="font-size:16px;font-weight:800;margin:0;color:var(--polar-navy);">📋 Bitácora Histórica de Personal, Relevos y Cajas Perdidas</h2>
+          <p style="font-size:11.5px;color:var(--mid-gray);margin:2px 0 0;">Registro permanente multi-mes: ausencias, líneas sin relevo, fallas externas e impacto en cajas.</p>
+        </div>
+        <button id="btn-close-incidencias" type="button" class="btn-action" style="padding:4px 10px;" aria-label="Cerrar bitácora">✕</button>
+      </div>
+
+      <div class="inc-tabs" role="tablist" aria-label="Secciones de bitácora">
+        <button id="inc-tab-historico" type="button" role="tab" aria-selected="true" class="inc-tab-btn is-active" data-inc-tab="historico">📅 Histórico y Consolidado</button>
+        <button id="inc-tab-registrar" type="button" role="tab" aria-selected="false" class="inc-tab-btn" data-inc-tab="registrar">➕ Registrar Incidencia</button>
+      </div>
+
+      <div class="inc-modal-body">
+        <!-- TAB 1: HISTÓRICO MULTI-MES -->
+        <div id="inc-pane-historico">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+            <div class="inc-range-pills" id="inc-range-pills" style="margin-bottom:0;">
+              <button type="button" class="inc-range-pill" data-inc-range="hoy">Hoy</button>
+              <button type="button" class="inc-range-pill" data-inc-range="7d">7 días</button>
+              <button type="button" class="inc-range-pill is-active" data-inc-range="30d">30 días</button>
+              <button type="button" class="inc-range-pill" data-inc-range="90d">3 meses</button>
+              <button type="button" class="inc-range-pill" data-inc-range="todo">Todo</button>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button id="btn-inc-go-new" type="button" class="btn-action btn-polar-cyan" style="height:32px;font-size:12px;">➕ Nueva Incidencia</button>
+              <a id="btn-inc-export-xlsx" href="/api/incidencias_personal/exportar" class="btn-action" style="height:32px;font-size:12px;text-decoration:none;display:inline-flex;align-items:center;gap:4px;">📥 Exportar Excel</a>
+            </div>
+          </div>
+
+          <div class="inc-filters-row">
+            <div>
+              <label for="inc-flt-desde" class="visually-hidden">Desde</label>
+              <input id="inc-flt-desde" type="date" title="Fecha desde" />
+            </div>
+            <div>
+              <label for="inc-flt-hasta" class="visually-hidden">Hasta</label>
+              <input id="inc-flt-hasta" type="date" title="Fecha hasta" />
+            </div>
+            <div>
+              <label for="inc-flt-linea" class="visually-hidden">Línea</label>
+              <select id="inc-flt-linea" title="Filtrar por línea">
+                <option value="">Todas las líneas</option>
+                <option value="L1">Línea 1 (355ml)</option>
+                <option value="L2">Línea 2 (600ml/1.5L)</option>
+                <option value="L3">Línea 3 (5L)</option>
+                <option value="L4">Línea 4 (Sparkling)</option>
+                <option value="RELEVO">Relevo</option>
+                <option value="PLANTA">Planta General</option>
+              </select>
+            </div>
+            <div>
+              <label for="inc-flt-just" class="visually-hidden">Justificación</label>
+              <select id="inc-flt-just" title="Filtrar por justificación">
+                <option value="">Todas las justificaciones</option>
+                <option value="NO_JUSTIFICADO">No justificado</option>
+                <option value="JUSTIFICADO">Justificado</option>
+                <option value="PENDIENTE">Pendiente soporte</option>
+                <option value="NO_APLICA">No aplica (externo)</option>
+              </select>
+            </div>
+            <div>
+              <label for="inc-flt-q" class="visually-hidden">Buscar texto</label>
+              <input id="inc-flt-q" type="search" placeholder="Buscar nombre o motivo..." />
+            </div>
+          </div>
+
+          <div class="inc-kpi-grid">
+            <div class="inc-kpi-card">
+              <div class="inc-kpi-label">Incidencias</div>
+              <div id="inc-kpi-eventos" class="inc-kpi-val">0</div>
+              <div id="inc-kpi-rango-lbl" class="inc-kpi-sub">Últimos 30 días</div>
+            </div>
+            <div class="inc-kpi-card">
+              <div class="inc-kpi-label">Tiempo Perdido</div>
+              <div id="inc-kpi-minutos" class="inc-kpi-val">0 min</div>
+              <div id="inc-kpi-horas" class="inc-kpi-sub">0.0 horas</div>
+            </div>
+            <div class="inc-kpi-card" style="border-color:#fecdd3;background:#fff1f2;">
+              <div class="inc-kpi-label" style="color:#be123c;">Cajas Perdidas</div>
+              <div id="inc-kpi-cajas" class="inc-kpi-val" style="color:#be123c;">0 cj</div>
+              <div id="inc-kpi-por-linea" class="inc-kpi-sub">Sin impacto registrado</div>
+            </div>
+            <div class="inc-kpi-card">
+              <div class="inc-kpi-label">Injustificados</div>
+              <div id="inc-kpi-injust" class="inc-kpi-val" style="color:#b91c1c;">0</div>
+              <div class="inc-kpi-sub">Faltas sin soporte</div>
+            </div>
+          </div>
+
+          <div id="inc-list-container" class="inc-list">
+            <div style="padding:24px;text-align:center;color:var(--mid-gray);font-size:13px;">Cargando histórico...</div>
+          </div>
+        </div>
+
+        <!-- TAB 2: REGISTRAR NUEVA INCIDENCIA -->
+        <div id="inc-pane-registrar" class="hidden">
+          <form id="form-incidencia-personal" class="inc-form-grid">
+            <div class="inc-field">
+              <label for="inc-fecha">Fecha</label>
+              <input id="inc-fecha" type="date" required />
+            </div>
+            <div class="inc-field">
+              <label for="inc-turno">Turno</label>
+              <select id="inc-turno">
+                <option value="T1">Turno 1 (6:30 AM – 2:30 PM)</option>
+                <option value="T2">Turno 2 (2:30 PM – 10:30 PM)</option>
+                <option value="T3">Turno 3 (10:30 PM – 6:30 AM)</option>
+              </select>
+            </div>
+            <div class="inc-field">
+              <label for="inc-linea">Línea afectada</label>
+              <select id="inc-linea">
+                <option value="L1">Línea 1 (355ml · 13.75 cj/min)</option>
+                <option value="L2">Línea 2 (600ml/1.5L · 18.41 cj/min)</option>
+                <option value="L3">Línea 3 (5L · 14.00 cj/min)</option>
+                <option value="L4">Línea 4 (Sparkling · 18.00 cj/min)</option>
+                <option value="RELEVO">Equipo de Relevo</option>
+                <option value="PLANTA">Planta General</option>
+              </select>
+            </div>
+
+            <div class="inc-field">
+              <label for="inc-tipo">Categoría</label>
+              <select id="inc-tipo">
+                <option value="NO_RELEVO">No se relevó la línea</option>
+                <option value="AUSENTISMO">Ausentismo de personal</option>
+                <option value="FALTA_PERSONAL">Falta de personal / incompleto</option>
+                <option value="SERVICIO_EXTERNO">Falla eléctrica / servicio externo</option>
+                <option value="OTRO">Otro / emergencia</option>
+              </select>
+            </div>
+            <div class="inc-field">
+              <label for="inc-colaborador">Colaborador (opcional)</label>
+              <input id="inc-colaborador" type="text" list="inc-operadores-datalist" maxlength="120" placeholder="Ej. Juan Pérez (quien faltó)" autocomplete="off" />
+              <datalist id="inc-operadores-datalist"></datalist>
+            </div>
+            <div class="inc-field">
+              <label for="inc-justificado">¿Justificado?</label>
+              <select id="inc-justificado">
+                <option value="NO_JUSTIFICADO">No justificado</option>
+                <option value="JUSTIFICADO">Justificado (reposo/permiso)</option>
+                <option value="PENDIENTE">Pendiente de soporte</option>
+                <option value="NO_APLICA">No aplica (falla externa)</option>
+              </select>
+            </div>
+
+            <div class="inc-field span-3">
+              <label for="inc-motivo">Motivo principal</label>
+              <input id="inc-motivo" type="text" maxlength="160" required placeholder="Ej. No se relevó L1 por falta de personal en relevo" />
+              <div class="inc-quick-chips" id="inc-quick-chips">
+                <button type="button" class="inc-chip" data-motivo="No se relevó por falta de personal" data-tipo="NO_RELEVO">Sin relevo · falta personal</button>
+                <button type="button" class="inc-chip" data-motivo="Ausencia injustificada de operador" data-tipo="AUSENTISMO" data-just="NO_JUSTIFICADO">Ausencia injustificada</button>
+                <button type="button" class="inc-chip" data-motivo="Reposo médico / permiso justificado" data-tipo="AUSENTISMO" data-just="JUSTIFICADO">Reposo / permiso</button>
+                <button type="button" class="inc-chip" data-motivo="Falla eléctrica / corte de luz en planta" data-tipo="SERVICIO_EXTERNO" data-just="NO_APLICA">Se fue la luz</button>
+                <button type="button" class="inc-chip" data-motivo="Emergencia familiar / duelo" data-tipo="AUSENTISMO" data-just="JUSTIFICADO">Emergencia familiar</button>
+              </div>
+            </div>
+
+            <div class="inc-field">
+              <label for="inc-minutos">Minutos sin relevar / parados</label>
+              <input id="inc-minutos" type="number" min="0" max="1440" step="1" placeholder="Ej. 30, 120, 480" />
+            </div>
+            <div class="inc-field">
+              <label for="inc-cajas">Cajas perdidas (auto-calculado o exacto)</label>
+              <input id="inc-cajas" type="number" min="0" max="100000" step="1" placeholder="Se calcula por velocidad de línea" />
+            </div>
+            <div class="inc-field">
+              <label for="inc-grupo">Grupo (opcional)</label>
+              <select id="inc-grupo">
+                <option value="">Auto (grupo activo)</option>
+                <option value="Grupo A">Grupo A</option>
+                <option value="Grupo B">Grupo B</option>
+                <option value="Grupo C">Grupo C</option>
+              </select>
+            </div>
+
+            <div class="inc-field span-3">
+              <label for="inc-detalle">Observaciones / respaldo para consolidación</label>
+              <textarea id="inc-detalle" rows="3" maxlength="1200" placeholder="Detalla qué ocurrió, quién cubrió o por qué quedaron cajas sin producir..."></textarea>
+            </div>
+
+            <div class="inc-field span-3" style="flex-direction:row;justify-content:flex-end;gap:8px;margin-top:4px;">
+              <button id="btn-inc-cancel-form" type="button" class="btn-action" style="height:38px;">Cancelar</button>
+              <button id="btn-inc-submit" type="submit" class="btn-action btn-polar-cyan" style="height:38px;font-weight:800;">💾 Guardar en Bitácora Permanente</button>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
   </div>
@@ -13834,6 +14262,398 @@
         if (!document.hidden) refreshDashboardCajas();
       });
       window.addEventListener('focus', () => refreshDashboardCajas());
+
+      // =========================================================================
+      // BITÁCORA HISTÓRICA PERMANENTE DE PERSONAL, RELEVOS Y CAJAS PERDIDAS
+      // =========================================================================
+      (function initBitacoraIncidencias() {
+        const modal = document.getElementById('modal-incidencias-personal');
+        const btnOpen = document.getElementById('btn-open-incidencias');
+        const btnMore = document.getElementById('btn-more-incidencias');
+        const btnClose = document.getElementById('btn-close-incidencias');
+        const btnGoNew = document.getElementById('btn-inc-go-new');
+        const btnCancelForm = document.getElementById('btn-inc-cancel-form');
+        const tabHist = document.getElementById('inc-tab-historico');
+        const tabReg = document.getElementById('inc-tab-registrar');
+        const paneHist = document.getElementById('inc-pane-historico');
+        const paneReg = document.getElementById('inc-pane-registrar');
+        const form = document.getElementById('form-incidencia-personal');
+        const listEl = document.getElementById('inc-list-container');
+        const exportLink = document.getElementById('btn-inc-export-xlsx');
+        const badgeHoy = document.getElementById('incidencias-hoy-badge');
+        if (!modal || !form) return;
+
+        const VEL_OFICIAL = { L1: 13.75, L2: 18.41, L3: 14.0, L4: 18.0 };
+        const JUST_META = {
+          NO_JUSTIFICADO: { label: 'No justificado', cls: 'inc-badge-no-just', itemCls: 'is-no-just' },
+          JUSTIFICADO: { label: 'Justificado', cls: 'inc-badge-just', itemCls: 'is-just' },
+          PENDIENTE: { label: 'Pendiente soporte', cls: 'inc-badge-pend', itemCls: 'is-pend' },
+          NO_APLICA: { label: 'No aplica', cls: 'inc-badge-na', itemCls: '' },
+        };
+        const TIPO_LABELS = {
+          NO_RELEVO: 'Sin relevo',
+          AUSENTISMO: 'Ausentismo',
+          FALTA_PERSONAL: 'Falta personal',
+          SERVICIO_EXTERNO: 'Servicio externo',
+          OTRO: 'Otro',
+        };
+
+        let activeRange = '30d';
+        let cajasManualTouched = false;
+        let searchTimer = null;
+
+        function fmtYmdCaracas(offsetDays = 0) {
+          const d = new Date(Date.now() + offsetDays * 86400000);
+          try {
+            const parts = new Intl.DateTimeFormat('en-CA', {
+              timeZone: 'America/Caracas',
+              year: 'numeric',
+              month: '2-digit',
+              day: '2-digit',
+            }).formatToParts(d);
+            const map = {};
+            parts.forEach((p) => { map[p.type] = p.value; });
+            return `${map.year}-${map.month}-${map.day}`;
+          } catch (_) {
+            return d.toISOString().slice(0, 10);
+          }
+        }
+
+        function detectarTurnoActual() {
+          try {
+            const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Caracas', hour: '2-digit', hour12: false }).format(new Date()));
+            const m = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Caracas', minute: '2-digit' }).format(new Date()));
+            const mins = h * 60 + m;
+            if (mins >= 390 && mins < 870) return 'T1';
+            if (mins >= 870 && mins < 1350) return 'T2';
+            return 'T3';
+          } catch (_) {
+            return 'T1';
+          }
+        }
+
+        function puedeEscribirIncidencias() {
+          if (typeof appState !== 'undefined' && appState.isReadOnly) return false;
+          if (typeof canManageLines === 'function') return canManageLines();
+          return true;
+        }
+
+        function switchTab(tabName) {
+          const canWrite = puedeEscribirIncidencias();
+          if (tabName === 'registrar' && !canWrite) tabName = 'historico';
+          const isReg = tabName === 'registrar';
+          tabHist.classList.toggle('is-active', !isReg);
+          tabReg.classList.toggle('is-active', isReg);
+          tabHist.setAttribute('aria-selected', String(!isReg));
+          tabReg.setAttribute('aria-selected', String(isReg));
+          paneHist.classList.toggle('hidden', isReg);
+          paneReg.classList.toggle('hidden', !isReg);
+          if (isReg) {
+            poblarDatalistOperadores();
+          }
+        }
+
+        function poblarDatalistOperadores() {
+          const dl = document.getElementById('inc-operadores-datalist');
+          if (!dl || typeof getAllOperadores !== 'function') return;
+          const names = Array.from(new Set(getAllOperadores().map((o) => String(o.nombre || '').trim()).filter(Boolean))).sort();
+          dl.innerHTML = names.map((n) => `<option value="${escapeHtml(n)}"></option>`).join('');
+        }
+
+        function aplicarRango(rangeKey) {
+          activeRange = rangeKey;
+          const hoy = fmtYmdCaracas(0);
+          const desdeEl = document.getElementById('inc-flt-desde');
+          const hastaEl = document.getElementById('inc-flt-hasta');
+          const lblEl = document.getElementById('inc-kpi-rango-lbl');
+          if (rangeKey === 'hoy') {
+            desdeEl.value = hoy;
+            hastaEl.value = hoy;
+            if (lblEl) lblEl.textContent = 'Hoy';
+          } else if (rangeKey === '7d') {
+            desdeEl.value = fmtYmdCaracas(-6);
+            hastaEl.value = hoy;
+            if (lblEl) lblEl.textContent = 'Últimos 7 días';
+          } else if (rangeKey === '30d') {
+            desdeEl.value = fmtYmdCaracas(-29);
+            hastaEl.value = hoy;
+            if (lblEl) lblEl.textContent = 'Últimos 30 días';
+          } else if (rangeKey === '90d') {
+            desdeEl.value = fmtYmdCaracas(-89);
+            hastaEl.value = hoy;
+            if (lblEl) lblEl.textContent = 'Últimos 3 meses';
+          } else {
+            desdeEl.value = '';
+            hastaEl.value = '';
+            if (lblEl) lblEl.textContent = 'Todo el histórico';
+          }
+          document.querySelectorAll('#inc-range-pills .inc-range-pill').forEach((btn) => {
+            btn.classList.toggle('is-active', btn.getAttribute('data-inc-range') === rangeKey);
+          });
+          cargarHistoricoIncidencias();
+        }
+
+        function buildFilterQuery() {
+          const qs = new URLSearchParams();
+          const desde = document.getElementById('inc-flt-desde')?.value || '';
+          const hasta = document.getElementById('inc-flt-hasta')?.value || '';
+          const linea = document.getElementById('inc-flt-linea')?.value || '';
+          const just = document.getElementById('inc-flt-just')?.value || '';
+          const q = (document.getElementById('inc-flt-q')?.value || '').trim();
+          if (desde) qs.set('desde', desde);
+          if (hasta) qs.set('hasta', hasta);
+          if (linea) qs.set('linea', linea);
+          if (just) qs.set('justificado', just);
+          if (q) qs.set('q', q);
+          return qs.toString();
+        }
+
+        async function cargarHistoricoIncidencias() {
+          const query = buildFilterQuery();
+          if (exportLink) {
+            exportLink.href = `/api/incidencias_personal/exportar${query ? '?' + query : ''}`;
+          }
+          if (listEl) {
+            listEl.innerHTML = '<div style="padding:20px;text-align:center;color:var(--mid-gray);font-size:13px;">Consultando bitácora...</div>';
+          }
+          try {
+            const res = await apiRequest(`/api/incidencias_personal${query ? '?' + query : ''}`);
+            const tot = res.totales || {};
+            const items = res.items || [];
+            const fmtNum = (n) => Number(n || 0).toLocaleString('es-VE');
+
+            const evEl = document.getElementById('inc-kpi-eventos');
+            const minEl = document.getElementById('inc-kpi-minutos');
+            const hrsEl = document.getElementById('inc-kpi-horas');
+            const cajEl = document.getElementById('inc-kpi-cajas');
+            const porLinEl = document.getElementById('inc-kpi-por-linea');
+            const injEl = document.getElementById('inc-kpi-injust');
+
+            if (evEl) evEl.textContent = fmtNum(tot.eventos);
+            if (minEl) minEl.textContent = `${fmtNum(tot.minutos_perdidos)} min`;
+            if (hrsEl) hrsEl.textContent = `${((Number(tot.minutos_perdidos) || 0) / 60).toFixed(1)} horas`;
+            if (cajEl) cajEl.textContent = `${fmtNum(tot.cajas_perdidas)} cj`;
+            if (injEl) injEl.textContent = fmtNum(tot.injustificados);
+            if (porLinEl) {
+              const pl = tot.por_linea || {};
+              const parts = ['L1', 'L2', 'L3', 'L4', 'RELEVO', 'PLANTA']
+                .filter((k) => Number(pl[k] || 0) > 0)
+                .map((k) => `${k}: ${fmtNum(pl[k])}`);
+              porLinEl.textContent = parts.length ? parts.join(' · ') : 'Sin cajas perdidas en el rango';
+            }
+
+            if (!items.length) {
+              listEl.innerHTML = '<div style="padding:26px;text-align:center;color:var(--mid-gray);font-size:13px;border:1px dashed var(--hairline);border-radius:10px;">No hay incidencias registradas en este rango. Usa <strong>➕ Nueva Incidencia</strong> para documentar relevos no hechos, ausencias o cajas perdidas.</div>';
+              return;
+            }
+
+            const canDel = puedeEscribirIncidencias();
+            listEl.innerHTML = items.map((it) => {
+              const jm = JUST_META[it.justificado] || JUST_META.NO_APLICA;
+              const tipoLbl = TIPO_LABELS[it.tipo] || it.tipo || 'Incidencia';
+              const minTxt = Number(it.minutos_perdidos || 0) > 0 ? `${fmtNum(it.minutos_perdidos)} min` : '';
+              const cajTxt = Number(it.cajas_perdidas || 0) > 0 ? `-${fmtNum(it.cajas_perdidas)} cj` : '';
+              const impactoHtml = (minTxt || cajTxt)
+                ? `<span class="inc-badge inc-badge-cajas">${escapeHtml([minTxt, cajTxt].filter(Boolean).join(' · '))}</span>`
+                : '';
+              const colabHtml = it.colaborador
+                ? `<span style="font-size:12px;font-weight:700;color:var(--polar-navy);">👤 ${escapeHtml(it.colaborador)}</span>`
+                : '';
+              const detHtml = it.detalle
+                ? `<div style="font-size:12px;color:var(--mid-gray);line-height:1.4;white-space:pre-wrap;">${escapeHtml(it.detalle)}</div>`
+                : '';
+              const delBtn = canDel
+                ? `<button type="button" class="btn-action btn-inc-del" data-inc-id="${Number(it.id)}" style="padding:2px 8px;font-size:11px;color:#b91c1c;border-color:#fecaca;">Eliminar</button>`
+                : '';
+              return `
+                <div class="inc-item ${jm.itemCls}">
+                  <div class="inc-item-top">
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+                      <strong style="font-size:12.5px;color:var(--polar-navy);font-variant-numeric:tabular-nums;">${escapeHtml(it.fecha)}</strong>
+                      <span class="inc-badge inc-badge-linea">${escapeHtml(it.linea)} · ${escapeHtml(it.turno)}</span>
+                      <span class="inc-badge ${jm.cls}">${escapeHtml(jm.label)}</span>
+                      <span style="font-size:11px;color:var(--mid-gray);font-weight:600;">${escapeHtml(tipoLbl)}</span>
+                      ${impactoHtml}
+                    </div>
+                    ${delBtn}
+                  </div>
+                  <div style="font-size:13.5px;font-weight:700;color:var(--ink);">${escapeHtml(it.motivo)}</div>
+                  ${colabHtml}
+                  ${detHtml}
+                  <div style="font-size:10.5px;color:var(--mid-gray);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+                    <span>Registrado por: ${escapeHtml(it.registrado_por || 'Supervisor')}${it.grupo ? ' · ' + escapeHtml(it.grupo) : ''}</span>
+                    <span>#${Number(it.id)}</span>
+                  </div>
+                </div>
+              `;
+            }).join('');
+          } catch (err) {
+            if (listEl) {
+              listEl.innerHTML = `<div style="padding:18px;text-align:center;color:#b91c1c;font-size:13px;">Error al consultar histórico: ${escapeHtml(err.message || 'desconocido')}</div>`;
+            }
+          }
+        }
+
+        function recalcularCajasEstimadas() {
+          if (cajasManualTouched) return;
+          const lin = document.getElementById('inc-linea')?.value || '';
+          const mins = Number(document.getElementById('inc-minutos')?.value || 0);
+          const cajEl = document.getElementById('inc-cajas');
+          const vel = VEL_OFICIAL[lin] || 0;
+          if (cajEl && mins > 0 && vel > 0) {
+            cajEl.value = String(Math.round(mins * vel));
+          } else if (cajEl && (!mins || !vel)) {
+            cajEl.value = '';
+          }
+        }
+
+        function abrirModalIncidencias(initialTab = 'historico') {
+          const canWrite = puedeEscribirIncidencias();
+          tabReg.classList.toggle('hidden', !canWrite);
+          if (btnGoNew) btnGoNew.classList.toggle('hidden', !canWrite);
+          const fechaEl = document.getElementById('inc-fecha');
+          const turnoEl = document.getElementById('inc-turno');
+          if (fechaEl && !fechaEl.value) fechaEl.value = fmtYmdCaracas(0);
+          if (turnoEl) turnoEl.value = detectarTurnoActual();
+          modal.classList.remove('hidden');
+          switchTab(initialTab);
+          aplicarRango(activeRange);
+        }
+
+        function cerrarModalIncidencias() {
+          modal.classList.add('hidden');
+        }
+
+        async function refrescarBadgeHoy() {
+          if (!badgeHoy) return;
+          try {
+            const r = await fetch('/api/incidencias_personal/resumen_publico', { cache: 'no-store' });
+            if (!r.ok) return;
+            const d = await r.json();
+            const ev = Number(d?.hoy?.eventos || 0);
+            if (ev > 0) {
+              badgeHoy.textContent = String(ev);
+              badgeHoy.classList.remove('hidden');
+            } else {
+              badgeHoy.classList.add('hidden');
+            }
+          } catch (_) {}
+        }
+
+        if (btnOpen) btnOpen.addEventListener('click', () => abrirModalIncidencias('historico'));
+        if (btnMore) btnMore.addEventListener('click', () => {
+          const pm = document.getElementById('topbar-more-menu');
+          if (pm && typeof pm.hidePopover === 'function') { try { pm.hidePopover(); } catch (_) {} }
+          abrirModalIncidencias('historico');
+        });
+        if (btnClose) btnClose.addEventListener('click', cerrarModalIncidencias);
+        if (btnGoNew) btnGoNew.addEventListener('click', () => switchTab('registrar'));
+        if (btnCancelForm) btnCancelForm.addEventListener('click', () => switchTab('historico'));
+        modal.addEventListener('click', (e) => { if (e.target === modal) cerrarModalIncidencias(); });
+
+        tabHist.addEventListener('click', () => switchTab('historico'));
+        tabReg.addEventListener('click', () => switchTab('registrar'));
+
+        document.querySelectorAll('#inc-range-pills .inc-range-pill').forEach((btn) => {
+          btn.addEventListener('click', () => aplicarRango(btn.getAttribute('data-inc-range') || '30d'));
+        });
+
+        ['inc-flt-desde', 'inc-flt-hasta', 'inc-flt-linea', 'inc-flt-just'].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.addEventListener('change', () => {
+            if (id === 'inc-flt-desde' || id === 'inc-flt-hasta') {
+              document.querySelectorAll('#inc-range-pills .inc-range-pill').forEach((b) => b.classList.remove('is-active'));
+            }
+            cargarHistoricoIncidencias();
+          });
+        });
+
+        const fltQ = document.getElementById('inc-flt-q');
+        if (fltQ) {
+          fltQ.addEventListener('input', () => {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => cargarHistoricoIncidencias(), 250);
+          });
+        }
+
+        document.querySelectorAll('#inc-quick-chips .inc-chip').forEach((chip) => {
+          chip.addEventListener('click', () => {
+            const m = chip.getAttribute('data-motivo') || '';
+            const t = chip.getAttribute('data-tipo') || '';
+            const j = chip.getAttribute('data-just') || '';
+            const motivoEl = document.getElementById('inc-motivo');
+            const tipoEl = document.getElementById('inc-tipo');
+            const justEl = document.getElementById('inc-justificado');
+            if (motivoEl && m) motivoEl.value = m;
+            if (tipoEl && t) tipoEl.value = t;
+            if (justEl && j) justEl.value = j;
+          });
+        });
+
+        const minInput = document.getElementById('inc-minutos');
+        const linSelect = document.getElementById('inc-linea');
+        const cajInput = document.getElementById('inc-cajas');
+        if (minInput) minInput.addEventListener('input', recalcularCajasEstimadas);
+        if (linSelect) linSelect.addEventListener('change', recalcularCajasEstimadas);
+        if (cajInput) cajInput.addEventListener('input', () => { cajasManualTouched = cajInput.value.trim() !== ''; });
+
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const submitBtn = document.getElementById('btn-inc-submit');
+          if (submitBtn) submitBtn.disabled = true;
+          try {
+            const payload = {
+              fecha: document.getElementById('inc-fecha')?.value || fmtYmdCaracas(0),
+              turno: document.getElementById('inc-turno')?.value || 'T1',
+              linea: document.getElementById('inc-linea')?.value || 'PLANTA',
+              tipo: document.getElementById('inc-tipo')?.value || 'NO_RELEVO',
+              colaborador: (document.getElementById('inc-colaborador')?.value || '').trim(),
+              justificado: document.getElementById('inc-justificado')?.value || 'NO_JUSTIFICADO',
+              motivo: (document.getElementById('inc-motivo')?.value || '').trim(),
+              minutos_perdidos: document.getElementById('inc-minutos')?.value || 0,
+              cajas_perdidas: document.getElementById('inc-cajas')?.value,
+              grupo: document.getElementById('inc-grupo')?.value || '',
+              detalle: (document.getElementById('inc-detalle')?.value || '').trim(),
+            };
+            await apiRequest('/api/incidencias_personal', {
+              method: 'POST',
+              body: JSON.stringify(payload),
+            });
+            showToast('Incidencia guardada en la bitácora permanente.', 'success');
+            form.reset();
+            cajasManualTouched = false;
+            document.getElementById('inc-fecha').value = fmtYmdCaracas(0);
+            document.getElementById('inc-turno').value = detectarTurnoActual();
+            switchTab('historico');
+            await cargarHistoricoIncidencias();
+            refrescarBadgeHoy();
+          } catch (err) {
+            showToast(err.message || 'No se pudo guardar la incidencia.', 'error');
+          } finally {
+            if (submitBtn) submitBtn.disabled = false;
+          }
+        });
+
+        if (listEl) {
+          listEl.addEventListener('click', async (e) => {
+            const delBtn = e.target.closest('.btn-inc-del');
+            if (!delBtn) return;
+            const incId = delBtn.getAttribute('data-inc-id');
+            if (!incId || !confirm('¿Eliminar esta incidencia del histórico permanente?')) return;
+            try {
+              await apiRequest(`/api/incidencias_personal/${encodeURIComponent(incId)}`, { method: 'DELETE' });
+              showToast('Incidencia eliminada.', 'info');
+              await cargarHistoricoIncidencias();
+              refrescarBadgeHoy();
+            } catch (err) {
+              showToast(err.message || 'No se pudo eliminar.', 'error');
+            }
+          });
+        }
+
+        setTimeout(refrescarBadgeHoy, 1200);
+        setInterval(() => { if (!document.hidden) refrescarBadgeHoy(); }, 30000);
+      })();
     });
   </script>
 </body>

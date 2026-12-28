@@ -762,6 +762,49 @@ def init_db() -> None:
                     """
                 )
 
+                if conn.pg:
+                    conn.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS incidencias_personal (
+                            id SERIAL PRIMARY KEY,
+                            fecha TEXT NOT NULL,
+                            turno TEXT NOT NULL DEFAULT 'T1',
+                            grupo TEXT NOT NULL DEFAULT '',
+                            linea TEXT NOT NULL DEFAULT 'PLANTA',
+                            tipo TEXT NOT NULL DEFAULT 'NO_RELEVO',
+                            motivo TEXT NOT NULL DEFAULT '',
+                            colaborador TEXT NOT NULL DEFAULT '',
+                            justificado TEXT NOT NULL DEFAULT 'NO_JUSTIFICADO',
+                            minutos_perdidos INTEGER NOT NULL DEFAULT 0,
+                            cajas_perdidas INTEGER NOT NULL DEFAULT 0,
+                            detalle TEXT NOT NULL DEFAULT '',
+                            registrado_por TEXT NOT NULL DEFAULT 'Sistema',
+                            created_at TEXT NOT NULL
+                        )
+                        """
+                    )
+                else:
+                    conn.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS incidencias_personal (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            fecha TEXT NOT NULL,
+                            turno TEXT NOT NULL DEFAULT 'T1',
+                            grupo TEXT NOT NULL DEFAULT '',
+                            linea TEXT NOT NULL DEFAULT 'PLANTA',
+                            tipo TEXT NOT NULL DEFAULT 'NO_RELEVO',
+                            motivo TEXT NOT NULL DEFAULT '',
+                            colaborador TEXT NOT NULL DEFAULT '',
+                            justificado TEXT NOT NULL DEFAULT 'NO_JUSTIFICADO',
+                            minutos_perdidos INTEGER NOT NULL DEFAULT 0,
+                            cajas_perdidas INTEGER NOT NULL DEFAULT 0,
+                            detalle TEXT NOT NULL DEFAULT '',
+                            registrado_por TEXT NOT NULL DEFAULT 'Sistema',
+                            created_at TEXT NOT NULL
+                        )
+                        """
+                    )
+
                 # Índices compuestos para consultas de lectura y filtrado sin escaneo completo
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_operadores_col_pos_nombre ON operadores (columna, posicion, nombre)")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_operadores_estado_vac ON operadores (estado, vacaciones_inicio, vacaciones_fin)")
@@ -769,6 +812,8 @@ def init_db() -> None:
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_operadores_grupo_col ON operadores (grupo, columna)")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_historial_tipo_id ON historial (tipo, id DESC)")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_tablero_snapshots_fecha ON tablero_snapshots (fecha DESC)")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_incidencias_fecha_id ON incidencias_personal (fecha DESC, id DESC)")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_incidencias_linea_fecha ON incidencias_personal (linea, fecha DESC)")
 
             # Limpiar solo si la BD aún tenía exclusivamente los 23 registros demo heredados
             has_import = conn.execute("SELECT COUNT(*) AS c FROM ultimo_import").fetchone()["c"]
@@ -1165,7 +1210,7 @@ def log_events_batch(conn: Any, events: List[Tuple[str, str, str]]) -> None:
         """
         DELETE FROM historial
         WHERE id NOT IN (
-            SELECT id FROM historial ORDER BY id DESC LIMIT 200
+            SELECT id FROM historial ORDER BY id DESC LIMIT 5000
         )
         """
     )
@@ -3335,6 +3380,303 @@ def api_list_historial():
     })
     resp.headers["ETag"] = etag
     resp.headers["Cache-Control"] = "private, no-cache, must-revalidate"
+    return resp
+
+
+_VELOCIDAD_OFICIAL_CJ_MIN = {"L1": 13.75, "L2": 18.41, "L3": 14.00, "L4": 18.00}
+_INC_TIPOS_VALIDOS = ("NO_RELEVO", "AUSENTISMO", "FALTA_PERSONAL", "SERVICIO_EXTERNO", "OTRO")
+_INC_LINEAS_VALIDAS = ("L1", "L2", "L3", "L4", "PLANTA", "RELEVO")
+_INC_JUST_VALIDOS = ("JUSTIFICADO", "NO_JUSTIFICADO", "PENDIENTE", "NO_APLICA")
+
+
+def _consultar_incidencias_filtradas(
+    conn,
+    desde: str = "",
+    hasta: str = "",
+    linea: str = "",
+    turno: str = "",
+    tipo: str = "",
+    justificado: str = "",
+    q: str = "",
+    limit: int = 1000,
+) -> Dict[str, Any]:
+    """Consulta incidencias históricas permanentes con filtros y totales consolidados."""
+    d_ini = desde if re.match(r"^\d{4}-\d{2}-\d{2}$", desde) else "2020-01-01"
+    d_fin = hasta if re.match(r"^\d{4}-\d{2}-\d{2}$", hasta) else "2099-12-31"
+    rows = conn.execute(
+        """
+        SELECT id, fecha, turno, grupo, linea, tipo, motivo, colaborador,
+               justificado, minutos_perdidos, cajas_perdidas, detalle,
+               registrado_por, created_at
+        FROM incidencias_personal
+        WHERE fecha >= ? AND fecha <= ?
+        ORDER BY fecha DESC, id DESC
+        LIMIT ?
+        """,
+        (d_ini, d_fin, max(1, min(5000, int(limit)))),
+    ).fetchall()
+
+    lin_f = linea.strip().upper()
+    tur_f = turno.strip().upper()
+    tip_f = tipo.strip().upper()
+    jus_f = justificado.strip().upper()
+    q_low = q.strip().lower()
+
+    items: List[Dict[str, Any]] = []
+    por_linea: Dict[str, Dict[str, int]] = {
+        k: {"eventos": 0, "minutos": 0, "cajas": 0} for k in ("L1", "L2", "L3", "L4", "PLANTA", "RELEVO")
+    }
+    tot_min = 0
+    tot_caj = 0
+    injust_cnt = 0
+
+    for r in rows:
+        it = dict(r)
+        if lin_f and lin_f != "TODAS" and str(it.get("linea") or "").upper() != lin_f:
+            continue
+        if tur_f and tur_f != "TODOS" and str(it.get("turno") or "").upper() != tur_f:
+            continue
+        if tip_f and tip_f != "TODOS" and str(it.get("tipo") or "").upper() != tip_f:
+            continue
+        if jus_f and jus_f != "TODOS" and str(it.get("justificado") or "").upper() != jus_f:
+            continue
+        if q_low:
+            blob = " ".join([
+                str(it.get("colaborador") or ""),
+                str(it.get("motivo") or ""),
+                str(it.get("detalle") or ""),
+                str(it.get("linea") or ""),
+                str(it.get("registrado_por") or ""),
+            ]).lower()
+            if q_low not in blob:
+                continue
+
+        mins = int(it.get("minutos_perdidos") or 0)
+        cajs = int(it.get("cajas_perdidas") or 0)
+        lin_k = str(it.get("linea") or "PLANTA").upper()
+        if lin_k not in por_linea:
+            por_linea[lin_k] = {"eventos": 0, "minutos": 0, "cajas": 0}
+        por_linea[lin_k]["eventos"] += 1
+        por_linea[lin_k]["minutos"] += mins
+        por_linea[lin_k]["cajas"] += cajs
+        tot_min += mins
+        tot_caj += cajs
+        if str(it.get("justificado") or "").upper() == "NO_JUSTIFICADO":
+            injust_cnt += 1
+        items.append(it)
+
+    return {
+        "ok": True,
+        "items": items,
+        "totales": {
+            "eventos": len(items),
+            "minutos_perdidos": tot_min,
+            "cajas_perdidas": tot_caj,
+            "injustificados": injust_cnt,
+            "por_linea": por_linea,
+        },
+    }
+
+
+@app.route("/api/incidencias_personal", methods=["GET", "POST"])
+def api_incidencias_personal():
+    """Bitácora histórica permanente de relevos no hechos, ausentismos, falta de personal y cajas perdidas."""
+    ensure_db_ready()
+    if request.method == "GET":
+        with get_db() as conn:
+            res = _consultar_incidencias_filtradas(
+                conn,
+                desde=str(request.args.get("desde") or "").strip(),
+                hasta=str(request.args.get("hasta") or "").strip(),
+                linea=str(request.args.get("linea") or "").strip(),
+                turno=str(request.args.get("turno") or "").strip(),
+                tipo=str(request.args.get("tipo") or "").strip(),
+                justificado=str(request.args.get("justificado") or "").strip(),
+                q=str(request.args.get("q") or "").strip(),
+                limit=int(request.args.get("limit") or 1000),
+            )
+        resp = jsonify(res)
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+
+    data = request.get_json(silent=True) or {}
+    fecha = str(data.get("fecha") or today_iso()).strip()[:10]
+    if not re.match(r"^\d{4}-\d{2}-\d{2}$", fecha):
+        return jsonify({"ok": False, "error": "Fecha inválida (use YYYY-MM-DD)."}), 400
+    turno = str(data.get("turno") or "T1").strip().upper()
+    if turno not in ("T1", "T2", "T3"):
+        turno = "T1"
+    grupo = str(data.get("grupo") or "").strip()[:40]
+    linea = str(data.get("linea") or "PLANTA").strip().upper()
+    if linea not in _INC_LINEAS_VALIDAS:
+        linea = "PLANTA"
+    tipo = str(data.get("tipo") or "NO_RELEVO").strip().upper()
+    if tipo not in _INC_TIPOS_VALIDOS:
+        tipo = "OTRO"
+    motivo = str(data.get("motivo") or "").strip()[:160]
+    if not motivo:
+        return jsonify({"ok": False, "error": "Indica el motivo de la incidencia."}), 400
+    colaborador = str(data.get("colaborador") or "").strip()[:120]
+    justificado = str(data.get("justificado") or "NO_JUSTIFICADO").strip().upper()
+    if justificado not in _INC_JUST_VALIDOS:
+        justificado = "NO_JUSTIFICADO"
+    try:
+        minutos = max(0, min(1440, int(round(float(data.get("minutos_perdidos") or 0)))))
+    except Exception:
+        minutos = 0
+    try:
+        cajas_raw = data.get("cajas_perdidas")
+        if cajas_raw is None or str(cajas_raw).strip() == "":
+            vel = _VELOCIDAD_OFICIAL_CJ_MIN.get(linea, 0.0)
+            cajas = int(round(minutos * vel)) if (minutos > 0 and vel > 0) else 0
+        else:
+            cajas = max(0, min(100000, int(round(float(cajas_raw)))))
+    except Exception:
+        cajas = 0
+    detalle = str(data.get("detalle") or "").strip()[:1200]
+    u_sess = session.get("user") or {}
+    registrado_por = str(u_sess.get("nombre") or u_sess.get("username") or "Supervisor").strip()[:80]
+    creado_en = now_iso()
+
+    with get_db() as conn:
+        with conn.transaction():
+            conn.execute(
+                """
+                INSERT INTO incidencias_personal (
+                    fecha, turno, grupo, linea, tipo, motivo, colaborador,
+                    justificado, minutos_perdidos, cajas_perdidas, detalle,
+                    registrado_por, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    fecha, turno, grupo, linea, tipo, motivo, colaborador,
+                    justificado, minutos, cajas, detalle, registrado_por, creado_en,
+                ),
+            )
+            resumen_log = f"[{linea} · {turno}] {motivo}"
+            if colaborador:
+                resumen_log += f" ({colaborador} · {justificado})"
+            if minutos > 0 or cajas > 0:
+                resumen_log += f" · {minutos} min / {cajas} cj perdidas"
+            log_event(conn, resumen_log, registrado_por, "incidencia")
+    invalidate_board_cache()
+    return jsonify({
+        "ok": True,
+        "item": {
+            "fecha": fecha,
+            "turno": turno,
+            "grupo": grupo,
+            "linea": linea,
+            "tipo": tipo,
+            "motivo": motivo,
+            "colaborador": colaborador,
+            "justificado": justificado,
+            "minutos_perdidos": minutos,
+            "cajas_perdidas": cajas,
+            "detalle": detalle,
+            "registrado_por": registrado_por,
+            "created_at": creado_en,
+        },
+    }), 201
+
+
+@app.route("/api/incidencias_personal/<int:inc_id>", methods=["DELETE"])
+def api_delete_incidencia_personal(inc_id: int):
+    ensure_db_ready()
+    u_sess = session.get("user") or {}
+    actor = str(u_sess.get("nombre") or u_sess.get("username") or "Admin").strip()[:80]
+    with get_db() as conn:
+        with conn.transaction():
+            row = conn.execute("SELECT id, fecha, linea, motivo FROM incidencias_personal WHERE id = ?", (int(inc_id),)).fetchone()
+            if not row:
+                return jsonify({"ok": False, "error": "Registro no encontrado."}), 404
+            conn.execute("DELETE FROM incidencias_personal WHERE id = ?", (int(inc_id),))
+            log_event(conn, f"Eliminada incidencia #{inc_id} ({row['fecha']} · {row['linea']}: {row['motivo']})", actor, "incidencia")
+    return jsonify({"ok": True})
+
+
+@app.route("/api/incidencias_personal/exportar", methods=["GET"])
+def api_exportar_incidencias_personal():
+    """Exporta a Excel (.xlsx) el histórico filtrado de incidencias de personal, relevos y cajas perdidas."""
+    ensure_db_ready()
+    desde = str(request.args.get("desde") or "").strip()
+    hasta = str(request.args.get("hasta") or "").strip()
+    with get_db() as conn:
+        res = _consultar_incidencias_filtradas(
+            conn,
+            desde=desde,
+            hasta=hasta,
+            linea=str(request.args.get("linea") or "").strip(),
+            turno=str(request.args.get("turno") or "").strip(),
+            tipo=str(request.args.get("tipo") or "").strip(),
+            justificado=str(request.args.get("justificado") or "").strip(),
+            q=str(request.args.get("q") or "").strip(),
+            limit=5000,
+        )
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Histórico Personal y Relevos"
+    headers = [
+        "Fecha", "Turno", "Grupo", "Línea", "Tipo", "Motivo",
+        "Colaborador", "Justificación", "Minutos Perdidos",
+        "Cajas Perdidas", "Detalle / Observación", "Registrado Por", "Creado En",
+    ]
+    ws.append(headers)
+    for it in res["items"]:
+        ws.append([
+            it.get("fecha", ""),
+            it.get("turno", ""),
+            it.get("grupo", ""),
+            it.get("linea", ""),
+            it.get("tipo", ""),
+            it.get("motivo", ""),
+            it.get("colaborador", ""),
+            it.get("justificado", ""),
+            int(it.get("minutos_perdidos") or 0),
+            int(it.get("cajas_perdidas") or 0),
+            it.get("detalle", ""),
+            it.get("registrado_por", ""),
+            it.get("created_at", ""),
+        ])
+    tot = res["totales"]
+    ws.append([])
+    ws.append([
+        "TOTAL CONSOLIDADO", f"{tot['eventos']} incidencias", "", "", "", "",
+        f"{tot['injustificados']} injustif.", "", tot["minutos_perdidos"], tot["cajas_perdidas"], "", "", "",
+    ])
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    fname = f"historico_personal_relevos_{today_iso()}.xlsx"
+    return send_file(
+        buf,
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        as_attachment=True,
+        download_name=fname,
+    )
+
+
+@app.route("/api/incidencias_personal/resumen_publico", methods=["GET"])
+def api_incidencias_resumen_publico():
+    """
+    Resumen numérico de solo lectura y CERO PII (sin nombres ni detalles personales)
+    para que Dashboard 4.0 muestre en vivo el impacto de relevos/personal de hoy y últimos 30 días.
+    """
+    ensure_db_ready()
+    hoy = today_iso()
+    hace_30 = (datetime.now() - timedelta(days=30)).strftime("%Y-%m-%d")
+    with get_db() as conn:
+        r_hoy = _consultar_incidencias_filtradas(conn, desde=hoy, hasta=hoy, limit=500)
+        r_mes = _consultar_incidencias_filtradas(conn, desde=hace_30, hasta=hoy, limit=2000)
+    resp = jsonify({
+        "ok": True,
+        "fecha": hoy,
+        "hoy": r_hoy["totales"],
+        "ultimos_30_dias": r_mes["totales"],
+    })
+    resp.headers["Cache-Control"] = "no-store"
     return resp
 
 
