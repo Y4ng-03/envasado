@@ -218,6 +218,7 @@ _RUTAS_PUBLICAS = {
     "/terminos",
     "/privacidad",
     "/cookies",
+    "/api/contadores_lineas",
 }
 
 _lock = threading.Lock()

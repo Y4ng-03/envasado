@@ -2915,6 +2915,56 @@ def api_get_tablero():
     return resp
 
 
+@app.route("/api/contadores_lineas", methods=["GET"])
+def api_contadores_lineas():
+    """
+    Endpoint ligero de solo lectura y cero PII para Dashboard 4.0:
+    retorna únicamente los contadores numéricos (ocupados / total) por línea (L1-L4) y Relevo
+    según el grupo asignado al turno solicitado (T1, T2 o turno actual).
+    """
+    base_payload, _ = get_cached_state_payload()
+    tablero = base_payload.get("tablero") or {}
+    rot = base_payload.get("rotacion_turnos") or {}
+    max_col = base_payload.get("max_por_columna") or MAX_POR_COLUMNA
+
+    turno_req = (request.args.get("turno") or "").strip().upper()
+    if turno_req in ("T1", "1", "TURNO 1", "MAÑANA"):
+        turno_eff = "T1"
+    elif turno_req in ("T2", "2", "TURNO 2", "TARDE"):
+        turno_eff = "T2"
+    else:
+        turno_eff = rot.get("turno_actual") or "T1"
+
+    grupo_eff = rot.get(turno_eff) or rot.get("grupo_en_turno") or ""
+
+    def _contar_col(col_name: str, total_override: Optional[int] = None) -> Dict[str, int]:
+        ops = tablero.get(col_name) or []
+        if grupo_eff:
+            filtrados = [
+                o for o in ops
+                if not o.get("inactivo") and (
+                    not effective_op_group(o) or groups_collide_on_board(effective_op_group(o), grupo_eff)
+                )
+            ]
+        else:
+            filtrados = [o for o in ops if not o.get("inactivo")]
+        total_slots = int(total_override if total_override is not None else max_col.get(col_name, 0))
+        return {"ocupados": len(filtrados), "total": total_slots}
+
+    lineas_out = {lin: _contar_col(lin) for lin in ("L1", "L2", "L3", "L4")}
+    resp = jsonify({
+        "ok": True,
+        "turno": turno_eff,
+        "grupo": grupo_eff,
+        "lineas": lineas_out,
+        "relevo": _contar_col("RELEVO"),
+        "siat": _contar_col("SIAT", total_override=2),
+        "montacargas": _contar_col("MONTACARGAS"),
+    })
+    resp.headers["Cache-Control"] = "public, max-age=15"
+    return resp
+
+
 @app.route("/api/operadores", methods=["GET"])
 def api_list_operadores():
     ensure_db_ready()
