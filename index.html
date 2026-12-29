@@ -5700,11 +5700,6 @@
                 <input id="cal-sim-min" type="number" min="1" max="1440" value="30" inputmode="numeric" style="width:62px;text-align:center;" />
               </label>
 
-              <label for="cal-sim-precio" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:#7c2d12;">
-                $/caja:
-                <input id="cal-sim-precio" type="number" min="0" step="0.1" value="" placeholder="opc." inputmode="decimal" style="width:66px;text-align:center;" />
-              </label>
-
               <div id="cal-sim-resultado" class="cal-sim-result">-521 cj (-7,9 pal)</div>
 
               <button id="btn-cal-sim-registrar" type="button" class="btn-action" style="height:30px;font-size:11px;font-weight:700;border-color:#ea580c;color:#9a3412;background:#ffffff;" title="Registrar esta pérdida directamente en la Bitácora Histórica de Incidencias">
@@ -14865,7 +14860,6 @@
         const box = document.getElementById('cal-sim-relevo-box');
         const selLinea = document.getElementById('cal-sim-linea');
         const inpMin = document.getElementById('cal-sim-min');
-        const inpPrecio = document.getElementById('cal-sim-precio');
         const lblVel = document.getElementById('cal-sim-vel-lbl');
         const resEl = document.getElementById('cal-sim-resultado');
         const p10El = document.getElementById('cal-sim-p10');
@@ -14882,11 +14876,6 @@
           L4:    { linea: 'L4', label: 'L4 (500 ml)',      cjH: 1080, cpp: 90  },
           L4_1L: { linea: 'L4', label: 'L4 (1 Litro)',     cjH: 1167, cpp: 54  },
         };
-
-        try {
-          const savedPrecio = localStorage.getItem('pizarra_sim_precio_caja');
-          if (savedPrecio && inpPrecio && !inpPrecio.value) inpPrecio.value = savedPrecio;
-        } catch (_) {}
 
         function getLiveDashboardLineInfo(lineaCod) {
           const byT = window.__dashboardCajasByTurno || {};
@@ -14934,12 +14923,10 @@
         }
 
         function fmtInt(n) { return Math.round(Number(n) || 0).toLocaleString('es-VE'); }
-        function fmtUsd(n) { return Number(n || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
         function recalcularCalSim() {
           const sp = resolverSpecActual();
           const mins = Math.max(0, parseFloat(inpMin.value) || 0);
-          const precio = Math.max(0, parseFloat(inpPrecio ? inpPrecio.value : '0') || 0);
           const cajas = Math.round(sp.cjMin * mins);
           const pal = (cajas / sp.cpp).toFixed(1).replace('.', ',');
 
@@ -14947,12 +14934,11 @@
             const syncTag = sp.liveSync ? ' · 🟢 Dashboard en vivo' : '';
             lblVel.textContent = `${sp.label}: ${fmtInt(sp.cjH)} cj/h · ${sp.cjMin.toFixed(2).replace('.', ',')} cj/min (${sp.cpp} cj/pal)${syncTag}`;
           }
-          if (p10El) p10El.textContent = `-${fmtInt(sp.min10)} cj${precio > 0 ? ` · -$${fmtUsd(sp.min10 * precio)}` : ''}`;
-          if (p30El) p30El.textContent = `-${fmtInt(sp.min30)} cj${precio > 0 ? ` · -$${fmtUsd(sp.min30 * precio)}` : ''}`;
-          if (p60El) p60El.textContent = `-${fmtInt(sp.min60)} cj${precio > 0 ? ` · -$${fmtUsd(sp.min60 * precio)}` : ''}`;
+          if (p10El) p10El.textContent = `-${fmtInt(sp.min10)} cj`;
+          if (p30El) p30El.textContent = `-${fmtInt(sp.min30)} cj`;
+          if (p60El) p60El.textContent = `-${fmtInt(sp.min60)} cj`;
 
-          const montoTxt = precio > 0 ? ` · -$${fmtUsd(cajas * precio)}` : '';
-          resEl.textContent = `-${fmtInt(cajas)} cj (-${pal} pal)${montoTxt}`;
+          resEl.textContent = `-${fmtInt(cajas)} cj (-${pal} pal)`;
 
           box.querySelectorAll('.cal-sim-preset-btn').forEach((btn) => {
             btn.classList.toggle('is-active', Number(btn.getAttribute('data-cal-sim-min')) === Math.round(mins));
@@ -14967,12 +14953,6 @@
         });
         selLinea.addEventListener('change', recalcularCalSim);
         inpMin.addEventListener('input', recalcularCalSim);
-        if (inpPrecio) {
-          inpPrecio.addEventListener('input', () => {
-            try { localStorage.setItem('pizarra_sim_precio_caja', inpPrecio.value.trim()); } catch (_) {}
-            recalcularCalSim();
-          });
-        }
 
         const calFilterLinea = document.getElementById('cal-filter-linea');
         if (calFilterLinea) {
@@ -14989,13 +14969,11 @@
           btnReg.addEventListener('click', () => {
             const sp = resolverSpecActual();
             const mins = Math.max(1, Math.round(parseFloat(inpMin.value) || 30));
-            const precio = Math.max(0, parseFloat(inpPrecio ? inpPrecio.value : '0') || 0);
             const cajas = Math.round(sp.cjMin * mins);
             const pal = (cajas / sp.cpp).toFixed(1).replace('.', ',');
             const calModal = document.getElementById('modal-calendario');
             if (calModal) calModal.classList.add('hidden');
             const fechaCal = (typeof calState !== 'undefined' && calState.selectedDate) ? calState.selectedDate : undefined;
-            const costoDet = precio > 0 ? ` · Costo estimado: $${fmtUsd(cajas * precio)} ($${fmtUsd(precio)}/cj)` : '';
             if (typeof window.__abrirIncidenciaPrellenada === 'function') {
               window.__abrirIncidenciaPrellenada({
                 fecha: fechaCal,
@@ -15004,7 +14982,7 @@
                 motivo: `No se relevó ${sp.label} durante ${mins} min por falta de personal`,
                 minutos: mins,
                 cajas,
-                detalle: `Cálculo nominal Dashboard 4.0 (${sp.label} @ ${fmtInt(sp.cjH)} cj/h): -${fmtInt(cajas)} cajas (-${pal} paletas)${costoDet}.`,
+                detalle: `Cálculo nominal Dashboard 4.0 (${sp.label} @ ${fmtInt(sp.cjH)} cj/h): -${fmtInt(cajas)} cajas (-${pal} paletas).`,
               });
             }
           });
