@@ -5913,7 +5913,6 @@
             <div class="inc-field">
               <label for="inc-cajas">Cajas perdidas</label>
               <input id="inc-cajas" type="number" min="0" max="100000" step="1" placeholder="Ej. 174" />
-              <div id="inc-formula-hint" style="font-size:11px;color:#0369a1;font-weight:600;line-height:1.35;margin-top:2px;">Fórmula Excel DATA: Min × Vel. nominal (cj/min)</div>
             </div>
             <div class="inc-field">
               <label for="inc-grupo">Grupo (opcional)</label>
@@ -14691,25 +14690,14 @@
           const selKey = document.getElementById('inc-linea')?.value || '';
           const mins = Number(document.getElementById('inc-minutos')?.value || 0);
           const cajEl = document.getElementById('inc-cajas');
-          const hintEl = document.getElementById('inc-formula-hint');
           const sp = obtenerSpecLineaActiva(selKey);
           if (!sp) {
             if (!cajasManualTouched && cajEl) cajEl.value = '';
-            if (hintEl) hintEl.textContent = 'Ingresa las cajas manualmente si aplica.';
             return;
           }
           const cjCalc = mins > 0 ? Math.round(mins * sp.cjMin) : 0;
           if (!cajasManualTouched && cajEl) {
             cajEl.value = mins > 0 ? String(cjCalc) : '';
-          }
-          if (hintEl) {
-            const liveTag = sp.live ? ' · 🟢 Dashboard' : '';
-            if (mins > 0) {
-              const pal = (cjCalc / sp.cpp).toFixed(1).replace('.', ',');
-              hintEl.textContent = `${sp.origen}${liveTag}: ${mins} min × ${sp.cjMin.toFixed(2).replace('.', ',')} cj/min (${sp.label} · ${Math.round(sp.cjH).toLocaleString('es-VE')} cj/h) = ${cjCalc.toLocaleString('es-VE')} cj (${pal} pal)`;
-            } else {
-              hintEl.textContent = `${sp.origen}${liveTag}: ${sp.label} · ${Math.round(sp.cjH).toLocaleString('es-VE')} cj/h (${sp.cjMin.toFixed(2).replace('.', ',')} cj/min · ${sp.cpp} cj/pal)`;
-            }
           }
         }
 
