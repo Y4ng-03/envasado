@@ -5692,7 +5692,7 @@
                 <option value="L2_15">Línea 2 · 1.5 L (1.167 cj/h)</option>
                 <option value="L3">Línea 3 · 5 Litros (840 cj/h)</option>
                 <option value="L4">Línea 4 · Sparkling 500ml (1.080 cj/h)</option>
-                <option value="L4_1L">Línea 4 · Sparkling 1L (1.167 cj/h)</option>
+                <option value="L4_1L">Línea 4 · Sparkling 1.0 L (1.080 cj/h)</option>
               </select>
 
               <label for="cal-sim-min" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:#7c2d12;">
@@ -5850,12 +5850,14 @@
               </select>
             </div>
             <div class="inc-field">
-              <label for="inc-linea">Línea afectada</label>
+              <label for="inc-linea">Línea y formato</label>
               <select id="inc-linea">
-                <option value="L1">Línea 1 (355ml · 13.75 cj/min)</option>
-                <option value="L2">Línea 2 (600ml/1.5L · 18.41 cj/min)</option>
-                <option value="L3">Línea 3 (5L · 14.00 cj/min)</option>
-                <option value="L4">Línea 4 (Sparkling · 18.00 cj/min)</option>
+                <option value="L1">Línea 1 · 355 ml (825 cj/h · 13,75 cj/min)</option>
+                <option value="L2">Línea 2 · 600 ml (1.042 cj/h · 17,37 cj/min)</option>
+                <option value="L2_15">Línea 2 · 1.5 L (1.167 cj/h · 19,45 cj/min)</option>
+                <option value="L3">Línea 3 · 5 Litros (840 cj/h · 14,00 cj/min)</option>
+                <option value="L4">Línea 4 · 500 ml (1.080 cj/h · 18,00 cj/min)</option>
+                <option value="L4_1L">Línea 4 · 1.0 L (1.080 cj/h · 18,00 cj/min)</option>
                 <option value="RELEVO">Equipo de Relevo</option>
                 <option value="PLANTA">Planta General</option>
               </select>
@@ -5909,8 +5911,9 @@
               </div>
             </div>
             <div class="inc-field">
-              <label for="inc-cajas">Cajas perdidas (auto-calculado o exacto)</label>
-              <input id="inc-cajas" type="number" min="0" max="100000" step="1" placeholder="Se calcula por velocidad de línea" />
+              <label for="inc-cajas">Cajas perdidas</label>
+              <input id="inc-cajas" type="number" min="0" max="100000" step="1" placeholder="Ej. 174" />
+              <div id="inc-formula-hint" style="font-size:11px;color:#0369a1;font-weight:600;line-height:1.35;margin-top:2px;">Fórmula Excel DATA: Min × Vel. nominal (cj/min)</div>
             </div>
             <div class="inc-field">
               <label for="inc-grupo">Grupo (opcional)</label>
@@ -14432,14 +14435,47 @@
         const badgeHoy = document.getElementById('incidencias-hoy-badge');
         if (!modal || !form) return;
 
-        const VEL_OFICIAL = { L1: 13.75, L2: 17.37, L3: 14.0, L4: 18.0 };
-        function obtenerVelLineaActiva(lin) {
-          const byT = window.__dashboardCajasByTurno || {};
-          for (const k of ['T2', 'T1']) {
-            const info = byT[k]?.lineas?.[lin];
-            if (info && Number(info.vel_nominal_cj_min) > 0) return Number(info.vel_nominal_cj_min);
+        const INC_SPECS_EXCEL = {
+          L1:    { linea: 'L1', label: 'L1 · 355 ml',   cjH: 825,  cpp: 117 },
+          L2:    { linea: 'L2', label: 'L2 · 600 ml',   cjH: 1042, cpp: 66  },
+          L2_15: { linea: 'L2', label: 'L2 · 1.5 L',    cjH: 1167, cpp: 55  },
+          L3:    { linea: 'L3', label: 'L3 · 5 Litros', cjH: 840,  cpp: 63  },
+          L4:    { linea: 'L4', label: 'L4 · 500 ml',   cjH: 1080, cpp: 90  },
+          L4_1L: { linea: 'L4', label: 'L4 · 1.0 L',    cjH: 1080, cpp: 54  },
+        };
+        function obtenerSpecLineaActiva(selKey) {
+          const base = INC_SPECS_EXCEL[selKey];
+          if (!base) return null;
+          if (selKey === base.linea) {
+            const byT = window.__dashboardCajasByTurno || {};
+            for (const k of ['T2', 'T1']) {
+              const info = byT[k]?.lineas?.[base.linea];
+              if (info && Number(info.vel_nominal_cj_min) > 0) {
+                const cjMin = Number(info.vel_nominal_cj_min);
+                const cjH = Number(info.vel_nominal_cj_h) || Math.round(cjMin * 60);
+                const cpp = Number(info.cajas_por_paleta) || base.cpp;
+                const fmt = info.formato_activo ? `${base.linea} · ${info.formato_activo}` : base.label;
+                return {
+                  linea: base.linea,
+                  label: fmt,
+                  cjH,
+                  cjMin,
+                  cpp,
+                  origen: info.formula_origen || 'Dashboard 4.0',
+                  live: true,
+                };
+              }
+            }
           }
-          return VEL_OFICIAL[lin] || 0;
+          return {
+            linea: base.linea,
+            label: base.label,
+            cjH: base.cjH,
+            cjMin: Math.round((base.cjH / 60) * 100) / 100,
+            cpp: base.cpp,
+            origen: 'Excel DATA!D4:D15',
+            live: false,
+          };
         }
         const JUST_META = {
           NO_JUSTIFICADO: { label: 'No justificado', cls: 'inc-badge-no-just', itemCls: 'is-no-just' },
@@ -14652,15 +14688,28 @@
         }
 
         function recalcularCajasEstimadas() {
-          if (cajasManualTouched) return;
-          const lin = document.getElementById('inc-linea')?.value || '';
+          const selKey = document.getElementById('inc-linea')?.value || '';
           const mins = Number(document.getElementById('inc-minutos')?.value || 0);
           const cajEl = document.getElementById('inc-cajas');
-          const vel = obtenerVelLineaActiva(lin);
-          if (cajEl && mins > 0 && vel > 0) {
-            cajEl.value = String(Math.round(mins * vel));
-          } else if (cajEl && (!mins || !vel)) {
-            cajEl.value = '';
+          const hintEl = document.getElementById('inc-formula-hint');
+          const sp = obtenerSpecLineaActiva(selKey);
+          if (!sp) {
+            if (!cajasManualTouched && cajEl) cajEl.value = '';
+            if (hintEl) hintEl.textContent = 'Ingresa las cajas manualmente si aplica.';
+            return;
+          }
+          const cjCalc = mins > 0 ? Math.round(mins * sp.cjMin) : 0;
+          if (!cajasManualTouched && cajEl) {
+            cajEl.value = mins > 0 ? String(cjCalc) : '';
+          }
+          if (hintEl) {
+            const liveTag = sp.live ? ' · 🟢 Dashboard' : '';
+            if (mins > 0) {
+              const pal = (cjCalc / sp.cpp).toFixed(1).replace('.', ',');
+              hintEl.textContent = `${sp.origen}${liveTag}: ${mins} min × ${sp.cjMin.toFixed(2).replace('.', ',')} cj/min (${sp.label} · ${Math.round(sp.cjH).toLocaleString('es-VE')} cj/h) = ${cjCalc.toLocaleString('es-VE')} cj (${pal} pal)`;
+            } else {
+              hintEl.textContent = `${sp.origen}${liveTag}: ${sp.label} · ${Math.round(sp.cjH).toLocaleString('es-VE')} cj/h (${sp.cjMin.toFixed(2).replace('.', ',')} cj/min · ${sp.cpp} cj/pal)`;
+            }
           }
         }
 
@@ -14759,10 +14808,12 @@
           const submitBtn = document.getElementById('btn-inc-submit');
           if (submitBtn) submitBtn.disabled = true;
           try {
+            const rawLinKey = document.getElementById('inc-linea')?.value || 'PLANTA';
+            const lineaCanonica = INC_SPECS_EXCEL[rawLinKey] ? INC_SPECS_EXCEL[rawLinKey].linea : rawLinKey;
             const payload = {
               fecha: document.getElementById('inc-fecha')?.value || fmtYmdCaracas(0),
               turno: document.getElementById('inc-turno')?.value || 'T1',
-              linea: document.getElementById('inc-linea')?.value || 'PLANTA',
+              linea: lineaCanonica,
               tipo: document.getElementById('inc-tipo')?.value || 'NO_RELEVO',
               colaborador: (document.getElementById('inc-colaborador')?.value || '').trim(),
               justificado: document.getElementById('inc-justificado')?.value || 'NO_JUSTIFICADO',
@@ -14874,7 +14925,7 @@
           L2_15: { linea: 'L2', label: 'L2 (1.5 L)',       cjH: 1167, cpp: 55  },
           L3:    { linea: 'L3', label: 'L3 (5 Litros)',    cjH: 840,  cpp: 63  },
           L4:    { linea: 'L4', label: 'L4 (500 ml)',      cjH: 1080, cpp: 90  },
-          L4_1L: { linea: 'L4', label: 'L4 (1 Litro)',     cjH: 1167, cpp: 54  },
+          L4_1L: { linea: 'L4', label: 'L4 (1.0 L)',       cjH: 1080, cpp: 54  },
         };
 
         function getLiveDashboardLineInfo(lineaCod) {
