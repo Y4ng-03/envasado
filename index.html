@@ -5691,8 +5691,8 @@
                 <option value="L2" selected>Línea 2 · 600ml (1.042 cj/h)</option>
                 <option value="L2_15">Línea 2 · 1.5 L (1.167 cj/h)</option>
                 <option value="L3">Línea 3 · 5 Litros (840 cj/h)</option>
-                <option value="L4">Línea 4 · Sparkling 500ml (1.080 cj/h)</option>
-                <option value="L4_1L">Línea 4 · Sparkling 1.0 L (1.080 cj/h)</option>
+                <option value="L4">Línea 4 · Sparkling 500ml (1.083 cj/h)</option>
+                <option value="L4_1L">Línea 4 · Sparkling 1000ml (1.167 cj/h)</option>
               </select>
 
               <label for="cal-sim-min" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:#7c2d12;">
@@ -5856,8 +5856,8 @@
                 <option value="L2">Línea 2 · 600 ml (1.042 cj/h · 17,37 cj/min)</option>
                 <option value="L2_15">Línea 2 · 1.5 L (1.167 cj/h · 19,45 cj/min)</option>
                 <option value="L3">Línea 3 · 5 Litros (840 cj/h · 14,00 cj/min)</option>
-                <option value="L4">Línea 4 · 500 ml (1.080 cj/h · 18,00 cj/min)</option>
-                <option value="L4_1L">Línea 4 · 1.0 L (1.080 cj/h · 18,00 cj/min)</option>
+                <option value="L4">Línea 4 · 500 ml (1.083 cj/h · 18,05 cj/min)</option>
+                <option value="L4_1L">Línea 4 · 1000 ml (1.167 cj/h · 19,45 cj/min)</option>
                 <option value="RELEVO">Equipo de Relevo</option>
                 <option value="PLANTA">Planta General</option>
               </select>
@@ -14440,8 +14440,8 @@
           L2:    { linea: 'L2', label: 'L2 · 600 ml',   cjH: 1042, cpp: 66  },
           L2_15: { linea: 'L2', label: 'L2 · 1.5 L',    cjH: 1167, cpp: 55  },
           L3:    { linea: 'L3', label: 'L3 · 5 Litros', cjH: 840,  cpp: 63  },
-          L4:    { linea: 'L4', label: 'L4 · 500 ml',   cjH: 1080, cpp: 90  },
-          L4_1L: { linea: 'L4', label: 'L4 · 1.0 L',    cjH: 1080, cpp: 54  },
+          L4:    { linea: 'L4', label: 'L4 · 500 ml',   cjH: 1083, cpp: 90  },
+          L4_1L: { linea: 'L4', label: 'L4 · 1000 ml',  cjH: 1167, cpp: 54  },
         };
         function obtenerSpecLineaActiva(selKey) {
           const base = INC_SPECS_EXCEL[selKey];
@@ -14473,7 +14473,7 @@
             cjH: base.cjH,
             cjMin: Math.round((base.cjH / 60) * 100) / 100,
             cpp: base.cpp,
-            origen: 'Excel DATA!D4:D15',
+            origen: 'Balance de Línea (VN)',
             live: false,
           };
         }
@@ -14924,8 +14924,8 @@
           L2:    { linea: 'L2', label: 'L2 (600 ml)',      cjH: 1042, cpp: 66  },
           L2_15: { linea: 'L2', label: 'L2 (1.5 L)',       cjH: 1167, cpp: 55  },
           L3:    { linea: 'L3', label: 'L3 (5 Litros)',    cjH: 840,  cpp: 63  },
-          L4:    { linea: 'L4', label: 'L4 (500 ml)',      cjH: 1080, cpp: 90  },
-          L4_1L: { linea: 'L4', label: 'L4 (1.0 L)',       cjH: 1080, cpp: 54  },
+          L4:    { linea: 'L4', label: 'L4 (500 ml)',      cjH: 1083, cpp: 90  },
+          L4_1L: { linea: 'L4', label: 'L4 (1000 ml)',     cjH: 1167, cpp: 54  },
         };
 
         function getLiveDashboardLineInfo(lineaCod) {
