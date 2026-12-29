@@ -4431,6 +4431,103 @@
       .inc-filters-row { grid-template-columns: 1fr 1fr; }
       .inc-kpi-grid { grid-template-columns: 1fr 1fr; }
     }
+
+    /* ===== Calculadora de Pérdida por Falta de Relevo (Calendario Histórico) ===== */
+    .cal-sim-box {
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cal-sim-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .cal-sim-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: #9a3412;
+    }
+    .cal-sim-vel {
+      font-size: 11px;
+      font-weight: 700;
+      color: #c2410c;
+      font-variant-numeric: tabular-nums;
+    }
+    .cal-sim-presets {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .cal-sim-preset-btn {
+      border: 1px solid #fdba74;
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 6px 8px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      transition: all 0.15s ease;
+    }
+    .cal-sim-preset-btn:hover,
+    .cal-sim-preset-btn.is-active {
+      border-color: #ea580c;
+      background: #ffedd5;
+    }
+    .cal-sim-preset-time {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #9a3412;
+      text-transform: uppercase;
+    }
+    .cal-sim-preset-val {
+      font-size: 13px;
+      font-weight: 800;
+      color: #be123c;
+      font-variant-numeric: tabular-nums;
+    }
+    .cal-sim-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+    .cal-sim-controls select,
+    .cal-sim-controls input {
+      height: 32px;
+      border-radius: 7px;
+      border: 1px solid #fdba74;
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 0 8px;
+    }
+    .cal-sim-result {
+      margin-left: auto;
+      font-size: 13px;
+      font-weight: 900;
+      color: #be123c;
+      background: #ffe4e6;
+      border: 1px solid #fecdd3;
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    @media (max-width: 720px) {
+      .cal-sim-controls select,
+      .cal-sim-controls input { font-size: 15px; }
+      .cal-sim-result { margin-left: 0; width: 100%; text-align: center; }
+    }
   </style>
 </head>
 <body>
@@ -5565,6 +5662,57 @@
             <button id="btn-cal-save-nota" type="button" class="btn-action btn-polar-cyan" style="height:33px;">Guardar nota</button>
           </div>
 
+          <!-- Simulador de Pérdida por Falta de Relevo (Fórmulas Nominales del Dashboard 4.0) -->
+          <div id="cal-sim-relevo-box" class="cal-sim-box">
+            <div class="cal-sim-head">
+              <div class="cal-sim-title">⚡ Impacto por Falta de Relevo (Fórmula Nominal Dashboard 4.0)</div>
+              <div id="cal-sim-vel-lbl" class="cal-sim-vel">L2 (600 ml): 1.042 cj/h · 17,37 cj/min (66 cj/pal)</div>
+            </div>
+
+            <div class="cal-sim-presets" aria-label="Escenarios rápidos de tiempo sin relevar">
+              <button type="button" class="cal-sim-preset-btn" data-cal-sim-min="10">
+                <span class="cal-sim-preset-time">10 min sin relevo</span>
+                <span id="cal-sim-p10" class="cal-sim-preset-val">-174 cj</span>
+              </button>
+              <button type="button" class="cal-sim-preset-btn is-active" data-cal-sim-min="30">
+                <span class="cal-sim-preset-time">30 min sin relevo</span>
+                <span id="cal-sim-p30" class="cal-sim-preset-val">-521 cj</span>
+              </button>
+              <button type="button" class="cal-sim-preset-btn" data-cal-sim-min="60">
+                <span class="cal-sim-preset-time">1 hora sin relevo</span>
+                <span id="cal-sim-p60" class="cal-sim-preset-val">-1.042 cj</span>
+              </button>
+            </div>
+
+            <div class="cal-sim-controls">
+              <label for="cal-sim-linea" class="visually-hidden">Línea y formato</label>
+              <select id="cal-sim-linea" title="Línea y formato para calcular pérdida por falta de relevo">
+                <option value="L1">Línea 1 · 355ml (825 cj/h)</option>
+                <option value="L2" selected>Línea 2 · 600ml (1.042 cj/h)</option>
+                <option value="L2_15">Línea 2 · 1.5 L (1.167 cj/h)</option>
+                <option value="L3">Línea 3 · 5 Litros (840 cj/h)</option>
+                <option value="L4">Línea 4 · Sparkling 500ml (1.080 cj/h)</option>
+                <option value="L4_1L">Línea 4 · Sparkling 1L (1.167 cj/h)</option>
+              </select>
+
+              <label for="cal-sim-min" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:#7c2d12;">
+                Min:
+                <input id="cal-sim-min" type="number" min="1" max="1440" value="30" inputmode="numeric" style="width:62px;text-align:center;" />
+              </label>
+
+              <label for="cal-sim-precio" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:#7c2d12;">
+                $/caja:
+                <input id="cal-sim-precio" type="number" min="0" step="0.1" value="" placeholder="opc." inputmode="decimal" style="width:66px;text-align:center;" />
+              </label>
+
+              <div id="cal-sim-resultado" class="cal-sim-result">-521 cj (-7,9 pal)</div>
+
+              <button id="btn-cal-sim-registrar" type="button" class="btn-action" style="height:30px;font-size:11px;font-weight:700;border-color:#ea580c;color:#9a3412;background:#ffffff;" title="Registrar esta pérdida directamente en la Bitácora Histórica de Incidencias">
+                📝 Registrar pérdida
+              </button>
+            </div>
+          </div>
+
           <div id="cal-lines-container" class="cal-lines-grid">
             <div style="grid-column:1/-1;padding:24px;text-align:center;color:var(--mid-gray);font-size:13px;">
               Selecciona un día del calendario para consultar cómo estaban conformadas las líneas.
@@ -5757,7 +5905,13 @@
 
             <div class="inc-field">
               <label for="inc-minutos">Minutos sin relevar / parados</label>
-              <input id="inc-minutos" type="number" min="0" max="1440" step="1" placeholder="Ej. 30, 120, 480" />
+              <input id="inc-minutos" type="number" min="0" max="1440" step="1" placeholder="Ej. 10, 30, 60" />
+              <div class="inc-quick-chips" id="inc-min-chips">
+                <button type="button" class="inc-chip" data-inc-min="10">10 min</button>
+                <button type="button" class="inc-chip" data-inc-min="30">30 min</button>
+                <button type="button" class="inc-chip" data-inc-min="60">1 hora</button>
+                <button type="button" class="inc-chip" data-inc-min="120">2 horas</button>
+              </div>
             </div>
             <div class="inc-field">
               <label for="inc-cajas">Cajas perdidas (auto-calculado o exacto)</label>
@@ -14283,7 +14437,15 @@
         const badgeHoy = document.getElementById('incidencias-hoy-badge');
         if (!modal || !form) return;
 
-        const VEL_OFICIAL = { L1: 13.75, L2: 18.41, L3: 14.0, L4: 18.0 };
+        const VEL_OFICIAL = { L1: 13.75, L2: 17.37, L3: 14.0, L4: 18.0 };
+        function obtenerVelLineaActiva(lin) {
+          const byT = window.__dashboardCajasByTurno || {};
+          for (const k of ['T2', 'T1']) {
+            const info = byT[k]?.lineas?.[lin];
+            if (info && Number(info.vel_nominal_cj_min) > 0) return Number(info.vel_nominal_cj_min);
+          }
+          return VEL_OFICIAL[lin] || 0;
+        }
         const JUST_META = {
           NO_JUSTIFICADO: { label: 'No justificado', cls: 'inc-badge-no-just', itemCls: 'is-no-just' },
           JUSTIFICADO: { label: 'Justificado', cls: 'inc-badge-just', itemCls: 'is-just' },
@@ -14499,7 +14661,7 @@
           const lin = document.getElementById('inc-linea')?.value || '';
           const mins = Number(document.getElementById('inc-minutos')?.value || 0);
           const cajEl = document.getElementById('inc-cajas');
-          const vel = VEL_OFICIAL[lin] || 0;
+          const vel = obtenerVelLineaActiva(lin);
           if (cajEl && mins > 0 && vel > 0) {
             cajEl.value = String(Math.round(mins * vel));
           } else if (cajEl && (!mins || !vel)) {
@@ -14651,8 +14813,208 @@
           });
         }
 
+        document.querySelectorAll('#inc-min-chips .inc-chip').forEach((chip) => {
+          chip.addEventListener('click', () => {
+            const m = chip.getAttribute('data-inc-min') || '';
+            const mEl = document.getElementById('inc-minutos');
+            if (mEl && m) {
+              cajasManualTouched = false;
+              mEl.value = m;
+              recalcularCajasEstimadas();
+            }
+          });
+        });
+
+        window.__abrirIncidenciaPrellenada = function (opts = {}) {
+          if (!puedeEscribirIncidencias()) {
+            showToast('Tu rol es solo lectura para registrar incidencias.', 'info');
+            abrirModalIncidencias('historico');
+            return;
+          }
+          const fechaEl = document.getElementById('inc-fecha');
+          const linEl = document.getElementById('inc-linea');
+          const tipoEl = document.getElementById('inc-tipo');
+          const motEl = document.getElementById('inc-motivo');
+          const minEl = document.getElementById('inc-minutos');
+          const cajEl = document.getElementById('inc-cajas');
+          const detEl = document.getElementById('inc-detalle');
+          if (fechaEl && opts.fecha) fechaEl.value = opts.fecha;
+          if (linEl && opts.linea) linEl.value = opts.linea;
+          if (tipoEl) tipoEl.value = opts.tipo || 'NO_RELEVO';
+          if (motEl && opts.motivo) motEl.value = opts.motivo;
+          if (minEl && opts.minutos !== undefined) minEl.value = String(opts.minutos);
+          if (cajEl && opts.cajas !== undefined) {
+            cajasManualTouched = true;
+            cajEl.value = String(opts.cajas);
+          } else {
+            cajasManualTouched = false;
+          }
+          if (detEl && opts.detalle) detEl.value = opts.detalle;
+          abrirModalIncidencias('registrar');
+        };
+
         setTimeout(refrescarBadgeHoy, 1200);
         setInterval(() => { if (!document.hidden) refrescarBadgeHoy(); }, 30000);
+      })();
+
+      // =========================================================================
+      // SIMULADOR DE PÉRDIDA POR FALTA DE RELEVO EN CALENDARIO HISTÓRICO
+      // Consume velocidades nominales oficiales de Dashboard 4.0 (/api/dashboard/cajas)
+      // =========================================================================
+      (function initCalSimuladorRelevo() {
+        const box = document.getElementById('cal-sim-relevo-box');
+        const selLinea = document.getElementById('cal-sim-linea');
+        const inpMin = document.getElementById('cal-sim-min');
+        const inpPrecio = document.getElementById('cal-sim-precio');
+        const lblVel = document.getElementById('cal-sim-vel-lbl');
+        const resEl = document.getElementById('cal-sim-resultado');
+        const p10El = document.getElementById('cal-sim-p10');
+        const p30El = document.getElementById('cal-sim-p30');
+        const p60El = document.getElementById('cal-sim-p60');
+        const btnReg = document.getElementById('btn-cal-sim-registrar');
+        if (!box || !selLinea || !inpMin || !resEl) return;
+
+        const SPECS_BASE = {
+          L1:    { linea: 'L1', label: 'L1 (355 ml)',      cjH: 825,  cpp: 117 },
+          L2:    { linea: 'L2', label: 'L2 (600 ml)',      cjH: 1042, cpp: 66  },
+          L2_15: { linea: 'L2', label: 'L2 (1.5 L)',       cjH: 1167, cpp: 55  },
+          L3:    { linea: 'L3', label: 'L3 (5 Litros)',    cjH: 840,  cpp: 63  },
+          L4:    { linea: 'L4', label: 'L4 (500 ml)',      cjH: 1080, cpp: 90  },
+          L4_1L: { linea: 'L4', label: 'L4 (1 Litro)',     cjH: 1167, cpp: 54  },
+        };
+
+        try {
+          const savedPrecio = localStorage.getItem('pizarra_sim_precio_caja');
+          if (savedPrecio && inpPrecio && !inpPrecio.value) inpPrecio.value = savedPrecio;
+        } catch (_) {}
+
+        function getLiveDashboardLineInfo(lineaCod) {
+          const byT = window.__dashboardCajasByTurno || {};
+          for (const k of ['T2', 'T1']) {
+            const info = byT[k]?.lineas?.[lineaCod];
+            if (info && Number(info.vel_nominal_cj_h) > 0) return info;
+          }
+          return null;
+        }
+
+        function resolverSpecActual() {
+          const key = selLinea.value || 'L2';
+          const base = SPECS_BASE[key] || SPECS_BASE.L2;
+          const live = (key === base.linea) ? getLiveDashboardLineInfo(base.linea) : null;
+          if (live && Number(live.vel_nominal_cj_h) > 0) {
+            const cjH = Number(live.vel_nominal_cj_h);
+            const cjMin = Number(live.vel_nominal_cj_min) || (cjH / 60);
+            const cpp = Number(live.cajas_por_paleta) || base.cpp;
+            const fmtAct = live.formato_activo ? `${base.linea} (${live.formato_activo})` : base.label;
+            const imp = live.impacto_relevo || {};
+            return {
+              linea: base.linea,
+              label: fmtAct,
+              cjH,
+              cjMin,
+              cpp,
+              min10: Number(imp.min_10) || Math.round(cjMin * 10),
+              min30: Number(imp.min_30) || Math.round(cjMin * 30),
+              min60: Number(imp.min_60) || Math.round(cjH),
+              liveSync: true,
+            };
+          }
+          const cjMin = base.cjH / 60;
+          return {
+            linea: base.linea,
+            label: base.label,
+            cjH: base.cjH,
+            cjMin,
+            cpp: base.cpp,
+            min10: Math.round(cjMin * 10),
+            min30: Math.round(cjMin * 30),
+            min60: Math.round(base.cjH),
+            liveSync: false,
+          };
+        }
+
+        function fmtInt(n) { return Math.round(Number(n) || 0).toLocaleString('es-VE'); }
+        function fmtUsd(n) { return Number(n || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+        function recalcularCalSim() {
+          const sp = resolverSpecActual();
+          const mins = Math.max(0, parseFloat(inpMin.value) || 0);
+          const precio = Math.max(0, parseFloat(inpPrecio ? inpPrecio.value : '0') || 0);
+          const cajas = Math.round(sp.cjMin * mins);
+          const pal = (cajas / sp.cpp).toFixed(1).replace('.', ',');
+
+          if (lblVel) {
+            const syncTag = sp.liveSync ? ' · 🟢 Dashboard en vivo' : '';
+            lblVel.textContent = `${sp.label}: ${fmtInt(sp.cjH)} cj/h · ${sp.cjMin.toFixed(2).replace('.', ',')} cj/min (${sp.cpp} cj/pal)${syncTag}`;
+          }
+          if (p10El) p10El.textContent = `-${fmtInt(sp.min10)} cj${precio > 0 ? ` · -$${fmtUsd(sp.min10 * precio)}` : ''}`;
+          if (p30El) p30El.textContent = `-${fmtInt(sp.min30)} cj${precio > 0 ? ` · -$${fmtUsd(sp.min30 * precio)}` : ''}`;
+          if (p60El) p60El.textContent = `-${fmtInt(sp.min60)} cj${precio > 0 ? ` · -$${fmtUsd(sp.min60 * precio)}` : ''}`;
+
+          const montoTxt = precio > 0 ? ` · -$${fmtUsd(cajas * precio)}` : '';
+          resEl.textContent = `-${fmtInt(cajas)} cj (-${pal} pal)${montoTxt}`;
+
+          box.querySelectorAll('.cal-sim-preset-btn').forEach((btn) => {
+            btn.classList.toggle('is-active', Number(btn.getAttribute('data-cal-sim-min')) === Math.round(mins));
+          });
+        }
+
+        box.querySelectorAll('.cal-sim-preset-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            inpMin.value = btn.getAttribute('data-cal-sim-min') || '30';
+            recalcularCalSim();
+          });
+        });
+        selLinea.addEventListener('change', recalcularCalSim);
+        inpMin.addEventListener('input', recalcularCalSim);
+        if (inpPrecio) {
+          inpPrecio.addEventListener('input', () => {
+            try { localStorage.setItem('pizarra_sim_precio_caja', inpPrecio.value.trim()); } catch (_) {}
+            recalcularCalSim();
+          });
+        }
+
+        const calFilterLinea = document.getElementById('cal-filter-linea');
+        if (calFilterLinea) {
+          calFilterLinea.addEventListener('change', () => {
+            const v = calFilterLinea.value;
+            if (SPECS_BASE[v]) {
+              selLinea.value = v;
+              recalcularCalSim();
+            }
+          });
+        }
+
+        if (btnReg) {
+          btnReg.addEventListener('click', () => {
+            const sp = resolverSpecActual();
+            const mins = Math.max(1, Math.round(parseFloat(inpMin.value) || 30));
+            const precio = Math.max(0, parseFloat(inpPrecio ? inpPrecio.value : '0') || 0);
+            const cajas = Math.round(sp.cjMin * mins);
+            const pal = (cajas / sp.cpp).toFixed(1).replace('.', ',');
+            const calModal = document.getElementById('modal-calendario');
+            if (calModal) calModal.classList.add('hidden');
+            const fechaCal = (typeof calState !== 'undefined' && calState.selectedDate) ? calState.selectedDate : undefined;
+            const costoDet = precio > 0 ? ` · Costo estimado: $${fmtUsd(cajas * precio)} ($${fmtUsd(precio)}/cj)` : '';
+            if (typeof window.__abrirIncidenciaPrellenada === 'function') {
+              window.__abrirIncidenciaPrellenada({
+                fecha: fechaCal,
+                linea: sp.linea,
+                tipo: 'NO_RELEVO',
+                motivo: `No se relevó ${sp.label} durante ${mins} min por falta de personal`,
+                minutos: mins,
+                cajas,
+                detalle: `Cálculo nominal Dashboard 4.0 (${sp.label} @ ${fmtInt(sp.cjH)} cj/h): -${fmtInt(cajas)} cajas (-${pal} paletas)${costoDet}.`,
+              });
+            }
+          });
+        }
+
+        const btnOpenCal = document.getElementById('btn-open-calendario');
+        const btnMoreCal = document.getElementById('btn-more-calendario');
+        if (btnOpenCal) btnOpenCal.addEventListener('click', () => setTimeout(recalcularCalSim, 120));
+        if (btnMoreCal) btnMoreCal.addEventListener('click', () => setTimeout(recalcularCalSim, 120));
+        recalcularCalSim();
       })();
     });
   </script>

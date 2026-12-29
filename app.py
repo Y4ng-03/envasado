@@ -3383,10 +3383,27 @@ def api_list_historial():
     return resp
 
 
-_VELOCIDAD_OFICIAL_CJ_MIN = {"L1": 13.75, "L2": 18.41, "L3": 14.00, "L4": 18.00}
+_VELOCIDAD_OFICIAL_CJ_MIN = {"L1": 13.75, "L2": 17.37, "L3": 14.00, "L4": 18.00}
 _INC_TIPOS_VALIDOS = ("NO_RELEVO", "AUSENTISMO", "FALTA_PERSONAL", "SERVICIO_EXTERNO", "OTRO")
 _INC_LINEAS_VALIDAS = ("L1", "L2", "L3", "L4", "PLANTA", "RELEVO")
 _INC_JUST_VALIDOS = ("JUSTIFICADO", "NO_JUSTIFICADO", "PENDIENTE", "NO_APLICA")
+
+
+def _obtener_vel_nominal_linea(linea: str) -> float:
+    """Obtiene la velocidad nominal (cj/min) activa desde Dashboard 4.0 si está en caché, o usa el valor oficial."""
+    lin = str(linea or "").strip().upper()
+    with _dashboard_cajas_lock:
+        for entry in _dashboard_cajas_cache.values():
+            data = (entry or {}).get("data") or {}
+            lin_info = (data.get("lineas") or {}).get(lin)
+            if isinstance(lin_info, dict) and lin_info.get("vel_nominal_cj_min"):
+                try:
+                    v = float(lin_info["vel_nominal_cj_min"])
+                    if v > 0:
+                        return v
+                except Exception:
+                    pass
+    return _VELOCIDAD_OFICIAL_CJ_MIN.get(lin, 0.0)
 
 
 def _consultar_incidencias_filtradas(
@@ -3527,7 +3544,7 @@ def api_incidencias_personal():
     try:
         cajas_raw = data.get("cajas_perdidas")
         if cajas_raw is None or str(cajas_raw).strip() == "":
-            vel = _VELOCIDAD_OFICIAL_CJ_MIN.get(linea, 0.0)
+            vel = _obtener_vel_nominal_linea(linea)
             cajas = int(round(minutos * vel)) if (minutos > 0 and vel > 0) else 0
         else:
             cajas = max(0, min(100000, int(round(float(cajas_raw)))))
