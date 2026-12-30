@@ -4462,8 +4462,11 @@
     }
     .cal-sim-presets {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 6px;
+    }
+    @media (max-width: 640px) {
+      .cal-sim-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     .cal-sim-preset-btn {
       border: 1px solid #fdba74;
@@ -5670,29 +5673,33 @@
             </div>
 
             <div class="cal-sim-presets" aria-label="Escenarios rápidos de tiempo sin relevar">
+              <button type="button" class="cal-sim-preset-btn" data-cal-sim-min="5">
+                <span class="cal-sim-preset-time">5 min</span>
+                <span id="cal-sim-p5" class="cal-sim-preset-val">-87 cj</span>
+              </button>
               <button type="button" class="cal-sim-preset-btn" data-cal-sim-min="10">
-                <span class="cal-sim-preset-time">10 min sin relevo</span>
+                <span class="cal-sim-preset-time">10 min</span>
                 <span id="cal-sim-p10" class="cal-sim-preset-val">-174 cj</span>
               </button>
               <button type="button" class="cal-sim-preset-btn is-active" data-cal-sim-min="30">
-                <span class="cal-sim-preset-time">30 min sin relevo</span>
+                <span class="cal-sim-preset-time">30 min</span>
                 <span id="cal-sim-p30" class="cal-sim-preset-val">-521 cj</span>
               </button>
               <button type="button" class="cal-sim-preset-btn" data-cal-sim-min="60">
-                <span class="cal-sim-preset-time">1 hora sin relevo</span>
+                <span class="cal-sim-preset-time">1 hora</span>
                 <span id="cal-sim-p60" class="cal-sim-preset-val">-1.042 cj</span>
               </button>
             </div>
 
             <div class="cal-sim-controls">
-              <label for="cal-sim-linea" class="visually-hidden">Línea y formato</label>
-              <select id="cal-sim-linea" title="Línea y formato para calcular pérdida por falta de relevo">
-                <option value="L1">Línea 1 · 355ml (825 cj/h)</option>
-                <option value="L2" selected>Línea 2 · 600ml (1.042 cj/h)</option>
-                <option value="L2_15">Línea 2 · 1.5 L (1.167 cj/h)</option>
-                <option value="L3">Línea 3 · 5 Litros (840 cj/h)</option>
-                <option value="L4">Línea 4 · Sparkling 500ml (1.083 cj/h)</option>
-                <option value="L4_1L">Línea 4 · Sparkling 1000ml (1.167 cj/h)</option>
+              <label for="cal-sim-linea" class="visually-hidden">Línea y presentación</label>
+              <select id="cal-sim-linea" title="Línea y presentación para calcular pérdida por falta de relevo">
+                <option value="L1_355">Línea 1 · 355 ml (825 cj/h)</option>
+                <option value="L2_600" selected>Línea 2 · 600 ml (1.042 cj/h)</option>
+                <option value="L2_1500">Línea 2 · 1.5 L (1.167 cj/h)</option>
+                <option value="L3_5L">Línea 3 · 5 Litros (840 cj/h)</option>
+                <option value="L4_500">Línea 4 · Sparkling 500 ml (1.083 cj/h)</option>
+                <option value="L4_1000">Línea 4 · Sparkling 1000 ml (1.167 cj/h)</option>
               </select>
 
               <label for="cal-sim-min" style="display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:#7c2d12;">
@@ -5850,14 +5857,14 @@
               </select>
             </div>
             <div class="inc-field">
-              <label for="inc-linea">Línea y formato</label>
+              <label for="inc-linea">Línea y presentación</label>
               <select id="inc-linea">
-                <option value="L1">Línea 1 · 355 ml (825 cj/h · 13,75 cj/min)</option>
-                <option value="L2">Línea 2 · 600 ml (1.042 cj/h · 17,37 cj/min)</option>
-                <option value="L2_15">Línea 2 · 1.5 L (1.167 cj/h · 19,45 cj/min)</option>
-                <option value="L3">Línea 3 · 5 Litros (840 cj/h · 14,00 cj/min)</option>
-                <option value="L4">Línea 4 · 500 ml (1.083 cj/h · 18,05 cj/min)</option>
-                <option value="L4_1L">Línea 4 · 1000 ml (1.167 cj/h · 19,45 cj/min)</option>
+                <option value="L1_355">Línea 1 · 355 ml (825 cj/h · 13,75 cj/min)</option>
+                <option value="L2_600">Línea 2 · 600 ml (1.042 cj/h · 17,37 cj/min)</option>
+                <option value="L2_1500">Línea 2 · 1.5 L (1.167 cj/h · 19,45 cj/min)</option>
+                <option value="L3_5L">Línea 3 · 5 Litros (840 cj/h · 14,00 cj/min)</option>
+                <option value="L4_500">Línea 4 · 500 ml (1.083 cj/h · 18,05 cj/min)</option>
+                <option value="L4_1000">Línea 4 · 1000 ml (1.167 cj/h · 19,45 cj/min)</option>
                 <option value="RELEVO">Equipo de Relevo</option>
                 <option value="PLANTA">Planta General</option>
               </select>
@@ -5902,8 +5909,9 @@
 
             <div class="inc-field">
               <label for="inc-minutos">Minutos sin relevar / parados</label>
-              <input id="inc-minutos" type="number" min="0" max="1440" step="1" placeholder="Ej. 10, 30, 60" />
+              <input id="inc-minutos" type="number" min="0" max="1440" step="1" placeholder="Ej. 5, 10, 30, 60" />
               <div class="inc-quick-chips" id="inc-min-chips">
+                <button type="button" class="inc-chip" data-inc-min="5">5 min</button>
                 <button type="button" class="inc-chip" data-inc-min="10">10 min</button>
                 <button type="button" class="inc-chip" data-inc-min="30">30 min</button>
                 <button type="button" class="inc-chip" data-inc-min="60">1 hora</button>
@@ -14435,45 +14443,23 @@
         if (!modal || !form) return;
 
         const INC_SPECS_EXCEL = {
-          L1:    { linea: 'L1', label: 'L1 · 355 ml',   cjH: 825,  cpp: 117 },
-          L2:    { linea: 'L2', label: 'L2 · 600 ml',   cjH: 1042, cpp: 66  },
-          L2_15: { linea: 'L2', label: 'L2 · 1.5 L',    cjH: 1167, cpp: 55  },
-          L3:    { linea: 'L3', label: 'L3 · 5 Litros', cjH: 840,  cpp: 63  },
-          L4:    { linea: 'L4', label: 'L4 · 500 ml',   cjH: 1083, cpp: 90  },
-          L4_1L: { linea: 'L4', label: 'L4 · 1000 ml',  cjH: 1167, cpp: 54  },
+          L1_355:  { linea: 'L1', label: 'L1 · 355 ml',   cjH: 825,  cpp: 117 },
+          L2_600:  { linea: 'L2', label: 'L2 · 600 ml',   cjH: 1042, cpp: 66  },
+          L2_1500: { linea: 'L2', label: 'L2 · 1.5 L',    cjH: 1167, cpp: 55  },
+          L3_5L:   { linea: 'L3', label: 'L3 · 5 Litros', cjH: 840,  cpp: 63  },
+          L4_500:  { linea: 'L4', label: 'L4 · 500 ml',   cjH: 1083, cpp: 90  },
+          L4_1000: { linea: 'L4', label: 'L4 · 1000 ml',  cjH: 1167, cpp: 54  },
         };
         function obtenerSpecLineaActiva(selKey) {
           const base = INC_SPECS_EXCEL[selKey];
           if (!base) return null;
-          if (selKey === base.linea) {
-            const byT = window.__dashboardCajasByTurno || {};
-            for (const k of ['T2', 'T1']) {
-              const info = byT[k]?.lineas?.[base.linea];
-              if (info && Number(info.vel_nominal_cj_min) > 0) {
-                const cjMin = Number(info.vel_nominal_cj_min);
-                const cjH = Number(info.vel_nominal_cj_h) || Math.round(cjMin * 60);
-                const cpp = Number(info.cajas_por_paleta) || base.cpp;
-                const fmt = info.formato_activo ? `${base.linea} · ${info.formato_activo}` : base.label;
-                return {
-                  linea: base.linea,
-                  label: fmt,
-                  cjH,
-                  cjMin,
-                  cpp,
-                  origen: info.formula_origen || 'Dashboard 4.0',
-                  live: true,
-                };
-              }
-            }
-          }
           return {
+            key: selKey,
             linea: base.linea,
             label: base.label,
             cjH: base.cjH,
-            cjMin: Math.round((base.cjH / 60) * 100) / 100,
+            cjMin: base.cjH / 60,
             cpp: base.cpp,
-            origen: 'Balance de Línea (VN)',
-            live: false,
           };
         }
         const JUST_META = {
@@ -14695,7 +14681,7 @@
             if (!cajasManualTouched && cajEl) cajEl.value = '';
             return;
           }
-          const cjCalc = mins > 0 ? Math.round(mins * sp.cjMin) : 0;
+          const cjCalc = mins > 0 ? Math.round((sp.cjH * mins) / 60) : 0;
           if (!cajasManualTouched && cajEl) {
             cajEl.value = mins > 0 ? String(cjCalc) : '';
           }
@@ -14802,6 +14788,7 @@
               fecha: document.getElementById('inc-fecha')?.value || fmtYmdCaracas(0),
               turno: document.getElementById('inc-turno')?.value || 'T1',
               linea: lineaCanonica,
+              presentacion: rawLinKey,
               tipo: document.getElementById('inc-tipo')?.value || 'NO_RELEVO',
               colaborador: (document.getElementById('inc-colaborador')?.value || '').trim(),
               justificado: document.getElementById('inc-justificado')?.value || 'NO_JUSTIFICADO',
@@ -14873,7 +14860,9 @@
           const cajEl = document.getElementById('inc-cajas');
           const detEl = document.getElementById('inc-detalle');
           if (fechaEl && opts.fecha) fechaEl.value = opts.fecha;
-          if (linEl && opts.linea) linEl.value = opts.linea;
+          if (linEl && (opts.presentacion || opts.linea)) {
+            linEl.value = opts.presentacion || opts.linea;
+          }
           if (tipoEl) tipoEl.value = opts.tipo || 'NO_RELEVO';
           if (motEl && opts.motivo) motEl.value = opts.motivo;
           if (minEl && opts.minutos !== undefined) minEl.value = String(opts.minutos);
@@ -14893,7 +14882,7 @@
 
       // =========================================================================
       // SIMULADOR DE PÉRDIDA POR FALTA DE RELEVO EN CALENDARIO HISTÓRICO
-      // Consume velocidades nominales oficiales de Dashboard 4.0 (/api/dashboard/cajas)
+      // Usa la velocidad nominal exacta (VN) por presentación del Balance de Línea
       // =========================================================================
       (function initCalSimuladorRelevo() {
         const box = document.getElementById('cal-sim-relevo-box');
@@ -14901,6 +14890,7 @@
         const inpMin = document.getElementById('cal-sim-min');
         const lblVel = document.getElementById('cal-sim-vel-lbl');
         const resEl = document.getElementById('cal-sim-resultado');
+        const p5El = document.getElementById('cal-sim-p5');
         const p10El = document.getElementById('cal-sim-p10');
         const p30El = document.getElementById('cal-sim-p30');
         const p60El = document.getElementById('cal-sim-p60');
@@ -14908,56 +14898,35 @@
         if (!box || !selLinea || !inpMin || !resEl) return;
 
         const SPECS_BASE = {
-          L1:    { linea: 'L1', label: 'L1 (355 ml)',      cjH: 825,  cpp: 117 },
-          L2:    { linea: 'L2', label: 'L2 (600 ml)',      cjH: 1042, cpp: 66  },
-          L2_15: { linea: 'L2', label: 'L2 (1.5 L)',       cjH: 1167, cpp: 55  },
-          L3:    { linea: 'L3', label: 'L3 (5 Litros)',    cjH: 840,  cpp: 63  },
-          L4:    { linea: 'L4', label: 'L4 (500 ml)',      cjH: 1083, cpp: 90  },
-          L4_1L: { linea: 'L4', label: 'L4 (1000 ml)',     cjH: 1167, cpp: 54  },
+          L1_355:  { key: 'L1_355',  linea: 'L1', label: 'L1 (355 ml)',      cjH: 825,  cpp: 117 },
+          L2_600:  { key: 'L2_600',  linea: 'L2', label: 'L2 (600 ml)',      cjH: 1042, cpp: 66  },
+          L2_1500: { key: 'L2_1500', linea: 'L2', label: 'L2 (1.5 L)',       cjH: 1167, cpp: 55  },
+          L3_5L:   { key: 'L3_5L',   linea: 'L3', label: 'L3 (5 Litros)',    cjH: 840,  cpp: 63  },
+          L4_500:  { key: 'L4_500',  linea: 'L4', label: 'L4 (500 ml)',      cjH: 1083, cpp: 90  },
+          L4_1000: { key: 'L4_1000', linea: 'L4', label: 'L4 (1000 ml)',     cjH: 1167, cpp: 54  },
+        };
+        const MAP_LINEA_DEFAULT = {
+          L1: 'L1_355',
+          L2: 'L2_600',
+          L3: 'L3_5L',
+          L4: 'L4_500',
         };
 
-        function getLiveDashboardLineInfo(lineaCod) {
-          const byT = window.__dashboardCajasByTurno || {};
-          for (const k of ['T2', 'T1']) {
-            const info = byT[k]?.lineas?.[lineaCod];
-            if (info && Number(info.vel_nominal_cj_h) > 0) return info;
-          }
-          return null;
-        }
-
         function resolverSpecActual() {
-          const key = selLinea.value || 'L2';
-          const base = SPECS_BASE[key] || SPECS_BASE.L2;
-          const live = (key === base.linea) ? getLiveDashboardLineInfo(base.linea) : null;
-          if (live && Number(live.vel_nominal_cj_h) > 0) {
-            const cjH = Number(live.vel_nominal_cj_h);
-            const cjMin = Number(live.vel_nominal_cj_min) || (cjH / 60);
-            const cpp = Number(live.cajas_por_paleta) || base.cpp;
-            const fmtAct = live.formato_activo ? `${base.linea} (${live.formato_activo})` : base.label;
-            const imp = live.impacto_relevo || {};
-            return {
-              linea: base.linea,
-              label: fmtAct,
-              cjH,
-              cjMin,
-              cpp,
-              min10: Number(imp.min_10) || Math.round(cjMin * 10),
-              min30: Number(imp.min_30) || Math.round(cjMin * 30),
-              min60: Number(imp.min_60) || Math.round(cjH),
-              liveSync: true,
-            };
-          }
+          const key = selLinea.value || 'L2_600';
+          const base = SPECS_BASE[key] || SPECS_BASE.L2_600;
           const cjMin = base.cjH / 60;
           return {
+            key: base.key,
             linea: base.linea,
             label: base.label,
             cjH: base.cjH,
             cjMin,
             cpp: base.cpp,
-            min10: Math.round(cjMin * 10),
-            min30: Math.round(cjMin * 30),
+            min5:  Math.round((base.cjH * 5) / 60),
+            min10: Math.round((base.cjH * 10) / 60),
+            min30: Math.round((base.cjH * 30) / 60),
             min60: Math.round(base.cjH),
-            liveSync: false,
           };
         }
 
@@ -14966,13 +14935,13 @@
         function recalcularCalSim() {
           const sp = resolverSpecActual();
           const mins = Math.max(0, parseFloat(inpMin.value) || 0);
-          const cajas = Math.round(sp.cjMin * mins);
+          const cajas = Math.round((sp.cjH * mins) / 60);
           const pal = (cajas / sp.cpp).toFixed(1).replace('.', ',');
 
           if (lblVel) {
-            const syncTag = sp.liveSync ? ' · 🟢 Dashboard en vivo' : '';
-            lblVel.textContent = `${sp.label}: ${fmtInt(sp.cjH)} cj/h · ${sp.cjMin.toFixed(2).replace('.', ',')} cj/min (${sp.cpp} cj/pal)${syncTag}`;
+            lblVel.textContent = `${sp.label}: ${fmtInt(sp.cjH)} cj/h · ${sp.cjMin.toFixed(2).replace('.', ',')} cj/min (${sp.cpp} cj/pal)`;
           }
+          if (p5El)  p5El.textContent  = `-${fmtInt(sp.min5)} cj`;
           if (p10El) p10El.textContent = `-${fmtInt(sp.min10)} cj`;
           if (p30El) p30El.textContent = `-${fmtInt(sp.min30)} cj`;
           if (p60El) p60El.textContent = `-${fmtInt(sp.min60)} cj`;
@@ -14997,8 +14966,8 @@
         if (calFilterLinea) {
           calFilterLinea.addEventListener('change', () => {
             const v = calFilterLinea.value;
-            if (SPECS_BASE[v]) {
-              selLinea.value = v;
+            if (MAP_LINEA_DEFAULT[v]) {
+              selLinea.value = MAP_LINEA_DEFAULT[v];
               recalcularCalSim();
             }
           });
@@ -15008,7 +14977,7 @@
           btnReg.addEventListener('click', () => {
             const sp = resolverSpecActual();
             const mins = Math.max(1, Math.round(parseFloat(inpMin.value) || 30));
-            const cajas = Math.round(sp.cjMin * mins);
+            const cajas = Math.round((sp.cjH * mins) / 60);
             const pal = (cajas / sp.cpp).toFixed(1).replace('.', ',');
             const calModal = document.getElementById('modal-calendario');
             if (calModal) calModal.classList.add('hidden');
@@ -15017,11 +14986,12 @@
               window.__abrirIncidenciaPrellenada({
                 fecha: fechaCal,
                 linea: sp.linea,
+                presentacion: sp.key,
                 tipo: 'NO_RELEVO',
                 motivo: `No se relevó ${sp.label} durante ${mins} min por falta de personal`,
                 minutos: mins,
                 cajas,
-                detalle: `Cálculo nominal Dashboard 4.0 (${sp.label} @ ${fmtInt(sp.cjH)} cj/h): -${fmtInt(cajas)} cajas (-${pal} paletas).`,
+                detalle: `Balance de Línea VN (${sp.label} @ ${fmtInt(sp.cjH)} cj/h): -${fmtInt(cajas)} cajas (-${pal} paletas).`,
               });
             }
           });
