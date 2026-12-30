@@ -6009,9 +6009,9 @@
             <div class="inc-field">
               <label for="inc-turno">Turno</label>
               <select id="inc-turno">
-                <option value="T1">Turno 1 (6:30 AM – 2:30 PM)</option>
+                <option value="T1">Turno 1 (6:00 AM – 2:30 PM)</option>
                 <option value="T2">Turno 2 (2:30 PM – 10:30 PM)</option>
-                <option value="T3">Turno 3 (10:30 PM – 6:30 AM)</option>
+                <option value="T3">Turno 3 (10:30 PM – 6:00 AM)</option>
               </select>
             </div>
             <div class="inc-field">
@@ -14846,7 +14846,7 @@
             const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Caracas', hour: '2-digit', hour12: false }).format(new Date()));
             const m = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Caracas', minute: '2-digit' }).format(new Date()));
             const mins = h * 60 + m;
-            if (mins >= 390 && mins < 870) return 'T1';
+            if (mins >= 360 && mins < 870) return 'T1';
             if (mins >= 870 && mins < 1350) return 'T2';
             return 'T3';
           } catch (_) {
