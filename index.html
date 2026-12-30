@@ -4570,15 +4570,22 @@
       display: none !important;
     }
 
+    #modal-pick-relevo {
+      overscroll-behavior: contain;
+      touch-action: none;
+    }
     .pick-relevo-panel {
       width: 100%;
       max-width: 540px;
-      max-height: 88vh;
+      height: min(86dvh, 720px);
+      max-height: 86dvh;
+      min-height: 0;
       display: flex;
       flex-direction: column;
       overflow: hidden;
       padding: 0;
       border-radius: 16px;
+      touch-action: auto;
     }
     .pick-relevo-head {
       padding: 14px 18px;
@@ -4637,13 +4644,16 @@
       border-color: var(--polar-navy);
     }
     .pick-relevo-list {
-      padding: 10px 14px 16px;
+      padding: 10px 14px 18px;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      touch-action: pan-y;
       display: flex;
       flex-direction: column;
       gap: 6px;
-      flex: 1 1 auto;
+      flex: 1 1 0%;
+      min-height: 0;
     }
     .pick-relevo-row {
       width: 100%;
@@ -4657,6 +4667,7 @@
       gap: 10px;
       cursor: pointer;
       text-align: left;
+      flex-shrink: 0;
       transition: all 0.12s ease;
     }
     .pick-relevo-row:hover {
@@ -4675,7 +4686,7 @@
       margin-top: 2px;
     }
     @media (max-width: 640px) {
-      .pick-relevo-panel { max-height: 92vh; }
+      .pick-relevo-panel { height: 86dvh; max-height: 86dvh; }
       .pick-relevo-search { font-size: 16px; }
     }
   </style>
@@ -7740,7 +7751,7 @@
             { id: 'ALL', label: 'Todas', corto: 'Todas', img: null },
             ...RELEVO_BOARD_COLS.map((col) => ({
               id: col,
-              label: `${CONFIG_COLUMNAS[col].corto} · ${shiftCfg.slots[col].short} (${countForCol(col)})`,
+              label: `${CONFIG_COLUMNAS[col].corto} (${countForCol(col)})`,
               corto: CONFIG_COLUMNAS[col].corto,
               img: CONFIG_COLUMNAS[col].img,
             })),
@@ -8644,7 +8655,7 @@
         const op = found.operador;
         const prevPlan = cloneData(getRelevoPlanNormalized(op));
         op.relevo_plan = getRelevoPlanNormalized({ relevo_plan: nextPlan });
-        renderBoard(true);
+        renderBoard(appState.viewMode !== 'relevos');
         if (toastMsg) showToast(toastMsg, 'success');
 
         if (!appState.backendOnline) {
@@ -8862,6 +8873,9 @@
       }
 
       function renderBoard(animateWithFlip = false) {
+        const isBodyLocked = document.body.style.position === 'fixed';
+        const prevScrollY = isBodyLocked ? 0 : (window.scrollY || document.documentElement.scrollTop || 0);
+        const prevBoardHeight = kanbanBoardEl ? kanbanBoardEl.offsetHeight : 0;
         let flipState = null;
         if (animateWithFlip && window.Flip && document.querySelector('[data-flip-id]')) {
           if (window.gsap) {
@@ -8869,6 +8883,10 @@
             gsap.set('[data-flip-id]', { clearProps: 'all' });
           }
           flipState = Flip.getState('[data-flip-id]');
+        }
+
+        if (kanbanBoardEl && prevBoardHeight > 200) {
+          kanbanBoardEl.style.minHeight = `${prevBoardHeight}px`;
         }
 
         renderSubBars();
@@ -8880,8 +8898,20 @@
 
         if (appState.viewMode === 'relevos') {
           renderRelevosBoard(flipState);
+          if (kanbanBoardEl) {
+            requestAnimationFrame(() => {
+              kanbanBoardEl.style.minHeight = '';
+              if (!isBodyLocked && prevScrollY > 0) {
+                window.scrollTo({ top: prevScrollY, behavior: 'instant' });
+              }
+            });
+          }
+          if (!isBodyLocked && prevScrollY > 0) {
+            window.scrollTo({ top: prevScrollY, behavior: 'instant' });
+          }
           return;
         }
+        if (kanbanBoardEl) kanbanBoardEl.style.minHeight = '';
 
         const colsToShow = COLUMN_ORDER.filter((c) => appState.visibleCols.includes(c));
         const activeReliefMap = buildActiveReliefMap();
@@ -9546,10 +9576,35 @@
       const pickRelevoTimePillsEl = document.getElementById('pick-relevo-time-pills');
       const pickRelevoListEl = document.getElementById('pick-relevo-list');
       const btnClosePickRelevoEl = document.getElementById('btn-close-pick-relevo');
-      const pickRelevoState = { colId: '', slotIdx: -1, selectedTime: { inicio: '', fin: '' } };
+      const pickRelevoState = { colId: '', slotIdx: -1, selectedTime: { inicio: '', fin: '' }, lockedScrollY: 0 };
+
+      function lockBodyScrollForModal() {
+        if (document.body.style.position === 'fixed') return;
+        const y = window.scrollY || document.documentElement.scrollTop || 0;
+        pickRelevoState.lockedScrollY = y;
+        document.body.style.position = 'fixed';
+        document.body.style.top = `-${y}px`;
+        document.body.style.left = '0';
+        document.body.style.right = '0';
+        document.body.style.width = '100%';
+        document.body.style.overflow = 'hidden';
+      }
+
+      function unlockBodyScrollForModal() {
+        if (document.body.style.position !== 'fixed') return;
+        const y = pickRelevoState.lockedScrollY || 0;
+        document.body.style.position = '';
+        document.body.style.top = '';
+        document.body.style.left = '';
+        document.body.style.right = '';
+        document.body.style.width = '';
+        document.body.style.overflow = '';
+        window.scrollTo({ top: y, behavior: 'instant' });
+      }
 
       function closePickRelevoModal() {
         if (pickRelevoModalEl) pickRelevoModalEl.classList.add('hidden');
+        unlockBodyScrollForModal();
         pickRelevoState.colId = '';
         pickRelevoState.slotIdx = -1;
       }
@@ -9615,8 +9670,12 @@
           `).join('');
         }
         renderPickRelevoList();
+        lockBodyScrollForModal();
         pickRelevoModalEl.classList.remove('hidden');
-        if (pickRelevoSearchEl) setTimeout(() => pickRelevoSearchEl.focus(), 60);
+        if (pickRelevoListEl) pickRelevoListEl.scrollTop = 0;
+        if (pickRelevoSearchEl && window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+          setTimeout(() => pickRelevoSearchEl.focus(), 60);
+        }
       }
 
       if (btnClosePickRelevoEl) btnClosePickRelevoEl.addEventListener('click', closePickRelevoModal);
