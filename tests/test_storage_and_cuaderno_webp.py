@@ -177,6 +177,27 @@ class StorageAndOptimizationTests(unittest.TestCase):
             self.assertEqual(resp.headers.get("Cross-Origin-Opener-Policy"), "same-origin")
             self.assertEqual(resp.headers.get("Cross-Origin-Resource-Policy"), "same-origin")
 
+    def test_ensure_postgres_rls_enabled_noop_sqlite_and_enables_pg(self):
+        class _FakeConn:
+            def __init__(self, pg):
+                self.pg = pg
+                self.executed = []
+
+            def execute(self, sql, params=None):
+                self.executed.append((sql, params))
+
+        sqlite_conn = _FakeConn(pg=False)
+        self.assertFalse(db_compat.ensure_postgres_rls_enabled(sqlite_conn))
+        self.assertEqual(sqlite_conn.executed, [])
+
+        pg_conn = _FakeConn(pg=True)
+        self.assertTrue(db_compat.ensure_postgres_rls_enabled(pg_conn))
+        self.assertEqual(len(pg_conn.executed), 1)
+        sql, params = pg_conn.executed[0]
+        self.assertIsNone(params)
+        self.assertIn("ENABLE ROW LEVEL SECURITY", sql)
+        self.assertIn("WHERE schemaname = 'public' AND NOT rowsecurity", sql)
+
 
 if __name__ == "__main__":
     unittest.main()

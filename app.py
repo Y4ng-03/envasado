@@ -45,6 +45,7 @@ from db_compat import (
     ROLES_VALIDOS_USER,
     bg_jobs,
     bump_user_session_version,
+    ensure_postgres_rls_enabled,
     get_db,
     get_sqlite_path,
     get_user_auth_state,
@@ -814,6 +815,7 @@ def init_db() -> None:
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_tablero_snapshots_fecha ON tablero_snapshots (fecha DESC)")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_incidencias_fecha_id ON incidencias_personal (fecha DESC, id DESC)")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_incidencias_linea_fecha ON incidencias_personal (linea, fecha DESC)")
+                ensure_postgres_rls_enabled(conn)
 
             # Limpiar solo si la BD aún tenía exclusivamente los 23 registros demo heredados
             has_import = conn.execute("SELECT COUNT(*) AS c FROM ultimo_import").fetchone()["c"]

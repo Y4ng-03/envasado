@@ -618,6 +618,38 @@ def ensure_auth_tables_ready() -> None:
         init_auth_tables(conn)
 
 
+def ensure_postgres_rls_enabled(conn: CompatConnection) -> bool:
+    """
+    Habilita Row Level Security (RLS) en todas las tablas del esquema `public`
+    cuando la app corre sobre PostgreSQL (p. ej. Supabase), bloqueando el acceso
+    directo por Data API (anon/authenticated) sin afectar la conexión directa
+    del servidor (rol postgres con BYPASSRLS). Es idempotente y no adquiere
+    bloqueos ALTER TABLE si RLS ya está activo.
+    """
+    if not conn.pg:
+        return False
+    try:
+        conn.execute(
+            """
+            DO $$
+            DECLARE
+                tbl RECORD;
+            BEGIN
+                FOR tbl IN
+                    SELECT tablename
+                    FROM pg_tables
+                    WHERE schemaname = 'public' AND NOT rowsecurity
+                LOOP
+                    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY;', tbl.tablename);
+                END LOOP;
+            END $$;
+            """
+        )
+        return True
+    except Exception:
+        return False
+
+
 def save_user_passkey(
     conn: CompatConnection,
     user_id: str,
