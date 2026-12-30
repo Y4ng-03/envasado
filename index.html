@@ -4531,6 +4531,153 @@
       .cal-sim-controls input { font-size: 15px; }
       .cal-sim-result { margin-left: 0; width: 100%; text-align: center; }
     }
+
+    /* ===== Botón dinámico + Relevo / + Otro relevo y Modal Selector amplio ===== */
+    .relevo-pick-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1.5px solid #d97706;
+      background: #fffbeb;
+      color: #92400e;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .relevo-pick-btn:hover {
+      background: #fef3c7;
+      border-color: #b45309;
+      transform: translateY(-1px);
+    }
+    .relevo-pick-btn.is-another {
+      border-color: #0284c7;
+      background: #f0f9ff;
+      color: #0369a1;
+    }
+    .relevo-pick-btn.is-another:hover {
+      background: #e0f2fe;
+      border-color: #0369a1;
+    }
+    body.kiosk-mode .relevo-pick-btn,
+    body.role-no-lines .relevo-pick-btn,
+    body.view-only-todos .relevo-pick-btn {
+      display: none !important;
+    }
+
+    .pick-relevo-panel {
+      width: 100%;
+      max-width: 540px;
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding: 0;
+      border-radius: 16px;
+    }
+    .pick-relevo-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--hairline);
+      background: linear-gradient(135deg, #fffbeb 0%, #ffffff 75%);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .pick-relevo-controls {
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--hairline);
+      background: var(--surface-alt);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .pick-relevo-search {
+      width: 100%;
+      box-sizing: border-box;
+      height: 40px;
+      padding: 0 12px;
+      border: 1.5px solid var(--hairline);
+      border-radius: 10px;
+      font-size: 15px;
+      background: #ffffff;
+      color: var(--ink);
+    }
+    .pick-relevo-search:focus {
+      outline: none;
+      border-color: #0284c7;
+      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
+    }
+    .pick-relevo-time-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .pick-relevo-time-pill {
+      border: 1px solid var(--hairline);
+      background: #ffffff;
+      color: var(--polar-navy);
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    .pick-relevo-time-pill.is-active {
+      background: var(--polar-navy);
+      color: #ffffff;
+      border-color: var(--polar-navy);
+    }
+    .pick-relevo-list {
+      padding: 10px 14px 16px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1 1 auto;
+    }
+    .pick-relevo-row {
+      width: 100%;
+      border: 1px solid var(--hairline);
+      border-radius: 11px;
+      background: #ffffff;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.12s ease;
+    }
+    .pick-relevo-row:hover {
+      border-color: #0284c7;
+      background: #f0f9ff;
+    }
+    .pick-relevo-name {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--polar-navy);
+      line-height: 1.25;
+    }
+    .pick-relevo-meta {
+      font-size: 12px;
+      color: var(--mid-gray);
+      margin-top: 2px;
+    }
+    @media (max-width: 640px) {
+      .pick-relevo-panel { max-height: 92vh; }
+      .pick-relevo-search { font-size: 16px; }
+    }
   </style>
 </head>
 <body>
@@ -5944,6 +6091,32 @@
           </form>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal Dinámico Selector de Relevo (+ Relevo / + Otro relevo · A-Z + Hora manual) -->
+  <div id="modal-pick-relevo" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pick-relevo-title">
+    <div class="modal-panel pick-relevo-panel">
+      <div class="pick-relevo-head">
+        <div>
+          <h2 id="pick-relevo-title" style="font-size:16px;font-weight:800;margin:0;color:var(--polar-navy);">Asignar Relevo</h2>
+          <p id="pick-relevo-sub" style="font-size:12px;color:var(--mid-gray);margin:2px 0 0;">Selecciona la hora (opcional) y elige al colaborador en orden alfabético (A–Z).</p>
+        </div>
+        <button id="btn-close-pick-relevo" type="button" class="btn-action" style="padding:5px 10px;" aria-label="Cerrar selector de relevo">✕</button>
+      </div>
+
+      <div class="pick-relevo-controls">
+        <div>
+          <label for="pick-relevo-search" class="visually-hidden">Buscar colaborador de relevo</label>
+          <input id="pick-relevo-search" type="search" class="pick-relevo-search" placeholder="🔍 Buscar relevo por nombre..." autocomplete="off" />
+        </div>
+        <div>
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.03em;color:var(--mid-gray);margin-bottom:5px;">Hora del relevo (manual · opcional)</div>
+          <div id="pick-relevo-time-pills" class="pick-relevo-time-pills" role="group" aria-label="Bloque horario del relevo"></div>
+        </div>
+      </div>
+
+      <div id="pick-relevo-list" class="pick-relevo-list"></div>
     </div>
   </div>
 
@@ -7804,7 +7977,7 @@
           if (col === 'RELEVO') continue;
           for (const op of (appState.tablero[col] || [])) addIfMatch(op);
         }
-        result.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+        result.sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es', { sensitivity: 'base' }));
         return result;
       }
 
@@ -8010,7 +8183,7 @@
         if (showOff) {
           list.sort(compareByReturnAsc);
         } else {
-          list.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+          list.sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es', { sensitivity: 'base' }));
         }
 
         const poolSig = `${appState.poolTab}|${q}|${appState.groupFilter}|` + list
@@ -8049,12 +8222,19 @@
           bySlot.get(posIdx).push(op);
         };
 
-        for (const op of filteredOps) {
-          const p = Number(op.posicion ?? 0);
-          if (p >= 0 && (appState.groupFilter === 'ALL' || !bySlot.has(p))) {
-            addToSlot(p, op);
-          } else {
-            extraOps.push(op);
+        if (colId === 'RELEVO') {
+          const sortedRel = [...filteredOps].sort((a, b) =>
+            String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es', { sensitivity: 'base' })
+          );
+          sortedRel.forEach((op, idx) => addToSlot(idx, op));
+        } else {
+          for (const op of filteredOps) {
+            const p = Number(op.posicion ?? 0);
+            if (p >= 0 && (appState.groupFilter === 'ALL' || !bySlot.has(p))) {
+              addToSlot(p, op);
+            } else {
+              extraOps.push(op);
+            }
           }
         }
 
@@ -8251,22 +8431,28 @@
             const iconSrc = getPuestoIcon(slot.puesto, colId);
 
             if (entries.length > 0) {
-              entries.sort((a, b) => (parseHHMMToMins(a.stop.inicio) ?? 9999) - (parseHHMMToMins(b.stop.inicio) ?? 9999));
+              entries.sort((a, b) => {
+                const ma = parseHHMMToMins(a.stop.inicio) ?? 9999;
+                const mb = parseHHMMToMins(b.stop.inicio) ?? 9999;
+                if (ma !== mb) return ma - mb;
+                return String(a.op.nombre || '').localeCompare(String(b.op.nombre || ''), 'es', { sensitivity: 'base' });
+              });
               const otherRelOpsForCell = relOps;
               return entries.map(({ op, stop }, entryIdx) => {
                 const imgInfo = getOperatorImg(op);
                 const roleLockedClass = canManageOp(op) ? '' : 'is-role-locked';
-                const stopTimeDisplay = (stop.inicio && stop.fin)
+                const hasCustomTime = Boolean(stop.inicio && stop.fin);
+                const stopTimeDisplay = hasCustomTime
                   ? `${formatHHMM12h(stop.inicio)} – ${formatHHMM12h(stop.fin)}`
-                  : timeSlot.range;
+                  : 'Sin hora';
                 const nowMin = getPlantNowMinutes();
-                const stopInicio = stop.inicio || timeSlot.inicio;
-                const stopFin = stop.fin || timeSlot.fin;
-                const sMin = parseHHMMToMins(stopInicio);
-                const eMin = parseHHMMToMins(stopFin);
+                const stopInicio = stop.inicio || '';
+                const stopFin = stop.fin || '';
+                const sMin = hasCustomTime ? parseHHMMToMins(stopInicio) : null;
+                const eMin = hasCustomTime ? parseHHMMToMins(stopFin) : null;
                 const isWeekendNow = Boolean(appState.rotacionTurnos && appState.rotacionTurnos.fin_de_semana);
-                const isLiveStop = !isWeekendNow && isNowInHHMMWindow(stopInicio, stopFin);
-                const isDoneStop = !isWeekendNow && !isLiveStop && eMin !== null && sMin !== null && sMin < eMin && nowMin >= eMin;
+                const isLiveStop = hasCustomTime && !isWeekendNow && isNowInHHMMWindow(stopInicio, stopFin);
+                const isDoneStop = hasCustomTime && !isWeekendNow && !isLiveStop && eMin !== null && sMin !== null && sMin < eMin && nowMin >= eMin;
                 const timeBadgeCls = isLiveStop ? 'is-now' : (isDoneStop ? 'is-done' : '');
 
                 let countdownHtml = '';
@@ -8277,12 +8463,12 @@
                   countdownHtml = `<span class="relevo-countdown-pill is-done">✓ Listo</span>`;
                 }
 
-                const curBlockVal = `${stopInicio}|${stopFin}`;
+                const curBlockVal = hasCustomTime ? `${stopInicio}|${stopFin}` : '|';
                 const blockOptions = [...(shiftCfg.blocks || [])];
-                if (!blockOptions.some((b) => `${b.inicio}|${b.fin}` === curBlockVal)) {
+                if (hasCustomTime && !blockOptions.some((b) => `${b.inicio}|${b.fin}` === curBlockVal)) {
                   blockOptions.push({ inicio: stopInicio, fin: stopFin, label: `${formatHHMM12h(stopInicio)} – ${formatHHMM12h(stopFin)}` });
                 }
-                const timeSelectHtml = `<select data-no-drag data-relevo-time-select="${escapeHtml(op.id)}" data-stop-col="${escapeHtml(colId)}" data-stop-puesto="${escapeHtml(slot.puesto)}" data-stop-inicio="${escapeHtml(stop.inicio || '')}" class="relevo-time-select ${timeBadgeCls}" aria-label="Horario de ${escapeHtml(op.nombre)} en ${escapeHtml(slot.puesto)}" title="Cambia el bloque de 30 min si esta parada es a otra hora">${blockOptions.map((b) => {
+                const timeSelectHtml = `<select data-no-drag data-relevo-time-select="${escapeHtml(op.id)}" data-stop-col="${escapeHtml(colId)}" data-stop-puesto="${escapeHtml(slot.puesto)}" data-stop-inicio="${escapeHtml(stop.inicio || '')}" class="relevo-time-select ${timeBadgeCls}" aria-label="Horario de ${escapeHtml(op.nombre)} en ${escapeHtml(slot.puesto)}" title="Asigna o cambia la hora manualmente dentro del rango de relevos"><option value="|" ${curBlockVal === '|' ? 'selected' : ''}>⏱ Sin hora</option>${blockOptions.map((b) => {
                   const val = `${b.inicio}|${b.fin}`;
                   return `<option value="${escapeHtml(val)}" ${val === curBlockVal ? 'selected' : ''}>${escapeHtml(b.label)}</option>`;
                 }).join('')}</select>`;
@@ -8315,17 +8501,16 @@
                   : ((nextLinesAvail.length > 0 || sameColNextSlot) ? `<span class="relevo-next-hint" style="color:var(--mid-gray);">Seguir ruta:</span>` : '');
 
                 const sameColBtnHtml = sameColNextSlot
-                  ? `<button type="button" data-no-drag data-chain-relevo-op="${escapeHtml(op.id)}" data-chain-relevo-line="${colId}" data-chain-relevo-puesto="${escapeHtml(sameColNextSlot.puesto)}" class="relevo-chain-btn" title="Agregar también en ${escapeHtml(sameColNextSlot.puesto)} (siguiente bloque de 30 min)">+ ${escapeHtml(sameColNextSlot.puesto.replace(/^Envolvedora\s+/i, ''))}</button>`
+                  ? `<button type="button" data-no-drag data-chain-relevo-op="${escapeHtml(op.id)}" data-chain-relevo-line="${colId}" data-chain-relevo-puesto="${escapeHtml(sameColNextSlot.puesto)}" class="relevo-chain-btn" title="Agregar también en ${escapeHtml(sameColNextSlot.puesto)}">+ ${escapeHtml(sameColNextSlot.puesto.replace(/^Envolvedora\s+/i, ''))}</button>`
                   : '';
 
                 const addAnotherHereHtml = (entryIdx === entries.length - 1 && otherRelOpsForCell.length > 0)
-                  ? `<select data-no-drag data-quick-pick-relevo="1" data-pick-col="${colId}" data-pick-slot="${slot.idx}" class="relevo-quick-pick-select" style="height:22px;max-width:96px;font-size:10px;" aria-label="Agregar otro relevo a ${escapeHtml(slot.puesto)}" title="Agregar otro relevo en el siguiente bloque de 30 min en ${escapeHtml(slot.puesto)}"><option value="">+ Otro relevo</option>${otherRelOpsForCell.map((rOp) => `<option value="${escapeHtml(rOp.id)}">${escapeHtml(rOp.nombre)}</option>`).join('')}</select>`
+                  ? `<button type="button" data-no-drag data-open-pick-relevo="1" data-pick-col="${colId}" data-pick-slot="${slot.idx}" data-pick-mode="another" class="relevo-pick-btn is-another" aria-label="Agregar otro relevo a ${escapeHtml(slot.puesto)}" title="Abrir selector alfabético para agregar otro relevo en ${escapeHtml(slot.puesto)}">+ Otro relevo</button>`
                   : '';
 
                 const chainBtnsHtml = (nextLinesAvail.length > 0 || sameColBtnHtml || addAnotherHereHtml)
                   ? `<div class="relevo-chain-group">${sameColBtnHtml}${nextLinesAvail.map((nc) => {
-                      const nt = shiftCfg.slots[nc];
-                      return `<button type="button" data-no-drag data-chain-relevo-op="${escapeHtml(op.id)}" data-chain-relevo-line="${nc}" data-chain-relevo-puesto="${escapeHtml(slot.puesto)}" class="relevo-chain-btn" title="Agregar también a ${escapeHtml(colIdShortLabel(nc))} (${escapeHtml(nt.range)})">+ ${escapeHtml(colIdShortLabel(nc))} ${escapeHtml(nt.short.replace(/\s+[AP]M$/, ''))}</button>`;
+                      return `<button type="button" data-no-drag data-chain-relevo-op="${escapeHtml(op.id)}" data-chain-relevo-line="${nc}" data-chain-relevo-puesto="${escapeHtml(slot.puesto)}" class="relevo-chain-btn" title="Agregar también a ${escapeHtml(colIdShortLabel(nc))}">+ ${escapeHtml(colIdShortLabel(nc))}</button>`;
                     }).join('')}${addAnotherHereHtml}</div>`
                   : '';
                 const hasFlowRow = Boolean(nextHintHtml || chainBtnsHtml);
@@ -8379,23 +8564,16 @@
               }).join('');
             }
 
-            const subText = isTodosViewOnly() ? 'Solo lectura' : `Sugerido: ${timeSlot.short}`;
+            const subText = isTodosViewOnly() ? 'Solo lectura' : 'Sin asignar';
             const quickPickHtml = relOps.length > 0
-              ? `<select data-no-drag data-quick-pick-relevo="1" data-pick-col="${colId}" data-pick-slot="${slot.idx}" class="relevo-quick-pick-select" aria-label="Elegir relevo para ${escapeHtml(cfg.corto)} ${escapeHtml(slot.puesto)}" title="Elige cualquier relevo para asignar en ${escapeHtml(slot.puesto)} (puedes cambiar la hora en cualquier momento)">
-                  <option value="">+ Relevo</option>
-                  ${relOps.map((rOp) => {
-                    const rStops = getRelevoPlanNormalized(rOp).paradas.filter((p) => RELEVO_BOARD_COLS.includes(p.linea));
-                    const tag = rStops.length > 0 ? ` (${rStops.map((p) => colIdShortLabel(p.linea)).join('·')})` : '';
-                    return `<option value="${escapeHtml(rOp.id)}">${escapeHtml(rOp.nombre + tag)}</option>`;
-                  }).join('')}
-                </select>`
-              : `<span class="slot-drop-hint">${escapeHtml(timeSlot.short.replace(/\s+[AP]M$/, ''))}</span>`;
+              ? `<button type="button" data-no-drag data-open-pick-relevo="1" data-pick-col="${colId}" data-pick-slot="${slot.idx}" data-pick-mode="first" class="relevo-pick-btn" aria-label="Elegir relevo para ${escapeHtml(cfg.corto)} ${escapeHtml(slot.puesto)}" title="Abrir selector alfabético de relevos para ${escapeHtml(slot.puesto)}">+ Relevo</button>`
+              : `<span class="slot-drop-hint">Sin relevos</span>`;
             return `
               <div
                 data-slot-col="${colId}"
                 data-slot-idx="${slot.idx}"
                 class="slot-empty"
-                title="Arrastra o elige un relevo para ${escapeHtml(cfg.corto)} · ${escapeHtml(slot.puesto)} (${escapeHtml(timeSlot.range)})"
+                title="Arrastra o elige un relevo para ${escapeHtml(cfg.corto)} · ${escapeHtml(slot.puesto)}"
               >
                 <div class="slot-icon-wrap">
                   ${renderPictureHtml(iconSrc, slot.puesto, 'work-avatar-img', 24, 24)}
@@ -8418,7 +8596,6 @@
                   </div>
                   <div class="col-title-wrap">
                     <h2 class="col-header-title">${escapeHtml(colId === 'RELEVO' ? 'Relevos' : cfg.titulo)}</h2>
-                    <span class="relevo-col-time-badge ${isNowCol ? 'is-now' : ''}" title="Horario automático al soltar en ${escapeHtml(cfg.corto)}">⏱ ${escapeHtml(timeSlot.range)}</span>
                   </div>
                 </div>
                 <div class="col-header-right">
@@ -8491,7 +8668,7 @@
         }
       }
 
-      async function handleRelevoBoardDrop(opId, origenCol, origenSlot, destColId, destSlotIdx) {
+      async function handleRelevoBoardDrop(opId, origenCol, origenSlot, destColId, destSlotIdx, forcedTime = null) {
         const found = findOperador(opId);
         if (!found) return;
         const op = found.operador;
@@ -8500,7 +8677,6 @@
           return;
         }
 
-        const shiftCfg = RELEVO_SHIFT_TIMES[getActiveRelevoShift()];
         const currentPlan = getRelevoPlanNormalized(op);
         let paradas = [...currentPlan.paradas];
 
@@ -8517,63 +8693,39 @@
         if (!RELEVO_BOARD_COLS.includes(destColId) || destSlotIdx === null || destSlotIdx === undefined || destSlotIdx < 0) return;
         const destDef = getRelevoSlotsForCol(destColId)[destSlotIdx];
         if (!destDef) return;
-        const destTime = shiftCfg.slots[destColId];
 
-        // Horas ya ocupadas en este mismo puesto por OTROS relevos (para permitir 2.º y 3.er relevo en bloques distintos)
-        const stationUsedStarts = new Set();
-        const sameCellOthers = [];
-        for (const other of getRelevosOperatorsForCurrentGroup()) {
-          if (other.id === op.id) continue;
-          const oPlan = getRelevoPlanNormalized(other);
-          const matchStop = oPlan.paradas.find((p) => p.linea === destColId && (normalizeStrClient(p.puesto) === normalizeStrClient(destDef.puesto) || slotPuestoMatches(destDef.puesto, p.puesto)));
-          if (matchStop) {
-            if (matchStop.inicio) stationUsedStarts.add(matchStop.inicio);
-            sameCellOthers.push({ other, matchStop });
-          }
-        }
-
-        // Si se arrastró desde otra casilla del tablero, quitar solo la parada anterior de origen
+        // Si se arrastró desde otra casilla del tablero, preservar su hora actual para que no se descuadre
+        let preservedTime = null;
         if (origenCol && origenCol !== 'RELEVO_POOL' && origenCol !== 'POOL' && origenSlot >= 0) {
           const origDef = getRelevoSlotsForCol(origenCol)[origenSlot];
           const remIdx = paradas.findIndex((p) => p.linea === origenCol && (!origDef || normalizeStrClient(p.puesto) === normalizeStrClient(origDef.puesto) || slotPuestoMatches(origDef.puesto, p.puesto)));
-          if (remIdx >= 0) paradas.splice(remIdx, 1);
-        }
-
-        // Elegir bloque de 30 min:
-        // - Si el relevo ya tiene paradas, continuar automáticamente en la media hora siguiente (ej. L1 5:00 -> L4 5:30 -> Siat 6:00, o mismo puesto en otra media hora)
-        // - Si es su primera parada, usar el horario por defecto de la línea (L1 5:00, L2 5:30, L3 6:00, L4 6:30)
-        const opUsedStarts = new Set(paradas.map((p) => p.inicio));
-        const blocks = shiftCfg.blocks || [];
-        let chosenTime = { inicio: destTime.inicio, fin: destTime.fin, label: destTime.range };
-        if (paradas.length > 0) {
-          const sortedExisting = sortRelevoParadasByBoardOrder(paradas);
-          const lastStop = sortedExisting[sortedExisting.length - 1];
-          const nextAfterLast = lastStop && lastStop.fin
-            ? blocks.find((b) => b.inicio === lastStop.fin && !opUsedStarts.has(b.inicio) && !stationUsedStarts.has(b.inicio))
-            : null;
-          if (nextAfterLast) {
-            chosenTime = { inicio: nextAfterLast.inicio, fin: nextAfterLast.fin, label: nextAfterLast.label };
-          } else if (opUsedStarts.has(chosenTime.inicio) || stationUsedStarts.has(chosenTime.inicio)) {
-            const freeForBoth = blocks.find((b) => !opUsedStarts.has(b.inicio) && !stationUsedStarts.has(b.inicio));
-            const freeForOp = blocks.find((b) => !opUsedStarts.has(b.inicio));
-            const picked = freeForBoth || freeForOp;
-            if (picked) chosenTime = { inicio: picked.inicio, fin: picked.fin, label: picked.label };
-          }
-        } else if (stationUsedStarts.has(chosenTime.inicio)) {
-          const freeForStation = blocks.find((b) => !stationUsedStarts.has(b.inicio));
-          if (freeForStation) {
-            chosenTime = { inicio: freeForStation.inicio, fin: freeForStation.fin, label: freeForStation.label };
+          if (remIdx >= 0) {
+            const moved = paradas.splice(remIdx, 1)[0];
+            if (moved && moved.inicio && moved.fin) {
+              preservedTime = { inicio: moved.inicio, fin: moved.fin };
+            }
           }
         }
 
-        // Solo evitar duplicado idéntico en la MISMA línea, MISMO puesto y MISMA hora
-        paradas = paradas.filter((p) => !(p.linea === destColId && p.inicio === chosenTime.inicio && (normalizeStrClient(p.puesto) === normalizeStrClient(destDef.puesto) || slotPuestoMatches(destDef.puesto, p.puesto))));
+        // Hora manual elegida en el selector, o la hora preservada al mover, o "Sin hora" (el usuario la elige con el botón de hora)
+        let chosenInicio = '';
+        let chosenFin = '';
+        if (forcedTime && typeof forcedTime === 'object') {
+          chosenInicio = String(forcedTime.inicio || '').trim();
+          chosenFin = String(forcedTime.fin || '').trim();
+        } else if (preservedTime) {
+          chosenInicio = preservedTime.inicio;
+          chosenFin = preservedTime.fin;
+        }
+
+        // Evitar duplicado idéntico en la MISMA línea, MISMO puesto y MISMA hora
+        paradas = paradas.filter((p) => !(p.linea === destColId && (p.inicio || '') === chosenInicio && (normalizeStrClient(p.puesto) === normalizeStrClient(destDef.puesto) || slotPuestoMatches(destDef.puesto, p.puesto))));
 
         paradas.push({
           linea: destColId,
           puesto: destDef.puesto,
-          inicio: chosenTime.inicio,
-          fin: chosenTime.fin,
+          inicio: chosenInicio,
+          fin: chosenFin,
         });
 
         const nextPlan = {
@@ -8582,16 +8734,23 @@
           paradas: sortRelevoParadasByBoardOrder(paradas),
         };
 
-        // Solo quitar a otro relevo si coincide en el MISMO puesto y la MISMA hora exacta
-        for (const { other, matchStop } of sameCellOthers) {
-          if (matchStop.inicio !== chosenTime.inicio) continue;
-          const oPlan = getRelevoPlanNormalized(other);
-          const oParadas = oPlan.paradas.filter((p) => !(p.linea === destColId && p.inicio === chosenTime.inicio && (normalizeStrClient(p.puesto) === normalizeStrClient(destDef.puesto) || slotPuestoMatches(destDef.puesto, p.puesto))));
-          persistRelevoPlanFast(other.id, { modo: oPlan.modo, paso_actual: 0, paradas: oParadas }, '');
+        // Si tiene hora exacta definida, evitar que otro relevo quede superpuesto en el MISMO puesto a la MISMA hora
+        if (chosenInicio) {
+          for (const other of getRelevosOperatorsForCurrentGroup()) {
+            if (other.id === op.id) continue;
+            const oPlan = getRelevoPlanNormalized(other);
+            const hasConflict = oPlan.paradas.some((p) => p.linea === destColId && (p.inicio || '') === chosenInicio && (normalizeStrClient(p.puesto) === normalizeStrClient(destDef.puesto) || slotPuestoMatches(destDef.puesto, p.puesto)));
+            if (!hasConflict) continue;
+            const oParadas = oPlan.paradas.filter((p) => !(p.linea === destColId && (p.inicio || '') === chosenInicio && (normalizeStrClient(p.puesto) === normalizeStrClient(destDef.puesto) || slotPuestoMatches(destDef.puesto, p.puesto))));
+            persistRelevoPlanFast(other.id, { modo: oPlan.modo, paso_actual: 0, paradas: oParadas }, '');
+          }
         }
 
         const colShort = colIdShortLabel(destColId);
-        await persistRelevoPlanFast(opId, nextPlan, `${op.nombre} → ${colShort} · ${destDef.puesto} (${chosenTime.label})`);
+        const timeTxt = (chosenInicio && chosenFin)
+          ? ` (${formatHHMM12h(chosenInicio)} – ${formatHHMM12h(chosenFin)})`
+          : '';
+        await persistRelevoPlanFast(opId, nextPlan, `${op.nombre} → ${colShort} · ${destDef.puesto}${timeTxt}`);
       }
 
       async function updateSingleRelevoStopTime(opId, stopCol, stopPuesto, oldInicio, newInicio, newFin) {
@@ -8605,16 +8764,19 @@
         const plan = getRelevoPlanNormalized(op);
         let updated = false;
         const nextParadas = plan.paradas.map((p) => {
-          if (!updated && p.linea === stopCol && (!oldInicio || (p.inicio || '') === oldInicio) && (normalizeStrClient(p.puesto) === normalizeStrClient(stopPuesto) || slotPuestoMatches(stopPuesto, p.puesto))) {
+          if (!updated && p.linea === stopCol && ((p.inicio || '') === (oldInicio || '')) && (normalizeStrClient(p.puesto) === normalizeStrClient(stopPuesto) || slotPuestoMatches(stopPuesto, p.puesto))) {
             updated = true;
-            return { ...p, inicio: newInicio, fin: newFin };
+            return { ...p, inicio: newInicio || '', fin: newFin || '' };
           }
           return p;
         });
+        const labelHora = (newInicio && newFin)
+          ? `${formatHHMM12h(newInicio)} – ${formatHHMM12h(newFin)}`
+          : 'Sin hora';
         await persistRelevoPlanFast(
           opId,
           { modo: 'auto', paso_actual: 0, paradas: sortRelevoParadasByBoardOrder(nextParadas) },
-          `${op.nombre} · ${stopPuesto}: ${formatHHMM12h(newInicio)} – ${formatHHMM12h(newFin)}`
+          `${op.nombre} · ${stopPuesto}: ${labelHora}`
         );
       }
 
@@ -9365,23 +9527,146 @@
         }
         const sel = e.target.closest('[data-relevo-time-select]');
         if (!sel || isBoardReadOnly()) return;
-        const [ini, fin] = String(sel.value || '').split('|');
-        if (!ini || !fin) return;
+        const [ini = '', fin = ''] = String(sel.value || '|').split('|');
         updateSingleRelevoStopTime(
           sel.getAttribute('data-relevo-time-select'),
           sel.getAttribute('data-stop-col'),
           sel.getAttribute('data-stop-puesto'),
           sel.getAttribute('data-stop-inicio') || '',
-          ini,
-          fin
+          ini.trim(),
+          fin.trim()
         );
       });
+
+      // ── Modal Dinámico Selector de Relevo (+ Relevo / + Otro relevo · A-Z + Hora manual) ──
+      const pickRelevoModalEl = document.getElementById('modal-pick-relevo');
+      const pickRelevoTitleEl = document.getElementById('pick-relevo-title');
+      const pickRelevoSubEl = document.getElementById('pick-relevo-sub');
+      const pickRelevoSearchEl = document.getElementById('pick-relevo-search');
+      const pickRelevoTimePillsEl = document.getElementById('pick-relevo-time-pills');
+      const pickRelevoListEl = document.getElementById('pick-relevo-list');
+      const btnClosePickRelevoEl = document.getElementById('btn-close-pick-relevo');
+      const pickRelevoState = { colId: '', slotIdx: -1, selectedTime: { inicio: '', fin: '' } };
+
+      function closePickRelevoModal() {
+        if (pickRelevoModalEl) pickRelevoModalEl.classList.add('hidden');
+        pickRelevoState.colId = '';
+        pickRelevoState.slotIdx = -1;
+      }
+
+      function renderPickRelevoList() {
+        if (!pickRelevoListEl) return;
+        const q = normalizeStrClient(pickRelevoSearchEl ? pickRelevoSearchEl.value : '');
+        const relOps = getRelevosOperatorsForCurrentGroup();
+        const filtered = q
+          ? relOps.filter((op) => normalizeStrClient(`${op.nombre} ${op.grupo || ''}`).includes(q))
+          : relOps;
+        if (!filtered.length) {
+          pickRelevoListEl.innerHTML = '<div style="padding:24px;text-align:center;color:var(--mid-gray);font-size:13px;">No se encontraron relevos con ese nombre.</div>';
+          return;
+        }
+        pickRelevoListEl.innerHTML = filtered.map((op) => {
+          const imgInfo = getOperatorImg(op);
+          const stops = getRelevoPlanNormalized(op).paradas.filter((p) => RELEVO_BOARD_COLS.includes(p.linea));
+          const rutaTxt = stops.length > 0
+            ? stops.map((p) => `${colIdShortLabel(p.linea)}${p.inicio ? ` ${formatHHMM12h(p.inicio).replace(/\s+[AP]M$/, '')}` : ''}`).join(' · ')
+            : 'Sin ruta asignada aún';
+          const grpShort = op.grupo ? op.grupo.replace(/^Grupo\s+/i, 'G.') : '';
+          return `
+            <button type="button" class="pick-relevo-row" data-pick-relevo-op="${escapeHtml(op.id)}">
+              <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                <div class="op-avatar ${imgInfo.isPhoto ? 'is-photo' : ''}" style="width:36px;height:36px;flex-shrink:0;">
+                  <img src="${escapeHtml(imgInfo.src)}" alt="${escapeHtml(op.nombre)}" class="work-avatar-img ${imgInfo.isPhoto ? 'is-photo' : ''}" width="36" height="36" decoding="async" />
+                </div>
+                <div style="min-width:0;">
+                  <div class="pick-relevo-name">${escapeHtml(op.nombre)}${grpShort ? ` <span class="op-group-pill" style="font-size:10.5px;">${escapeHtml(grpShort)}</span>` : ''}</div>
+                  <div class="pick-relevo-meta">${escapeHtml(rutaTxt)}</div>
+                </div>
+              </div>
+              <span style="font-size:12px;font-weight:800;color:#0284c7;white-space:nowrap;">Asignar →</span>
+            </button>
+          `;
+        }).join('');
+      }
+
+      function openPickRelevoModal(colId, slotIdx, mode = 'first') {
+        if (!pickRelevoModalEl || !colId || slotIdx < 0) return;
+        const cfg = CONFIG_COLUMNAS[colId] || { corto: colId, titulo: colId };
+        const slotDef = getRelevoSlotsForCol(colId)[slotIdx];
+        if (!slotDef) return;
+        pickRelevoState.colId = colId;
+        pickRelevoState.slotIdx = slotIdx;
+        pickRelevoState.selectedTime = { inicio: '', fin: '' };
+
+        if (pickRelevoTitleEl) {
+          pickRelevoTitleEl.textContent = `${mode === 'another' ? 'Agregar otro relevo' : 'Asignar relevo'} · ${cfg.corto}`;
+        }
+        if (pickRelevoSubEl) {
+          pickRelevoSubEl.textContent = `Puesto: ${slotDef.puesto} · Lista en orden alfabético (A–Z)`;
+        }
+        if (pickRelevoSearchEl) pickRelevoSearchEl.value = '';
+
+        const shiftCfg = RELEVO_SHIFT_TIMES[getActiveRelevoShift()];
+        const blocks = shiftCfg.blocks || [];
+        if (pickRelevoTimePillsEl) {
+          const pills = [{ inicio: '', fin: '', label: '⏱ Sin hora' }, ...blocks];
+          pickRelevoTimePillsEl.innerHTML = pills.map((b, idx) => `
+            <button type="button" class="pick-relevo-time-pill ${idx === 0 ? 'is-active' : ''}" data-pick-time-ini="${escapeHtml(b.inicio)}" data-pick-time-fin="${escapeHtml(b.fin)}">${escapeHtml(b.label)}</button>
+          `).join('');
+        }
+        renderPickRelevoList();
+        pickRelevoModalEl.classList.remove('hidden');
+        if (pickRelevoSearchEl) setTimeout(() => pickRelevoSearchEl.focus(), 60);
+      }
+
+      if (btnClosePickRelevoEl) btnClosePickRelevoEl.addEventListener('click', closePickRelevoModal);
+      if (pickRelevoModalEl) {
+        pickRelevoModalEl.addEventListener('click', (e) => {
+          if (e.target === pickRelevoModalEl) closePickRelevoModal();
+        });
+      }
+      if (pickRelevoSearchEl) {
+        pickRelevoSearchEl.addEventListener('input', renderPickRelevoList);
+      }
+      if (pickRelevoTimePillsEl) {
+        pickRelevoTimePillsEl.addEventListener('click', (e) => {
+          const pill = e.target.closest('.pick-relevo-time-pill');
+          if (!pill) return;
+          pickRelevoState.selectedTime = {
+            inicio: pill.getAttribute('data-pick-time-ini') || '',
+            fin: pill.getAttribute('data-pick-time-fin') || '',
+          };
+          pickRelevoTimePillsEl.querySelectorAll('.pick-relevo-time-pill').forEach((p) => {
+            p.classList.toggle('is-active', p === pill);
+          });
+        });
+      }
+      if (pickRelevoListEl) {
+        pickRelevoListEl.addEventListener('click', async (e) => {
+          const row = e.target.closest('[data-pick-relevo-op]');
+          if (!row) return;
+          const opId = row.getAttribute('data-pick-relevo-op');
+          const { colId, slotIdx, selectedTime } = pickRelevoState;
+          closePickRelevoModal();
+          if (opId && colId && slotIdx >= 0) {
+            await handleRelevoBoardDrop(opId, 'RELEVO_POOL', -1, colId, slotIdx, selectedTime);
+          }
+        });
+      }
 
       boardWorkspaceEl.addEventListener('click', (e) => {
         if (isBoardReadOnly()) {
           if (isTodosViewOnly() && e.target.closest('[data-open-estado], [data-open-relevo-plan], [data-advance-relevo]')) {
             showTodosOnlyNotice();
           }
+          return;
+        }
+        const openPickBtn = e.target.closest('[data-open-pick-relevo]');
+        if (openPickBtn) {
+          const pickCol = openPickBtn.getAttribute('data-pick-col');
+          const pickSlot = Number(openPickBtn.getAttribute('data-pick-slot') ?? -1);
+          const pickMode = openPickBtn.getAttribute('data-pick-mode') || 'first';
+          if (pickCol && pickSlot >= 0) openPickRelevoModal(pickCol, pickSlot, pickMode);
           return;
         }
         const relSidebarTabBtn = e.target.closest('[data-relevo-sidebar-tab]');
