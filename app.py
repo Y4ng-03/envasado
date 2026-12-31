@@ -3021,10 +3021,100 @@ def api_contadores_lineas():
 _dashboard_cajas_cache: Dict[str, Any] = {}
 _dashboard_cajas_fetching: set = set()
 _dashboard_cajas_lock = threading.Lock()
+_dashboard_cajas_watcher_started = False
+
+
+def _firma_cajas_dashboard(data: Optional[Dict[str, Any]]) -> str:
+    if not isinstance(data, dict) or not data.get("disponible"):
+        return ""
+    lineas = data.get("lineas") or {}
+    partes = [
+        str(data.get("fecha") or ""),
+        str(data.get("turno_codigo") or ""),
+        str(data.get("estado_turno") or ""),
+        str(data.get("total_cajas") or 0),
+    ]
+    for lin in ("L1", "L2", "L3", "L4"):
+        info = lineas.get(lin) or {}
+        partes.append(
+            f"{lin}:{info.get('cajas', 0)}:{info.get('cajas_tickets', 0)}:{info.get('plan', 0)}:{info.get('paletas', 0)}:{info.get('cajas_camara', '')}"
+        )
+    return "|".join(partes)
+
+
+def _sanitizar_payload_cajas_dashboard(raw: Any) -> Optional[Dict[str, Any]]:
+    if not isinstance(raw, dict) or not raw.get("ok") or not isinstance(raw.get("lineas"), dict):
+        return None
+    turno_cod = str(raw.get("turno_codigo") or "").strip().upper()
+    if turno_cod not in ("T1", "T2", "T3", ""):
+        return None
+    lineas_clean: Dict[str, Any] = {}
+    for lin in ("L1", "L2", "L3", "L4"):
+        info = raw["lineas"].get(lin)
+        if not isinstance(info, dict):
+            continue
+        cam_raw = info.get("cajas_camara")
+        try:
+            cam_val = int(round(float(cam_raw))) if cam_raw is not None else None
+        except (TypeError, ValueError):
+            cam_val = None
+        lineas_clean[lin] = {
+            "cajas": max(0, int(round(float(info.get("cajas") or 0)))),
+            "cajas_tickets": max(0, int(round(float(info.get("cajas_tickets") if info.get("cajas_tickets") is not None else (info.get("cajas") or 0))))),
+            "plan": max(0, int(round(float(info.get("plan") or 0)))),
+            "paletas": max(0, int(round(float(info.get("paletas") or 0)))),
+            "cat_pct": round(float(info.get("cat_pct") or 0.0), 1),
+            "cajas_camara": cam_val,
+            "programada": bool(info.get("programada", True)),
+            "estado": str(info.get("estado") or "")[:40],
+            "formato_activo": str(info.get("formato_activo") or "")[:40],
+            "cajas_por_paleta": max(1, int(round(float(info.get("cajas_por_paleta") or 90)))),
+            "vel_nominal_cj_h": round(float(info.get("vel_nominal_cj_h") or 0.0), 1),
+            "vel_nominal_cj_min": round(float(info.get("vel_nominal_cj_min") or 0.0), 2),
+            "prod_objetivo_pct": round(float(info.get("prod_objetivo_pct") or 64.0), 1),
+            "formula_origen": str(info.get("formula_origen") or "")[:40],
+            "impacto_relevo": info.get("impacto_relevo") if isinstance(info.get("impacto_relevo"), dict) else {},
+        }
+    return {
+        "ok": True,
+        "disponible": True,
+        "fecha": str(raw.get("fecha") or "")[:10],
+        "turno": str(raw.get("turno") or "")[:40],
+        "turno_codigo": turno_cod,
+        "turno_reloj": str(raw.get("turno_reloj") or "")[:10],
+        "en_curso": bool(raw.get("en_curso", False)),
+        "estado_turno": str(raw.get("estado_turno") or "")[:24],
+        "lineas": lineas_clean,
+        "total_cajas": max(0, int(round(float(raw.get("total_cajas") or 0)))),
+    }
+
+
+def _actualizar_cache_y_emitir_cajas_sse(turno_key: str, data_out: Dict[str, Any], force_broadcast: bool = False) -> bool:
+    """Actualiza el caché de cajas y emite evento SSE 'cajas_actualizadas' si hubo cambio real."""
+    now_ts = time.time()
+    nueva_firma = _firma_cajas_dashboard(data_out)
+    t_cod = str(data_out.get("turno_codigo") or turno_key or "").strip().upper()
+    cambio = False
+    with _dashboard_cajas_lock:
+        prev_entry = _dashboard_cajas_cache.get(t_cod) or _dashboard_cajas_cache.get(turno_key)
+        prev_firma = _firma_cajas_dashboard(prev_entry["data"]) if prev_entry else ""
+        cambio = force_broadcast or (nueva_firma != prev_firma)
+        entry = {"ts": now_ts, "data": data_out}
+        _dashboard_cajas_cache[turno_key] = entry
+        if t_cod:
+            _dashboard_cajas_cache[t_cod] = entry
+        if data_out.get("en_curso"):
+            _dashboard_cajas_cache[""] = entry
+    if cambio:
+        try:
+            broadcast_sse("cajas_actualizadas", data_out)
+        except Exception:
+            pass
+    return cambio
 
 
 def _fetch_dashboard_cajas_bg(turno: str):
-    """Refresca en segundo plano las cajas del Dashboard 4.0 sin bloquear requests HTTP de la Pizarra."""
+    """Refresca en segundo plano las cajas del Dashboard 4.0 y emite SSE si cambiaron."""
     import urllib.request
     import urllib.parse
     try:
@@ -3040,54 +3130,95 @@ def _fetch_dashboard_cajas_bg(turno: str):
             resp_ctx = urllib.request.urlopen(req, timeout=4.5)
         with resp_ctx as r:
             raw = json.loads(r.read().decode("utf-8", "ignore"))
-        if isinstance(raw, dict) and raw.get("ok") and isinstance(raw.get("lineas"), dict):
-            data_out = {
-                "ok": True,
-                "disponible": True,
-                "fecha": raw.get("fecha") or "",
-                "turno": raw.get("turno") or "",
-                "turno_codigo": raw.get("turno_codigo") or "",
-                "turno_reloj": raw.get("turno_reloj") or "",
-                "en_curso": bool(raw.get("en_curso", False)),
-                "estado_turno": raw.get("estado_turno") or "",
-                "lineas": raw.get("lineas") or {},
-                "total_cajas": int(raw.get("total_cajas") or 0),
-            }
-            with _dashboard_cajas_lock:
-                _dashboard_cajas_cache[turno] = {"ts": time.time(), "data": data_out}
+        data_out = _sanitizar_payload_cajas_dashboard(raw)
+        if data_out:
+            _actualizar_cache_y_emitir_cajas_sse(turno, data_out, force_broadcast=False)
     except Exception:
         with _dashboard_cajas_lock:
             if turno not in _dashboard_cajas_cache:
                 _dashboard_cajas_cache[turno] = {
-                    "ts": time.time() - 3.0,
+                    "ts": time.time() - 1.5,
                     "data": {"ok": True, "disponible": False, "lineas": {}, "total_cajas": 0},
                 }
             else:
-                _dashboard_cajas_cache[turno]["ts"] = time.time() - 3.0
+                _dashboard_cajas_cache[turno]["ts"] = time.time() - 1.5
     finally:
         with _dashboard_cajas_lock:
             _dashboard_cajas_fetching.discard(turno)
 
 
+def _iniciar_watcher_cajas_sse():
+    """
+    Hilo ligero que, SOLO mientras existan clientes SSE conectados a la Pizarra,
+    consulta las cajas del turno en curso cada 6s y emite 'cajas_actualizadas' en vivo si cambiaron.
+    """
+    global _dashboard_cajas_watcher_started
+    with _dashboard_cajas_lock:
+        if _dashboard_cajas_watcher_started:
+            return
+        _dashboard_cajas_watcher_started = True
+
+    def _loop():
+        while True:
+            time.sleep(6.0)
+            try:
+                with sse_lock:
+                    hay_clientes = len(sse_clients) > 0
+                if not hay_clientes:
+                    continue
+                with _dashboard_cajas_lock:
+                    if "" in _dashboard_cajas_fetching:
+                        continue
+                    cached_act = _dashboard_cajas_cache.get("")
+                    if cached_act and (time.time() - cached_act["ts"]) < 4.5:
+                        continue
+                    _dashboard_cajas_fetching.add("")
+                _fetch_dashboard_cajas_bg("")
+            except Exception:
+                pass
+
+    threading.Thread(target=_loop, name="dashboard-cajas-sse-watcher", daemon=True).start()
+
+
+@app.route("/api/public/cajas_push", methods=["POST"])
+def api_public_cajas_push():
+    """
+    Webhook ligero en tiempo real invocado por Dashboard 4.0 (PC de planta o Render)
+    al guardar/editar/eliminar un corte o ticket de envolvedora. Actualiza el caché
+    e irradia 'cajas_actualizadas' por SSE a todos los navegadores conectados sin recargar.
+    """
+    raw = request.get_json(silent=True) or {}
+    data_out = _sanitizar_payload_cajas_dashboard(raw)
+    if not data_out:
+        return jsonify({"ok": False, "error": "Payload de cajas inválido"}), 400
+    t_cod = data_out.get("turno_codigo") or ""
+    _actualizar_cache_y_emitir_cajas_sse(t_cod, data_out, force_broadcast=True)
+    resp = jsonify({"ok": True, "broadcast": True, "turno_codigo": t_cod, "total_cajas": data_out.get("total_cajas", 0)})
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
 @app.route("/api/dashboard/cajas", methods=["GET"])
 def api_dashboard_cajas():
     """
-    Proxy ligero no-bloqueante (stale-while-revalidate 6s) para mostrar en la Pizarra
+    Proxy ligero no-bloqueante (stale-while-revalidate 3s + SSE en vivo) para mostrar en la Pizarra
     las cajas actuales por línea (L1-L4: tickets y cámara L4) desde Dashboard 4.0.
     """
+    _iniciar_watcher_cajas_sse()
     turno = (request.args.get("turno") or "").strip().upper()
+    forzar = (request.args.get("force") or "").strip() in ("1", "true", "yes")
     ahora = time.time()
     with _dashboard_cajas_lock:
         cached = _dashboard_cajas_cache.get(turno)
-        debe_refrescar = (not cached or (ahora - cached["ts"]) >= 6.0) and (turno not in _dashboard_cajas_fetching)
+        debe_refrescar = (forzar or not cached or (ahora - cached["ts"]) >= 3.0) and (turno not in _dashboard_cajas_fetching)
         if debe_refrescar:
             _dashboard_cajas_fetching.add(turno)
 
     if debe_refrescar:
         t = threading.Thread(target=_fetch_dashboard_cajas_bg, args=(turno,), name="dashboard-cajas-fetch", daemon=True)
         t.start()
-        if not cached:
-            t.join(timeout=1.2)
+        if not cached or forzar:
+            t.join(timeout=2.0)
             with _dashboard_cajas_lock:
                 cached = _dashboard_cajas_cache.get(turno)
 

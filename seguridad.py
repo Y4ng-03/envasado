@@ -220,6 +220,7 @@ _RUTAS_PUBLICAS = {
     "/cookies",
     "/api/contadores_lineas",
     "/api/incidencias_personal/resumen_publico",
+    "/api/public/cajas_push",
 }
 
 _lock = threading.Lock()

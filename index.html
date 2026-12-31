@@ -10953,6 +10953,23 @@
             applyRemoteState(payload);
           } catch {}
         });
+        es.addEventListener('cajas_actualizadas', (event) => {
+          try {
+            const payload = JSON.parse(event.data);
+            if (payload && payload.disponible && payload.lineas) {
+              const tCod = String(payload.turno_codigo || payload.turno_reloj || '').toUpperCase();
+              window.__dashboardCajasByTurno = window.__dashboardCajasByTurno || {};
+              window.__dashboardCajasFetchTs = window.__dashboardCajasFetchTs || {};
+              if (tCod === 'T1' || tCod === 'T2') {
+                window.__dashboardCajasByTurno[tCod] = payload;
+                window.__dashboardCajasFetchTs[tCod] = Date.now();
+              }
+              if (typeof window.__aplicarDashboardCajasUI === 'function') {
+                window.__aplicarDashboardCajasUI();
+              }
+            }
+          } catch {}
+        });
         es.onerror = async () => {
           setConnectionBadge('local', 'RECONECTANDO...');
           const nowMs = Date.now();
@@ -14724,14 +14741,15 @@
         if (turnoCode !== 'T1' && turnoCode !== 'T2') return;
         const ahora = Date.now();
         const prev = window.__dashboardCajasByTurno[turnoCode];
-        // Si T1 ya cerró (FINALIZADO), refrescarlo solo cada 45s para ahorrar tráfico; el turno en curso cada 7s
-        const minGap = (prev && prev.estado_turno === 'FINALIZADO' && !force) ? 45000 : 6000;
+        // Si T1 ya cerró (FINALIZADO), refrescarlo solo cada 45s para ahorrar tráfico; el turno en curso cada 4s (respaldo del SSE en vivo)
+        const minGap = (prev && prev.estado_turno === 'FINALIZADO' && !force) ? 45000 : 4000;
         if (!force && prev && (ahora - (window.__dashboardCajasFetchTs[turnoCode] || 0)) < minGap) {
           return;
         }
         try {
           window.__dashboardCajasFetchTs[turnoCode] = ahora;
-          const r = await fetch(`/api/dashboard/cajas?turno=${encodeURIComponent(turnoCode)}`, { credentials: 'same-origin', cache: 'no-store' });
+          const qsForce = force ? '&force=1' : '';
+          const r = await fetch(`/api/dashboard/cajas?turno=${encodeURIComponent(turnoCode)}${qsForce}`, { credentials: 'same-origin', cache: 'no-store' });
           if (!r.ok) return;
           const d = await r.json();
           if (d && d.disponible) {
@@ -14740,7 +14758,7 @@
         } catch (_) {}
       }
 
-      async function refreshDashboardCajas(turnoForzado = null) {
+      async function refreshDashboardCajas(turnoForzado = null, forceAll = false) {
         const { turnoVisible, turnoReloj } = _resolverTurnoVisiblePizarra();
         const targets = new Set();
         if (turnoForzado === 'T1' || turnoForzado === 'T2') {
@@ -14752,19 +14770,19 @@
           if (turnoReloj === 'T2') targets.add('T1');
           if (!targets.size) targets.add('T1');
         }
-        await Promise.all([...targets].map((t) => _fetchTurnoCajas(t, Boolean(turnoForzado))));
+        await Promise.all([...targets].map((t) => _fetchTurnoCajas(t, Boolean(turnoForzado) || forceAll)));
         window.__aplicarDashboardCajasUI();
       }
       window.__refreshDashboardCajas = refreshDashboardCajas;
 
-      setTimeout(() => refreshDashboardCajas(), 600);
+      setTimeout(() => refreshDashboardCajas(null, true), 400);
       setInterval(() => {
         if (!document.hidden) refreshDashboardCajas();
-      }, 8000);
+      }, 10000);
       document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) refreshDashboardCajas();
+        if (!document.hidden) refreshDashboardCajas(null, true);
       });
-      window.addEventListener('focus', () => refreshDashboardCajas());
+      window.addEventListener('focus', () => refreshDashboardCajas(null, true));
 
       // =========================================================================
       // BITÁCORA HISTÓRICA PERMANENTE DE PERSONAL, RELEVOS Y CAJAS PERDIDAS
